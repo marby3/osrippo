@@ -39,6 +39,9 @@ export async function stubTurnstile(page: Page, token = 'test-pass') {
 	);
 }
 
+/** 招待コードが要るあいだの最後の時刻（Issue #235。2027年1月1日 0:00 から要らない） */
+export const INVITE_ERA = '2026-12-31T23:59:59.999+09:00';
+
 /** 回線（IP）と国を決めた、新しいブラウザのコンテキスト（レート制限の数えがテストどうしで混ざらないように） */
 export async function newUser(
 	browser: Browser,
@@ -48,12 +51,13 @@ export async function newUser(
 		days = 2,
 		country,
 		token,
-		role
-	}: { name?: string; ip: string; days?: number; country?: string; token?: string; role?: 'moderator' | 'operator' }
+		role,
+		now
+	}: { name?: string; ip: string; days?: number; country?: string; token?: string; role?: 'moderator' | 'operator'; now?: string }
 ): Promise<{ context: BrowserContext; page: Page }> {
 	const context = await browser.newContext({
 		baseURL: ORIGIN,
-		extraHTTPHeaders: { 'x-test-ip': ip, ...(country ? { 'x-test-country': country } : {}) }
+		extraHTTPHeaders: { 'x-test-ip': ip, ...(country ? { 'x-test-country': country } : {}), ...(now ? { 'x-test-now': now } : {}) }
 	});
 	const page = await context.newPage();
 	await stubTurnstile(page, token);

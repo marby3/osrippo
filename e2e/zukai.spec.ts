@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { sessionDays } from '../src/lib/domain/session';
+import { INVITE_ERA } from './helpers';
 
 /** 図を足す画面 */
 const PAGES = ['/asobikata', '/asobikata/2', '/asobikata/3', '/houan/kakikata', '/login', '/yakusoku'];
@@ -89,6 +90,8 @@ test('基準2：法案の書き方の「法案ができるまで」「法案の�
 });
 
 test('基準3：ログインのはじめての方への説明に、登録の3つの手順の図がある', async ({ page }) => {
+	// 1月1日からは2つになる（Issue #235。e2e/shotai.spec.ts）
+	await page.setExtraHTTPHeaders({ 'x-test-now': INVITE_ERA });
 	await page.goto('/login');
 	await expect(figures(page)).toHaveCount(1);
 	const figure = figures(page);

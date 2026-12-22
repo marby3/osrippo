@@ -1,10 +1,11 @@
 <script lang="ts">
-	// ログインのはじめての方への説明の図（Issue #225）：登録の3つの手順
+	// ログインのはじめての方への説明の図（Issue #225）：登録の3つの手順。招待コードが要らなくなると2つ（Issue #235）
 	import { ja } from '#lib/copy/ja.ts';
 	import Figure from './Figure.svelte';
 	import NodeRow from './NodeRow.svelte';
 
-	const t = ja.figures.signup;
+	let { invite }: { invite: boolean } = $props();
+	const t = $derived(invite ? ja.figures.signup : ja.figures.signupOpen);
 </script>
 
 <Figure label={t.label}>

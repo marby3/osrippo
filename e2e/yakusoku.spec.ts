@@ -1,6 +1,6 @@
 // Issue #200 β版のお約束と同意（受入基準と決めたことは Issue #198 の「β版のお約束と同意」の節）
 import { expect, test, type APIResponse, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { ORIGIN, loginAs, newUser, postIssue, postIssueRequest, supportRequest } from './helpers';
+import { INVITE_ERA, ORIGIN, loginAs, newUser, postIssue, postIssueRequest, supportRequest } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -11,10 +11,10 @@ const VERSION = 'beta-1';
 
 let serial = 0;
 /** 幅ごと・人ごとに別の回線（IP）と名前にする。agreed: false はお約束に同意していない人 */
-async function person(browser: Browser, p: string, who: string, opts: { role?: 'operator'; agreed?: boolean; login?: boolean } = {}) {
+async function person(browser: Browser, p: string, who: string, opts: { role?: 'operator'; agreed?: boolean; login?: boolean; now?: string } = {}) {
 	const n = ++serial;
 	const name = `yk-${who}-${p}-${Date.now() % 1e7}${n}`;
-	const u = await newUser(browser, { ip: `10.200.${p === 'sp' ? 1 : 2}.${n % 250}` });
+	const u = await newUser(browser, { ip: `10.200.${p === 'sp' ? 1 : 2}.${n % 250}`, now: opts.now });
 	contexts.push(u.context);
 	if (opts.agreed === false) {
 		await u.page.goto(`/test-login?name=${encodeURIComponent(name)}&days=2&agreed=0`);
@@ -109,7 +109,7 @@ test('基準2：新規登録は、お約束に同意しないと進めない。�
 	const [code, code2] = await createInvites(op.page, 2);
 
 	// 同意の欄は、招待コードの欄の下、ボタンの上。お約束のページへのリンクがある
-	const guest = await person(browser, p, 'a', { login: false });
+	const guest = await person(browser, p, 'a', { login: false, now: INVITE_ERA });
 	await guest.page.goto('/login');
 	await hydrated(guest.page);
 	const invite = await guest.page.getByLabel('招待コード（はじめての方）').boundingBox();
@@ -157,7 +157,7 @@ test('基準2：新規登録は、お約束に同意しないと進めない。�
 	await postIssue(guest.page, { title: `同意して登録した人の課題 ${p}-${Date.now()}` });
 
 	// 同意の Cookie がないまま提供元から戻っても、登録しない（招待コードは使わない）
-	const other = await person(browser, p, 'b', { login: false });
+	const other = await person(browser, p, 'b', { login: false, now: INVITE_ERA });
 	expect((await loginPost(other.page, { invite: code2, agree: VERSION })).status()).toBe(303);
 	await other.context.clearCookies({ name: 'agree' });
 	await signup(other.page, other.name);
@@ -169,7 +169,7 @@ test('基準2：新規登録は、お約束に同意しないと進めない。�
 	await expect(other.page.getByText(`テスト用のログイン：${other.name}`)).toBeVisible();
 
 	// すでにアカウントのある人は、チェックなしで入れる
-	const again = await person(browser, p, 'c', { login: false });
+	const again = await person(browser, p, 'c', { login: false, now: INVITE_ERA });
 	expect((await loginPost(again.page, {})).status()).toBe(303);
 	await signup(again.page, guest.name);
 	await expect(again.page.getByText(`テスト用のログイン：${guest.name}`)).toBeVisible();
@@ -251,7 +251,7 @@ test('信頼の境界：戻り先は外へ出さず、知らない版の同意�
 	}
 
 	// ログインしていない人の同意は、ログインへ送る
-	const guest = await person(browser, p, 'edge-guest', { login: false });
+	const guest = await person(browser, p, 'edge-guest', { login: false, now: INVITE_ERA });
 	await guest.page.goto('/yakusoku');
 	const res = await post(guest.page, '/yakusoku', { version: VERSION, next: '/kadai' });
 	expect(res.status()).toBe(303);

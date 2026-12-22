@@ -39,7 +39,7 @@ function parseTestNow(raw: string): number | null {
 
 /**
  * サーバーの「いま」（Issue #44）。画面のテストのサーバーでは x-test-now で決められる（会期の表示、書き込みの時刻、
- * レート制限と締め出しの数え）。形の違う値と、フラグのないサーバーでは本当の時刻。ログインの時刻はこれを使わない
+ * レート制限と締め出しの数え、招待コードが要るか）。形の違う値と、フラグのないサーバーでは本当の時刻。ログインと登録の日時はこれを使わない
  */
 export function nowOf(event: Pick<RequestEvent, 'url' | 'request'>): number {
 	if (isTestServer(event.url)) {

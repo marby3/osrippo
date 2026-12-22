@@ -1,6 +1,9 @@
 // Issue #159 ログインの画面の並び、ロゴ、はじめての方への説明、確認の枠の幅。基準4（いまの動き）は e2e/login.spec.ts
 import { expect, test, type Page } from '@playwright/test';
-import { stubTurnstile } from './helpers';
+import { INVITE_ERA, stubTurnstile } from './helpers';
+
+// 招待コードの欄がある画面の並びを見る（Issue #235。1月1日からの画面は e2e/shotai.spec.ts）
+test.use({ extraHTTPHeaders: { 'x-test-now': INVITE_ERA } });
 
 const NEWCOMER = 'はじめての方は、招待コードを入れて、β版のお約束に同意してから、このボタンで登録してください。お使いのGoogleかLINEのアカウントで入るので、パスワードはいりません。';
 const hydrated = (page: Page) => page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
