@@ -104,7 +104,7 @@ export type RefusalKind =
 	| 'want-day'
 	| 'want-burst'
 	| 'want-ip';
-/** max は、時期で変わる上限の数（登録したばかりの課題の上限） */
+/** max は、登録したばかりの人の上限の数（課題と解決策）。課題の上限は時期で変わるので、文言に出す */
 export type Refusal = { kind: RefusalKind; retryAt?: number; max?: number };
 
 /** 違反に数えるか。回線ごとの上限は同じ回線の別の人のせいで当たることがあり、登録したばかりの上限は試しているうちに締め出されないよう、数えない */
