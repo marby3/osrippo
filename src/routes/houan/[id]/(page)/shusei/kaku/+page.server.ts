@@ -11,6 +11,7 @@ import { billWaitUntil } from '#lib/domain/limits.ts';
 import { requireAgreement } from '#lib/server/agreements.ts';
 import { amendableBill, amendmentPostAction } from '#lib/server/amendment-actions.ts';
 import { amendableArticles, amendmentOf } from '#lib/server/amendments.ts';
+import { requireViewableBill } from '#lib/server/bill-access.ts';
 import { nowOf } from '#lib/server/client.ts';
 import { progressOf } from '#lib/server/post-actions.ts';
 import { requireUser } from '#lib/server/require-user.ts';
@@ -24,13 +25,14 @@ export const load: PageServerLoad = async (event) => {
 	const target = id === null ? undefined : await amendmentOf(db, id, bill.id);
 	if (koushin !== null && !target) error(404);
 	const user = requireUser(event);
+	await requireViewableBill(db, bill, user.id);
 	// 書いた文が消えないよう、書く画面を開く前にお約束に同意してもらう（Issue #200）
 	await requireAgreement(event, db, user.id);
 	const now = nowOf(event);
 	const open = amendmentOpen(progressOf(bill, now).progress);
 	const waitUntil = billWaitUntil(user.createdAt.getTime(), now);
 
-	let blocked: string | null = waitUntil !== null ? ja.amendment.tooNew(waitUntil) : !open ? ja.amendment.closed : null;
+	let blocked: string | null = isHidden(bill.moderationStatus) ? ja.bill.hidden.op : waitUntil !== null ? ja.amendment.tooNew(waitUntil) : !open ? ja.amendment.closed : null;
 	if (!blocked && target && target.userId !== user.id) blocked = ja.amendment.notMine;
 	// 非表示のあいだは本文を渡さない（ほかの人が番号で読めないように。docs/spec/103.md の決定K）
 	const hiddenTarget = target !== undefined && isHidden(target.moderationStatus);

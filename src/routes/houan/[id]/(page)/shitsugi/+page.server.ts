@@ -6,6 +6,8 @@ import { parsePage } from '#lib/domain/issues.ts';
 import { billWaitUntil } from '#lib/domain/limits.ts';
 import { evaluationOpen } from '#lib/domain/evaluations.ts';
 import { postRoleOf, postWindowOpen, stanceOpen } from '#lib/domain/posts.ts';
+import { isHidden } from '#lib/domain/reports.ts';
+import { requireViewableBill } from '#lib/server/bill-access.ts';
 import { nowOf, sessionsAt } from '#lib/server/client.ts';
 import { answerAction, evaluationAction, postableBill, progressOf, readAction, reportPostAction, stanceAction, supplementAction } from '#lib/server/post-actions.ts';
 import { hiddenPostsFor, mergedPostsFor, reportedPostIds, staffOnBill } from '#lib/server/post-moderation.ts';
@@ -18,6 +20,9 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
 	const { db, bill } = await postableBill(event);
+	await requireViewableBill(db, bill, event.locals.user?.id ?? null);
+	// 提出者と運営が見るときも、書く欄は出さない（docs/spec/231.md の G）
+	const hidden = isHidden(bill.moderationStatus);
 	const mati = event.url.searchParams.get('mati');
 	const kanren = event.url.searchParams.get('kanren');
 	const page = parsePage(event.url.searchParams.get('page'));
@@ -71,11 +76,11 @@ export const load: PageServerLoad = async (event) => {
 		loggedIn: user !== undefined && user !== null,
 		waitUntil,
 		// 評価のボタン。登録から7日未満の人と時期の外には出さない（docs/spec/67.md 決めたこと1）
-		evaluationShown: evaluationOpen(progress) && waitUntil === null,
-		canQuestion: postWindowOpen('question', progress),
-		canAnswer: postWindowOpen('answer', progress),
-		canSupplement: postWindowOpen('supplement', progress),
-		stanceShown: stanceOpen(progress),
+		evaluationShown: !hidden && evaluationOpen(progress) && waitUntil === null,
+		canQuestion: !hidden && postWindowOpen('question', progress),
+		canAnswer: !hidden && postWindowOpen('answer', progress),
+		canSupplement: !hidden && postWindowOpen('supplement', progress),
+		stanceShown: !hidden && stanceOpen(progress),
 		// 立場は本人の行だけを読む（docs/spec/66.md 決めたこと7）
 		stance: user && stanceOpen(progress) ? await stanceOf(db, session.key, bill.id, user.id) : null,
 		staffHere,

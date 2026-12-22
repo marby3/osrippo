@@ -11,7 +11,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 /** 概要のタブの「専門家の解説」（Issue #152）。法案は上の階層が読む */
 export const load: PageServerLoad = async (event) => {
-	const { bill, progress } = await event.parent();
+	const { bill, progress, hidden } = await event.parent();
 	const db = drizzle(env.DB);
 	const now = nowOf(event);
 	const userId = event.locals.user?.id ?? null;
@@ -21,7 +21,7 @@ export const load: PageServerLoad = async (event) => {
 		toben: await tobenFor(db, 'bill', bill.id, now),
 		commentary: {
 			list: await commentariesOf(db, bill.id, userId, now),
-			open: commentaryOpen(progress),
+			open: hidden === null && commentaryOpen(progress),
 			expert,
 			mine: userId !== null && expert !== null ? await myCommentary(db, bill.id, userId) : null,
 			reported: await reportedCommentaryIds(db, userId, bill.id),

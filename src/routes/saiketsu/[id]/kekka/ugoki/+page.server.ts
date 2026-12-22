@@ -1,5 +1,7 @@
 // 会期中の考えの動き（Issue #87、設計書 docs/spec/87.md の I）。ログインは要らない。結果が出て、確認中でも無効でもないときだけ割合を渡す
 import { motionView } from '#lib/domain/stance-stats.ts';
+import { ja } from '#lib/copy/ja.ts';
+import { canViewBill } from '#lib/server/bill-access.ts';
 import { nowOf, sessionsAt } from '#lib/server/client.ts';
 import type { BatchDb } from '#lib/server/law.ts';
 import { postableBill, progressOf } from '#lib/server/post-actions.ts';
@@ -11,7 +13,7 @@ export const load: PageServerLoad = async (event) => {
 	const { db, bill } = await postableBill(event);
 	const now = nowOf(event);
 	const { progress, session } = progressOf(bill, now);
-	const shell = { bill: { id: bill.id, title: bill.title }, session, ifBand: true as const };
+	const shell = { bill: { id: bill.id, title: (await canViewBill(db, bill, event.locals.user?.id ?? null)) ? bill.title : ja.bill.hidden.title }, session, ifBand: true as const };
 	if (progress === 'withdrawn') return { ...shell, phase: 'withdrawn' as const };
 	if (progress !== 'lapsed') return { ...shell, phase: 'before' as const };
 	const minutes = sessionsAt(now).minutes;

@@ -1,10 +1,11 @@
 // 法案の下書きと要調整の法案を直す（Issue #46・#72）。提出者だけ
-import { error } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { billProgress, referralSession, type BillChange } from '#lib/domain/bills.ts';
 import { articleBodyText, articleLabel } from '#lib/domain/law/index.ts';
 import { parseIssueId } from '#lib/domain/issues.ts';
+import { isHidden } from '#lib/domain/reports.ts';
 import { requireAgreement } from '#lib/server/agreements.ts';
 import { submitBill } from '#lib/server/bill-actions.ts';
 import { FIRST_COMMITTEE, type BillFormValues } from '#lib/server/bill-form.ts';
@@ -30,6 +31,8 @@ async function editable(event: RequestEvent) {
 	// 下書きは提出者と共同提出者が直せる。要調整は提出者だけ（docs/spec/76.md 決めたこと3）
 	const allowed = bill.status === 'draft' ? await canEditDraft(db, bill, user.id) : adjusting && bill.userId === user.id;
 	if (!allowed) error(403);
+	// 非表示の下書きは直せない。中身を見られる提出者は法案のページへ、ほかの人は理由だけのページへ（docs/spec/231.md の F・G）
+	if (isHidden(bill.moderationStatus) && !adjusting && event.request.method !== 'POST') redirect(303, `/houan/${bill.id}`);
 	return { bill, user, adjusting, adjustment: adjusting ? stage : null };
 }
 

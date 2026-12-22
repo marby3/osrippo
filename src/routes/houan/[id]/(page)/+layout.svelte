@@ -2,7 +2,7 @@
 	// 法案のページの上の部分とタブ（SpBillSummary・PcBillSummary）。質疑のタブは発議から出す（Issue #66）
 	import Crumbs from '#lib/components/Crumbs.svelte';
 	import { page } from '$app/state';
-	import { ja } from '#lib/copy/ja.ts';
+	import { hiddenBillMessage, ja } from '#lib/copy/ja.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -16,10 +16,15 @@
 	]);
 </script>
 
+<svelte:head>
+	{#if data.hidden}<meta name="robots" content="noindex" />{/if}
+</svelte:head>
+
 <main class="frame">
 	<Crumbs current={bill.title} />
 	<p class="badge">{ja.bill.kinds[bill.kind]}</p>
 	<h1>{bill.title}</h1>
+	{#if data.hidden}<p class="adjusting">{hiddenBillMessage(data.hidden)} <a href="/unei">{ja.hidden.toLog}</a></p>{/if}
 	<p class="formal">{bill.formalName}</p>
 	{#if data.origin}<p class="formal">{ja.bill.resubmit.origin}<a href="/houan/{data.origin.id}">{data.origin.title}</a></p>{/if}
 	{#if data.merge.origins.length}

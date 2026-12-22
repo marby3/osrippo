@@ -8,8 +8,11 @@ import { hasAmendableLaw } from '#lib/domain/amendments.ts';
 import { nextStage, proposalRequirement } from '#lib/domain/bills.ts';
 import { parseIssueId } from '#lib/domain/issues.ts';
 import { billWaitUntil } from '#lib/domain/limits.ts';
+import { isHidden } from '#lib/domain/reports.ts';
+import { requireViewableBill } from '#lib/server/bill-access.ts';
 import { FIRST_COMMITTEE } from '#lib/server/bill-form.ts';
 import { amendmentCount, coDrafters } from '#lib/server/amendments.ts';
+import { shownBillTitle } from '#lib/server/bill-visibility.ts';
 import { billById, billSupportState, billView, relatedBills, sessionParticipants, supportRev } from '#lib/server/bills.ts';
 import { nowOf, sessionsAt } from '#lib/server/client.ts';
 import type { BatchDb } from '#lib/server/law.ts';
@@ -30,6 +33,7 @@ export const load: LayoutServerLoad = async (event) => {
 	if (!loaded) error(404);
 	const now = nowOf(event);
 	const user = locals.user;
+	await requireViewableBill(db, loaded, user?.id ?? null);
 	const { session, previous, minutes } = sessionsAt(now);
 	const { bill, progress, adjustment, stage } = await billStageNow(db as unknown as BatchDb, loaded, now, minutes);
 	const isAuthor = user?.id === bill.userId;
@@ -37,25 +41,31 @@ export const load: LayoutServerLoad = async (event) => {
 	// 提出者の側（docs/spec/76.md の決定G）。賛同と申し出のボタンを出さない
 	const onSide = isAuthor || myCosponsor === 'accepted' || myCosponsor === 'left';
 	const draft = bill.status === 'draft';
+	// 非表示のあいだは、要調整を直すことのほかは操作を出さない（docs/spec/231.md の G）
+	const hidden = isHidden(bill.moderationStatus);
 	const { supports, mine } = await billSupportState(db, bill.id, supportRev(bill), user?.id ?? null);
 	// 発議要件を読むのは提出者が下書きを見るときだけ（その会期で最初に読まれたときに固定する。docs/spec/49.md 決めたこと3）
 	let required: number | null = null;
-	if (draft && isAuthor) {
+	if (draft && isAuthor && !hidden) {
 		required = proposalRequirement(await sessionParticipants(db, FIRST_COMMITTEE, session, previous, now));
 	}
-	const withdrawState = (progress === 'proposed' || progress === 'deliberation') && user ? await withdrawStateOf(db, bill, user.id, now) : null;
+	const withdrawState = !hidden && (progress === 'proposed' || progress === 'deliberation') && user ? await withdrawStateOf(db, bill, user.id, now) : null;
+	const links = await mergeLinksOf(db, bill, user?.id ?? null);
+	const merge = hidden ? { ...links, consent: null } : links;
 	return {
+		// 提出者と運営に、非表示になっていることと理由を出す
+		hidden: hidden ? { status: bill.moderationStatus, reason: bill.moderationReason } : null,
 		bill: await billView(db, bill, now),
 		// 共同提出者（docs/spec/76.md）。申し出の名前は提出者にだけ渡す
 		cosponsors: await cosponsorsOf(db, bill.id, now),
 		cosponsor: {
 			mine: myCosponsor,
-			canAsk: draft && Boolean(user) && !isAuthor && billWaitUntil(user?.createdAt.getTime() ?? 0, now) === null,
-			panel: draft && isAuthor ? await cosponsorPanel(db, bill.id, now) : null
+			canAsk: !hidden && draft && Boolean(user) && !isAuthor && billWaitUntil(user?.createdAt.getTime() ?? 0, now) === null,
+			panel: !hidden && draft && isAuthor ? await cosponsorPanel(db, bill.id, now) : null
 		},
 		// 同意の状況は提出者と共同提出者にだけ渡す
 		withdraw: withdrawState?.member ? withdrawState : null,
-		merge: await mergeLinksOf(db, bill, user?.id ?? null),
+		merge,
 		canStartMerge: isAuthor && (await canStartMerge(db, bill, now, minutes)),
 		progress,
 		stage,
@@ -69,17 +79,17 @@ export const load: LayoutServerLoad = async (event) => {
 		amendmentTotal: draft || bill.proposedAt === null || !hasAmendableLaw(bill.laws) ? null : await amendmentCount(db, bill.id),
 		coDrafters: draft ? [] : await coDrafters(db, bill.id, now),
 		related: draft ? [] : await relatedBills(db, bill, minutes),
-		canEdit: (draft && (isAuthor || myCosponsor === 'accepted')) || (isAuthor && stage === 'adjusting'),
+		canEdit: (!hidden && draft && (isAuthor || myCosponsor === 'accepted')) || (isAuthor && stage === 'adjusting'),
 		// 出し直し（docs/spec/75.md）。提出者にだけ渡す
-		resubmit: isAuthor && progress === 'lapsed' ? await resubmitStateOf(db, bill, stage) : null,
-		origin: bill.resubmittedFrom === null ? null : ((await db.select({ id: bills.id, title: bills.title }).from(bills).where(eq(bills.id, bill.resubmittedFrom)))[0] ?? null),
+		resubmit: !hidden && isAuthor && progress === 'lapsed' ? await resubmitStateOf(db, bill, stage) : null,
+		origin: bill.resubmittedFrom === null ? null : ((await db.select({ id: bills.id, title: shownBillTitle }).from(bills).where(eq(bills.id, bill.resubmittedFrom)))[0] ?? null),
 		support: {
 			rev: bill.rev,
 			count: supports,
 			mine,
-			open: draft && !onSide,
+			open: !hidden && draft && !onSide,
 			loggedIn: Boolean(user),
-			waitUntil: user && draft && !onSide ? billWaitUntil(user.createdAt.getTime(), now) : null,
+			waitUntil: !hidden && user && draft && !onSide ? billWaitUntil(user.createdAt.getTime(), now) : null,
 			required
 		}
 	};

@@ -1,5 +1,8 @@
 // 採決の結果（Issue #71。SpResult・PcResult）。ログインは要らない。締切の前は結果も票も読まない（設計書 docs/spec/71.md 決めたこと8）
 import { referenceComparison } from '#lib/domain/votes.ts';
+import { isHidden } from '#lib/domain/reports.ts';
+import { ja } from '#lib/copy/ja.ts';
+import { canViewBill } from '#lib/server/bill-access.ts';
 import { nowOf, sessionsAt } from '#lib/server/client.ts';
 import { adjustmentOf, ifPlacesOf } from '#lib/server/if-world.ts';
 import type { BatchDb } from '#lib/server/law.ts';
@@ -14,7 +17,7 @@ export const load: PageServerLoad = async (event) => {
 	const { db, bill } = await postableBill(event);
 	const now = nowOf(event);
 	const { progress, session } = progressOf(bill, now);
-	const shell = { bill: { id: bill.id, title: bill.title }, session, ifBand: true as const };
+	const shell = { bill: { id: bill.id, title: (await canViewBill(db, bill, event.locals.user?.id ?? null)) ? bill.title : ja.bill.hidden.title }, session, ifBand: true as const };
 	if (progress === 'withdrawn') return { ...shell, phase: 'withdrawn' as const };
 	if (progress !== 'lapsed') return { ...shell, phase: 'before' as const };
 	const result = await resultOnRead(db as unknown as BatchDb, bill, sessionsAt(now).minutes, now);
@@ -24,7 +27,7 @@ export const load: PageServerLoad = async (event) => {
 	const voided = result.review?.status === 'voided';
 	// 出し直しのリンクは提出者にだけ。outcome は要調整の期限切れで可決のまま残るので、段階で判定する（docs/spec/75.md）
 	let resubmittable = false;
-	if (event.locals.user?.id === bill.userId) {
+	if (event.locals.user?.id === bill.userId && !isHidden(bill.moderationStatus)) {
 		const view = await billStageNow(db as unknown as BatchDb, bill, now, sessionsAt(now).minutes);
 		const state = await resubmitStateOf(db, view.bill, view.stage);
 		resubmittable = state.can && state.next === null;

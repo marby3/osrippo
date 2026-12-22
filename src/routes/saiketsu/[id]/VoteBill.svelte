@@ -26,9 +26,9 @@
 	let turnstile: ReturnType<typeof Turnstile> | undefined = $state();
 	/** スマホで一覧を開いているか */
 	let expanded = $state(false);
-	/** 一度でも一覧を見たか。PC は最初から開いている */
+	/** 一度でも一覧を見たか。PC は最初から開いている。非表示の法案は一覧を出さないので、最初から棄権を選べる（docs/spec/231.md の H） */
 	let seen = $state(false);
-	const mayAbstain = $derived(seen || data.mine === 'abstain');
+	const mayAbstain = $derived(data.masked || seen || data.mine === 'abstain');
 
 	onMount(() => {
 		const wide = matchMedia('(min-width: 64rem)');
@@ -47,6 +47,7 @@
 
 	<div class="layout">
 		<div class="content">
+			{#if data.masked}<p class="notice">{ja.bill.hidden.vote}</p>{/if}
 			{#if bill.summary.length}
 				<section class="summary">
 					<h2>{ja.bill.page.summaryHeading}</h2>
@@ -60,6 +61,7 @@
 				<p class="notice">{ja.vote.amendmentNotice} <a href="/houan/{bill.id}/shusei">{ja.vote.amendmentLink}</a></p>
 			{/if}
 
+			{#if !data.masked}
 			<section class="changes">
 				<button
 					type="button"
@@ -95,6 +97,7 @@
 			</section>
 
 			<p class="read"><a href="/houan/{bill.id}/shitsugi">{ja.vote.readQuestions}</a></p>
+			{/if}
 		</div>
 
 		<section class="ballot" aria-labelledby="your-vote">
