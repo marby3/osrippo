@@ -116,6 +116,8 @@ test('基準3：絞り込み「関連法案も」で両方の質疑が読める�
 	const link = foreign.getByRole('link', { name: new RegExp(titleB) });
 	await expect(link).toHaveAttribute('href', `${qa(b.bill)}#shitsugi-${otherId}`);
 	// 読んだ記録は送らない（この法案の質疑は送る）
+	// 並びによっては、スマホの幅でこの法案の質疑が画面の下にある。半分より多く出ないと読んだことにならない
+	await card(v.page, own).scrollIntoViewIfNeeded();
 	await expect.poll(() => reads.length, { timeout: 6000 }).toBeGreaterThan(0);
 	expect(reads).not.toContain(otherId);
 
