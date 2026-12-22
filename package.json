@@ -29,7 +29,8 @@
 		"backup": "tsx scripts/backup.ts",
 		"restore:index": "tsx scripts/restore-index.ts",
 		"simulate": "tsx scripts/simulate.ts",
-		"beta:data": "tsx scripts/beta-data.ts"
+		"beta:data": "tsx scripts/beta-data.ts",
+		"taikai:sql": "tsx scripts/taikai-sql.ts"
 	},
 	"imports": {
 		"#lib": "./src/lib/index.js",
