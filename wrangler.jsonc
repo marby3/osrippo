@@ -32,7 +32,9 @@
 			"LINE_CLIENT_SECRET",
 			// 課題の投稿（設計書 docs/spec/25.md 決めたこと8・9・14）
 			"TURNSTILE_SECRET_KEY",
-			"IP_HASH_SECRET"
+			"IP_HASH_SECRET",
+			// 問い合わせの届く先（Issue #231。設計書 docs/spec/231-b.md の E）。Cloudflare で確認済みの宛先
+			"CONTACT_TO"
 		]
 	},
 	"vars": {
@@ -40,6 +42,13 @@
 		// 本番とステージングの値はデプロイの Issue で決める
 		"TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
 	},
+	// 問い合わせの窓口（Issue #231。設計書 docs/spec/231-b.md の E）。宛先は個人のアドレスなので、ここには書かず、秘密の値 CONTACT_TO で渡す
+	"send_email": [
+		{
+			"name": "CONTACT_EMAIL",
+			"allowed_sender_addresses": ["noreply@os-rippo.jp"]
+		}
+	],
 	// 会期の終わりの処理（設計書 docs/spec/71.md 決めたこと3）。UTC で書くので、日本時間の 0時1分
 	"triggers": {
 		"crons": ["1 15 * * *"]
@@ -58,6 +67,16 @@
 					"migrations_dir": "drizzle"
 				}
 			],
+			"send_email": [
+				{
+					"name": "CONTACT_EMAIL",
+					"allowed_sender_addresses": ["noreply@os-rippo.jp"]
+				}
+			],
+			// secrets は環境ごとに書く決まり（上の一覧と同じにする）。書かないと、型では全部が省略できる値になる（Issue #116）
+			"secrets": {
+				"required": ["BETTER_AUTH_URL", "BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LINE_CLIENT_ID", "LINE_CLIENT_SECRET", "TURNSTILE_SECRET_KEY", "IP_HASH_SECRET", "CONTACT_TO"]
+			},
 			"vars": {
 				// Turnstile のサイトキー（公開してよい値）。ウィジェット osrippo-staging（osrippo-staging.marbyxmax10.workers.dev だけ）
 				"TURNSTILE_SITE_KEY": "0x4AAAAAAF4cryiiv6FIHZHg",

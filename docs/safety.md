@@ -17,6 +17,7 @@ Issue #190 の決めたこと8のうち、コードでやるものを確かめ�
 | 操作 | 送信先 | Turnstile | レート制限 | テスト |
 | --- | --- | --- | --- | --- |
 | 登録（ログイン） | `/login?/google`・`?/line` | あり | なし（下の「残っていること」）。2026年12月31日までは、新規登録に使っていない招待コードが要る（1つのコードで1人。運営が `/kanri` で作る。Issue #199） | `kadai.spec.ts`、`shotai.spec.ts`、`src/lib/db/invites.test.ts` |
+| 問い合わせの窓口（ログインなし・国外からも使える。Issue #231） | `/toiawase` | あり | 1回線24時間に5件、全体で200件（削除依頼は全体に数えない）。`CONTACT_LIMITS`（`src/lib/domain/contact.ts`） | `toiawase.spec.ts`、`src/lib/db/contact.test.ts` |
 | 課題 | `/kadai/kaku` | あり | `post-account`・`post-new`・`post-ip` | `kadai.spec.ts`、`kaiki.spec.ts` |
 | 解決策 | `/kadai/[id]/kaiketsu/kaku` | あり | `solution-account`・`solution-new`・`solution-ip` | `kaiketsu.spec.ts` |
 | 法案の下書きを作る | `/houan/kaku` | あり | `bill-draft-account`・`bill-draft-ip` | `houan.spec.ts` |

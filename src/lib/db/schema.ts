@@ -1853,6 +1853,22 @@ export const invites = sqliteTable('invites', {
 	revokedAt: integer('revoked_at')
 });
 
+/**
+ * 問い合わせの窓口の上限を数える行（Issue #231 基準4。設計書 docs/spec/231-b.md の D）。ログインなしで使うので actions とは別。
+ * 種類、アドレス、中身は入れない。24時間より古い行は、次の送信で消える
+ */
+export const contactAttempts = sqliteTable(
+	'contact_attempts',
+	{
+		id: integer('id').primaryKey(),
+		ipHash: text('ip_hash').notNull(),
+		/** 全体の上限に数えるか（削除依頼は数えない） */
+		inTotal: integer('in_total', { mode: 'boolean' }).notNull(),
+		createdAt: integer('created_at').notNull()
+	},
+	(t) => [index('contact_attempts_ip').on(t.ipHash), index('contact_attempts_created').on(t.createdAt)]
+);
+
 // β版のお約束への同意（Issue #200。受入基準と決めたことは Issue #198）。版ごとに1行。行そのものが記録になる
 export const agreements = sqliteTable(
 	'agreements',

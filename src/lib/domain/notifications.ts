@@ -60,6 +60,10 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 export type TimedKind = 'vote_open' | 'election_open' | 'my_bill_deliberation' | 'my_bill_vote' | 'my_bill_expired' | 'acting';
 
 export type NoticeKind = NotificationKind | TimedKind;
+
+/** 異議を送れる知らせ：自分の投稿や法案が非表示になったもの（docs/spec/231-b.md の H） */
+export const appealable = (kind: NoticeKind) => kind.endsWith('_hidden');
+
 export type NoticeTarget = 'bill' | 'issue' | 'solution' | 'post' | 'amendment' | 'committee' | 'toben';
 
 /** target_id が指すもの。投稿と解決策は番号の並びが別なので、種類で分ける */

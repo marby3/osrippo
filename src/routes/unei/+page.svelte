@@ -35,6 +35,9 @@
 		{#each ja.unei.criteria as line (line)}<li>{line}</li>{/each}
 	</ul>
 
+	<!-- 異議と削除依頼の窓口（docs/spec/231-b.md の H） -->
+	<p>{ja.contact.uneiNote} <a href="/toiawase?shurui=igi">{ja.contact.appeal}</a> <a href="/toiawase?shurui=sakujo">{ja.contact.removal}</a></p>
+
 	<h2>{ja.unei.logHeading}</h2>
 	{#if data.rows.length === 0}
 		<p>{ja.unei.empty}</p>

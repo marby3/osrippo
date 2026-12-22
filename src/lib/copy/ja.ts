@@ -77,6 +77,9 @@ const yakusokuItems = (account: string) => [
 	'一般公開の前に、正式な利用規約とプライバシーポリシーに切り替え、あらためて同意をお願いします。'
 ];
 
+/** 窓口のメールの宛先（公開してよいもの。届く先の個人のアドレスは秘密の値 CONTACT_TO） */
+const CONTACT_ADDRESS = 'contact@os-rippo.jp';
+
 export const ja = {
 	siteName: 'オープンソース立法府',
 	unofficial: '国会・政府とは無関係の非公式サービスです',
@@ -97,6 +100,51 @@ export const ja = {
 		agreed: (at: number) => `${jaDateOf(at)}に、このお約束に同意しました。`,
 		/** 送られた版が、いまの版と違う */
 		unknownVersion: 'お約束が新しくなりました。読み直してから、もう一度同意してください。'
+	},
+	/** 問い合わせの窓口（Issue #231 基準4。設計書 docs/spec/231-b.md の A〜H） */
+	contact: {
+		pageTitle: 'お問い合わせ・削除依頼｜オープンソース立法府',
+		heading: 'お問い合わせ・削除依頼',
+		/** フッターのリンク */
+		footerLink: 'お問い合わせ・削除依頼',
+		lead: 'ログインしなくても送れます。自分のことが書かれた投稿の削除も、ここから依頼できます。',
+		address: CONTACT_ADDRESS,
+		kind: '種類',
+		kinds: { toiawase: '問い合わせ', sakujo: '削除依頼', igi: '運営の対応への異議', taikai: '退会と個人データ' },
+		email: 'メールアドレス',
+		target: '対象のページ',
+		targetHelp: 'ページの URL か、どの投稿かが分かる言葉を書いてください。削除依頼では必ず書いてください。',
+		body: '内容',
+		withName: (name: string) => `あなたの表示名（${name}）を添えて送ります。`,
+		loginFirst: 'ログインしてから送ると、本人の確かめが早く済みます。',
+		login: 'ログインする',
+		submit: '送る',
+		sent: '受け付けました',
+		sentNote: `返事が要るものには、書いていただいたアドレスに返信します。1週間たっても返事がなければ、${CONTACT_ADDRESS} へメールでお送りください。`,
+		byMail: `ここから送れないときは、${CONTACT_ADDRESS} へメールでお送りください。`,
+		failed: `送れませんでした。お手数ですが、${CONTACT_ADDRESS} へメールでお送りください。`,
+		tooMany: `いまは、ここからこれ以上送れません。お急ぎのときは、${CONTACT_ADDRESS} へメールでお送りください。`,
+		invalid: '入力を確かめてください。',
+		errors: {
+			required: 'ここを入れてください。',
+			newline: '改行は入れられません。',
+			control: '使えない文字が入っています。',
+			tooLong: '長すぎます。短くしてください。',
+			format: 'メールアドレスの形を確かめてください。',
+			invalid: '入力を確かめてください。'
+		},
+		/** 運営に届くメール */
+		mail: {
+			subject: (kind: string, sender: string) => `[オープンソース立法府] ${kind}（${sender}）`,
+			member: (name: string) => `ログイン中：${name}`,
+			guest: 'ログインなし',
+			lead: '本人かどうかの印は、件名の「ログイン中」だけです。ここから下は、送り主が書いたものです。',
+			noTarget: 'なし'
+		},
+		/** 非表示の知らせと /unei のリンク */
+		appeal: '異議を送る',
+		removal: '削除を依頼する',
+		uneiNote: '対応に納得できないときや、自分のことが書かれた投稿を消してほしいときは、お知らせください。'
 	},
 	/** 全体のメニュー（PcHeader・SpNav、Issue #85） */
 	menu: {

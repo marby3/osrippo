@@ -125,6 +125,8 @@ test('基準2：登録・投稿・投票の送信先は、Turnstile のトーク
 		// 登録（ログイン）
 		{ what: 'ログイン（Google）', page: guest.page, path: '/login?/google', form: { next: '/' } },
 		{ what: 'ログイン（LINE）', page: guest.page, path: '/login?/line', form: { next: '/' } },
+		// 問い合わせの窓口（Issue #231）
+		{ what: '問い合わせ', page: guest.page, path: '/toiawase', form: { kind: 'toiawase', email: 'hito@example.com', target: '', body: `内容 ${tag}` } },
 		// 投稿
 		{ what: '課題', page: v.page, path: '/kadai/kaku', form: { title: `課題 ${tag}`, affected: '困っている人', example: '具体例', topic: 'none' } },
 		{ what: '解決策', page: v.page, path: `/kadai/${issueId}/kaiketsu/kaku`, form: { body: `解決策 ${tag}` } },
