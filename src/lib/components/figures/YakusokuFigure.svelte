@@ -4,9 +4,11 @@
 	import Figure from './Figure.svelte';
 	import NodeRow from './NodeRow.svelte';
 
+	/** 招待コードが要るあいだか（Issue #235） */
+	let { invite }: { invite: boolean } = $props();
 	const t = ja.figures.yakusoku;
 </script>
 
 <Figure label={t.label}>
-	<NodeRow nodes={t.points} arrows={false} />
+	<NodeRow nodes={invite ? t.points : t.pointsOpen} arrows={false} />
 </Figure>

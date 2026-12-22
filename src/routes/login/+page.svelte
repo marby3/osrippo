@@ -26,27 +26,29 @@
 	<p>{ja.login.lead}</p>
 	{#if failedMessage}<p role="alert">{failedMessage}</p>{/if}
 	{#if form?.message && !inviteError && !agreeError}<p role="alert">{form.message}</p>{/if}
-	<p>{ja.login.newcomer}</p>
+	<p>{data.inviteRequired ? ja.login.newcomer : ja.login.newcomerOpen}</p>
 	<!-- 登録の3つの手順の図（Issue #225）。説明とフォームのあいだ -->
-	<SignupFigure />
+	<SignupFigure invite={data.inviteRequired} />
 	<!-- 並びは上から 説明文 → はじめての方への説明 → ボタン → 確認の枠（Issue #159）。見た目と読み上げの順をそろえる -->
 	<form method="post">
 		<input type="hidden" name="next" value={data.next} />
-		<!-- 招待コード（Issue #199）。すでにアカウントのある人は空のままでよい -->
-		<div class="invite">
-			<label for="invite">{ja.login.inviteLabel}</label>
-			<p id="invite-help" class="help">{ja.login.inviteHelp}</p>
-			<input
-				id="invite"
-				name="invite"
-				autocomplete="off"
-				autocapitalize="characters"
-				spellcheck="false"
-				aria-describedby={inviteError ? 'invite-help invite-error' : 'invite-help'}
-				aria-invalid={inviteError ? 'true' : undefined}
-			/>
-			{#if inviteError}<p id="invite-error" role="alert">{inviteError}</p>{/if}
-		</div>
+		<!-- 招待コード（Issue #199）。すでにアカウントのある人は空のままでよい。一般公開からは出さない（Issue #235） -->
+		{#if data.inviteRequired}
+			<div class="invite">
+				<label for="invite">{ja.login.inviteLabel}</label>
+				<p id="invite-help" class="help">{ja.login.inviteHelp}</p>
+				<input
+					id="invite"
+					name="invite"
+					autocomplete="off"
+					autocapitalize="characters"
+					spellcheck="false"
+					aria-describedby={inviteError ? 'invite-help invite-error' : 'invite-help'}
+					aria-invalid={inviteError ? 'true' : undefined}
+				/>
+				{#if inviteError}<p id="invite-error" role="alert">{inviteError}</p>{/if}
+			</div>
+		{/if}
 		<!-- β版のお約束への同意（Issue #200）。招待コードの欄の下。新規登録のときだけ要る -->
 		<div class="agree">
 			<label class="check">

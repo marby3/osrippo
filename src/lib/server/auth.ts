@@ -9,8 +9,9 @@ import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../db/schema';
 import { pickDisplayName, profileToUser, withoutTokens } from '../domain/auth';
 import { AGREEMENT_VERSION, isCurrentAgreement } from '../domain/agreement';
-import { INVITE_REQUIRED, normalizeInviteCode } from '../domain/invites';
+import { inviteRequired, normalizeInviteCode } from '../domain/invites';
 import { recordAgreement } from './agreements';
+import { nowOf } from './client';
 import { recordInviteUser, useInvite } from './invites';
 
 /** ログインに要る環境変数（秘密の値は wrangler secret、手元は .dev.vars、画面のテストは --var） */
@@ -31,7 +32,7 @@ export const INVITE_COOKIE = 'invite';
 export const AGREEMENT_COOKIE = 'agree';
 
 /** 新規登録を断る（ログインの画面は error=invite_required で理由を出し分ける） */
-const inviteRequired = () => new APIError('FORBIDDEN', { code: 'invite_required', message: 'invite required' });
+const inviteRefused = () => new APIError('FORBIDDEN', { code: 'invite_required', message: 'invite required' });
 /** お約束に同意していない新規登録を断る（error=agreement_required） */
 const agreementRequired = () => new APIError('FORBIDDEN', { code: 'agreement_required', message: 'agreement required' });
 
@@ -94,11 +95,11 @@ export function authOptions(env: AuthEnv) {
 						// β版のお約束への同意（Issue #200）。招待コードより先に確かめる（断ったときにコードを使い切らないように）
 						if (!isCurrentAgreement(event.cookies.get(AGREEMENT_COOKIE))) throw agreementRequired();
 						event.locals.agreement = AGREEMENT_VERSION;
-						// 招待コードを確かめて使い切る（docs/spec/199.md 決めたこと3）
-						if (INVITE_REQUIRED) {
+						// 招待コードを確かめて使い切る（docs/spec/199.md 決めたこと3）。一般公開からは見ない（Issue #235）
+						if (inviteRequired(nowOf(event))) {
 							// Cookie がない・空なら、更新の文を流さずに断る
 							const code = normalizeInviteCode(event.cookies.get(INVITE_COOKIE) ?? '');
-							if (!code || !(await useInvite(plain, code, Date.now()))) throw inviteRequired();
+							if (!code || !(await useInvite(plain, code, Date.now()))) throw inviteRefused();
 							// after は Cookie を読み直さず、ここで使い切ったコードに書く
 							event.locals.invite = code;
 						}

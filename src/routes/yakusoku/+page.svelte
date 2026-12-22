@@ -16,9 +16,9 @@
 	<h1>{t.heading}</h1>
 	<p class="lead">{t.lead}</p>
 	<!-- 要点の図（Issue #225）。お約束の文の上 -->
-	<YakusokuFigure />
+	<YakusokuFigure invite={data.inviteRequired} />
 	<ol class="items">
-		{#each t.items as item (item)}<li>{item}</li>{/each}
+		{#each data.inviteRequired ? t.items : t.itemsOpen as item (item)}<li>{item}</li>{/each}
 	</ol>
 
 	{#if data.agreedAt !== null}

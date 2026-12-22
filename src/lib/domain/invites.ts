@@ -1,7 +1,10 @@
 // 招待コード（設計書 docs/spec/199.md 決めたこと1・4）。作るのと確かめるのを、この1つの決まりでそろえる
 
-/** 新規登録に招待コードが要るか。β のあいだだけ true。v0.7 の PR で false にする（環境変数にはしない） */
-export const INVITE_REQUIRED = true;
+/** 招待コードなしで登録できるようになる時刻（2027-01-01 0:00 JST。Issue #235）。環境変数にはしない */
+const OPEN_AT = Date.parse('2027-01-01T00:00:00+09:00');
+
+/** 新規登録に招待コードが要るか。一般公開より前だけ */
+export const inviteRequired = (now: number): boolean => now < OPEN_AT;
 
 /** 使う文字（紛らわしい 0・O・1・I を除いた32文字） */
 export const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

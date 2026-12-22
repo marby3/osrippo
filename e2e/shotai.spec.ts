@@ -1,6 +1,6 @@
 // Issue #199 招待コード（設計書 docs/spec/199.md）。同じコードを2回使えないことの DB の確かめは src/lib/db/invites.test.ts
 import { expect, test, type APIResponse, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { ORIGIN, loginAs, newUser } from './helpers';
+import { INVITE_ERA, ORIGIN, loginAs, newUser } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -9,10 +9,10 @@ test.afterEach(async () => {
 
 let serial = 0;
 /** 幅ごと・人ごとに別の回線（IP）と名前にする */
-async function person(browser: Browser, p: string, who: string, role?: 'moderator' | 'operator') {
+async function person(browser: Browser, p: string, who: string, role?: 'moderator' | 'operator', now = INVITE_ERA) {
 	const n = ++serial;
 	const name = `inv-${who}-${p}-${Date.now() % 1e7}${n}`;
-	const u = await newUser(browser, { ip: `10.199.${p === 'sp' ? 1 : 2}.${n % 250}` });
+	const u = await newUser(browser, { ip: `10.199.${p === 'sp' ? 1 : 2}.${n % 250}`, now });
 	contexts.push(u.context);
 	if (role) await loginAs(u.page, name, 2, role);
 	return { ...u, name };
@@ -213,4 +213,49 @@ test('信頼の境界：形の違うコードは Cookie に入れず、400 で�
 	const reasonBox = await reason.boundingBox();
 	expect(fieldBox && reasonBox && fieldBox.y + fieldBox.height <= reasonBox.y).toBe(true);
 	expect(await inviteCookie(guest.context)).toBeUndefined();
+});
+
+// Issue #235：2027年1月1日 0:00 から、招待コードなしで登録できる。直前（INVITE_ERA）に断ることは、上の基準2が確かめる
+const OPEN = '2027-01-01T00:00:00+09:00';
+
+test('#235 基準1・3・4：1月1日 0:00 からはコードなしで登録できる。お約束への同意は要る。アカウントのある人はそのまま入れる', async ({ browser }, info) => {
+	const p = info.project.name;
+	const fresh = await person(browser, p, 'open', undefined, OPEN);
+
+	// お約束に同意していなければ登録しない
+	await signup(fresh.page, fresh.name);
+	await expect(fresh.page).toHaveURL('/login?error=agreement_required');
+
+	// 古い画面から送られたコードは、使えない形でも見ない（Cookie にも入れない）
+	expect((await loginPost(fresh.page, 'ABC')).status()).toBe(303);
+	expect(await inviteCookie(fresh.context)).toBeUndefined();
+	await signup(fresh.page, fresh.name);
+	await expect(fresh.page.getByText(`テスト用のログイン：${fresh.name}`)).toBeVisible();
+
+	// 切り替えの前に作ったアカウントは、同意のチェックなしで入れる
+	const before = await person(browser, p, 'openold');
+	await loginAs(before.page, before.name);
+	const again = await person(browser, p, 'openold2', undefined, OPEN);
+	await signup(again.page, before.name);
+	await expect(again.page.getByText(`テスト用のログイン：${before.name}`)).toBeVisible();
+});
+
+test('#235 基準2：1月1日 0:00 からは、ログインの画面・お約束・図に招待コードが出ない。前は出る', async ({ browser }, info) => {
+	const p = info.project.name;
+	for (const { now, shown } of [
+		{ now: INVITE_ERA, shown: true },
+		{ now: OPEN, shown: false }
+	]) {
+		const guest = await person(browser, p, 'copy', undefined, now);
+		const main = guest.page.getByRole('main');
+		await guest.page.goto('/login');
+		await expect(guest.page.getByLabel('招待コード（はじめての方）')).toHaveCount(shown ? 1 : 0);
+		await expect(main.getByText('お約束にチェックを入れる')).toBeVisible();
+		// 図の読み上げの文と、画面のデータも含めて見る
+		const login = await main.innerHTML();
+		await guest.page.goto('/yakusoku');
+		await expect(main.getByRole('listitem')).toHaveCount(7);
+		const promise = await main.innerHTML();
+		for (const [path, html] of [['/login', login], ['/yakusoku', promise]]) expect(html.includes('招待'), `${path} ${now}`).toBe(shown);
+	}
 });
