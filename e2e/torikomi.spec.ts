@@ -14,7 +14,7 @@ const send = async (request: APIRequestContext, data: unknown) => {
 test('基準3：取り込みの一覧のページに、変わった条とぶつかった条文が出て、IF世界の法令ページの印は法案で消える', async ({ page, request, browser }, info) => {
 	const w = info.project.name;
 	const lawId = `T95${w}${stamp()}`;
-	const title = `取り込みのテストの法律${lawId}`;
+	const title = `取り込みのテスト${lawId}`;
 	const base = [1, 2, 3, 4, 5, 6].map((n) => ({ num: String(n), text: textOf(n) }));
 	await send(request, { op: 'create', lawId, title, revision: { id: `${lawId}_base`, date: '2017-01-01', articles: base } });
 	const { billId } = await send(request, {
