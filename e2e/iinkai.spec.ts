@@ -1,6 +1,6 @@
 // Issue #77 基準8と信頼の境界：委員会のページ。選挙と解任の中身は src/lib/db/chairs.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, ORIGIN, postIssue, proposeRequest, reportRequest, staffRequest, supportRequest } from './helpers';
+import { accountAgeApplies, billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, ORIGIN, postIssue, proposeRequest, reportRequest, staffRequest, supportRequest } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -259,12 +259,14 @@ test('信頼の境界：候補の入力と、受け付けの確かめ（ログ�
 	for (const action of ['stand', 'withdraw', 'vote', 'recall', 'cancelRecall']) expect((await post(abroad.page, action, { candidate: '1', ...passed })).status(), action).toBe(403);
 
 	// 登録から7日：x-test-now は使わず本当の時刻で確かめる
-	const fresh = await s.person(now, { days: 1 });
-	await fresh.setNow(new Date().toISOString());
-	for (const action of ['stand', 'vote', 'recall']) {
-		const res = await post(fresh.page, action, { candidate: '1', ...passed });
-		expect(res.status(), action).toBe(403);
-		expect(await res.text()).toContain('登録から7日');
+	if (accountAgeApplies(info)) {
+		const fresh = await s.person(now, { days: 1 });
+		await fresh.setNow(new Date().toISOString());
+		for (const action of ['stand', 'vote', 'recall']) {
+			const res = await post(fresh.page, action, { candidate: '1', ...passed });
+			expect(res.status(), action).toBe(403);
+			expect(await res.text()).toContain('登録したばかりのあいだは');
+		}
 	}
 
 	// 締め出し：違反を3回で締め出される。立候補と投票と署名はできず、取り下げと取り消しは締め出しで断らない

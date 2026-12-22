@@ -1,5 +1,6 @@
 // 画面のテストで使う手順（Issue #25）
-import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
+import { isLaunchAt } from '../src/lib/domain/launch';
 
 export const ORIGIN = 'http://localhost:4173';
 
@@ -258,3 +259,13 @@ export const proposeRequest = async (page: Page, bill: string) => {
 	const rev = /action="\?\/propose"[\s\S]*?name="rev" value="(\d+)"/.exec(html)?.[1] ?? '1';
 	return billRequest(page, `${bill}?/propose`, { rev });
 };
+
+/**
+ * 登録したばかりのアカウントの待ちと上限を、now の時刻で確かめられるか。公開月（2027年1月）は特例で働かないので false を返し、注記を残す（docs/spec/228.md）。
+ * テスト用のログインの登録日は本当の時刻から数えるので、本当の時刻で確かめるテストは、その月に流すと避けられない
+ */
+export function accountAgeApplies(info: TestInfo, now = Date.now()): boolean {
+	if (!isLaunchAt(now)) return true;
+	info.annotations.push({ type: 'skipped-check', description: '公開月なので、登録したばかりのアカウントの待ちと上限を確かめていない' });
+	return false;
+}

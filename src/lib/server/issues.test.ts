@@ -48,7 +48,7 @@ test('基準7：課題の投稿の上限（アカウント24時間5件、登録�
 	const fresh = actor('ip-2', T0);
 	expect(await post(fresh, T0 + HOUR)).toMatchObject({ ok: true });
 	for (let i = 0; i < 3; i++) {
-		expect(await post(fresh, T0 + 2 * HOUR + i)).toEqual({ ok: false, refusal: { kind: 'post-new', retryAt: T0 + DAY } });
+		expect(await post(fresh, T0 + 2 * HOUR + i)).toEqual({ ok: false, refusal: { kind: 'post-new', retryAt: T0 + DAY, max: 1 } });
 	}
 	expect(await activeBan(db, fresh.userId, T0 + 3 * HOUR)).toBeNull();
 	expect(await post(fresh, T0 + DAY + 1)).toMatchObject({ ok: true });

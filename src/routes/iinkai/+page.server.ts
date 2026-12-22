@@ -6,6 +6,7 @@ import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '#lib/copy/ja.ts';
 import { candidacyEnd, candidacyOpen, electionOpen } from '#lib/domain/chairs.ts';
 import { parseIssueId } from '#lib/domain/issues.ts';
+import { isLaunchAt } from '#lib/domain/launch.ts';
 import { billWaitUntil } from '#lib/domain/limits.ts';
 import { FIRST_COMMITTEE } from '#lib/server/bill-form.ts';
 import {
@@ -126,7 +127,8 @@ export const actions: Actions = {
 		if (candidate === null) return fail(400, { message: ja.chair.invalid });
 		const result = await castChairVote(checked.db, checked.actor, FIRST_COMMITTEE, sessionsAt(now).session, candidate, now);
 		if (result.ok) return { voted: true };
-		return 'refusal' in result ? fail(429, { message: refusalMessage(result.refusal) }) : refused(result.reason);
+		if ('refusal' in result) return fail(429, { message: refusalMessage(result.refusal) });
+		return result.reason === 'ineligible' && isLaunchAt(now) ? fail(403, { message: ja.chair.blocks.launchIneligible }) : refused(result.reason);
 	},
 	recall: async (event) => {
 		const now = nowOf(event);

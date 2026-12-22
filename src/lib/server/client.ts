@@ -92,7 +92,7 @@ export function checkTurnstile(event: Pick<RequestEvent, 'url'>, token: string, 
 /** 断るときの文言（画面には実装用語を出さない） */
 export function refusalMessage(refusal: Refusal): string {
 	const message = ja.guard.refusals[refusal.kind];
-	return typeof message === 'function' ? message(refusal.retryAt ?? Date.now()) : message;
+	return typeof message === 'function' ? message(refusal.retryAt ?? Date.now(), refusal.max ?? 1) : message;
 }
 
 /**

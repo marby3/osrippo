@@ -128,7 +128,7 @@
 				<ul class="names">
 					{#each election.candidates as candidate (candidate.id)}<li><PersonName person={candidate.person} /></li>{/each}
 				</ul>
-				{#if data.legislator}<LegislatorNote />{:else if data.blocks?.vote}<p class="sub">{ja.chair.blocks[data.blocks.vote]}</p>{/if}
+				{#if data.legislator}<LegislatorNote />{:else if data.blocks?.vote}<p class="sub">{data.blocks.vote === 'ineligible' && data.launch ? ja.chair.blocks.launchIneligible : ja.chair.blocks[data.blocks.vote]}</p>{/if}
 			{/if}
 		{/if}
 	</section>

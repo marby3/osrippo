@@ -1,6 +1,6 @@
 // Issue #46 法案を書く画面と法案のページ（改正・廃止）。表とルールは docs/spec/45.md
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { billPath, billRequest, issueWithSolutions as solutions, newUser, solutionStaffRequest, staffRequest, stubTurnstile, type BillForm as Form } from './helpers';
+import { accountAgeApplies, type BillForm as Form, billPath, billRequest, issueWithSolutions as solutions, newUser, solutionStaffRequest, staffRequest, stubTurnstile } from './helpers';
 import { readFileSync } from 'node:fs';
 
 const contexts: BrowserContext[] = [];
@@ -105,6 +105,7 @@ test('基準1：解決策から書き始める。同じ課題の解決策を足�
 });
 
 test('基準2：登録から7日たっていないアカウントには、いつから書けるかを出し、送っても保存しない', async ({ browser }, info) => {
+	test.skip(!accountAgeApplies(info), '公開月は、登録から7日の待ちがない');
 	const p = info.project.name;
 	const s = stamp();
 	const a = await user(browser, `h2-a-${p}-${s}`, ip(p, 2, 1));
@@ -112,12 +113,12 @@ test('基準2：登録から7日たっていないアカウントには、いつ
 	const fresh = await user(browser, `h2-new-${p}-${s}`, ip(p, 2, 2), { days: 6 });
 
 	await fresh.goto(`/houan/kaku?kaiketsu=${ids[0]}`);
-	await expect(fresh.getByText(/登録から7日たつと、法案を書けます。\d+月\d+日 \d+時\d{2}分から書けます。/)).toBeVisible();
+	await expect(fresh.getByText(/登録したばかりのあいだは、法案を書けません。\d+月\d+日 \d+時\d{2}分から書けます。/)).toBeVisible();
 	await expect(fresh.getByRole('button', { name: '下書きを保存する' })).toHaveCount(0);
 
 	const res = await billRequest(fresh, '/houan/kaku', amendForm(await currentBase(fresh), ids[0], `7日たたない ${p}-${s}`));
 	expect(res.status()).toBe(403);
-	expect(await res.text()).toContain('登録から7日たつと、法案を書けます');
+	expect(await res.text()).toContain('登録したばかりのあいだは、法案を書けません');
 });
 
 test('基準3：改正の下書きを保存すると、法案のページに札・正式名・状態・概要・元になった解決策・提出者が出る', async ({ browser }, info) => {

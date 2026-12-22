@@ -1,5 +1,6 @@
 <script lang="ts">
 	// 法案の書き方（Issue #59）。キャンバスに案がないので、法案のページと法令ページの文字の組み方に合わせて組む
+	import { page } from '$app/state';
 	import Crumbs from '#lib/components/Crumbs.svelte';
 	import ArticleExampleFigure from '#lib/components/figures/ArticleExampleFigure.svelte';
 	import BillFlowFigure from '#lib/components/figures/BillFlowFigure.svelte';
@@ -11,7 +12,7 @@
 	const t = ja.bill.howto;
 	const sections = $derived([
 		{ id: 'nagare', title: t.sections.flow, items: t.flow(data.proposeUntil, data.deliberation, data.vote), ordered: true, note: t.flowNote },
-		{ id: 'kakihajime', title: t.sections.start, items: t.start(data.waitDays, data.solutions) },
+		{ id: 'kakihajime', title: t.sections.start, items: t.start(data.waitDays, data.solutions, page.data.launch) },
 		{ id: 'shurui', title: t.sections.kinds, items: t.kinds, note: t.kindsNote },
 		{ id: 'jo', title: t.sections.articles, items: t.articles, example: true },
 		{ id: 'fukusu', title: t.sections.laws, items: t.laws(data.laws, data.changes) },

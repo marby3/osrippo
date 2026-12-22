@@ -1,6 +1,6 @@
 // Issue #68 修正案のタブ（設計書 docs/spec/68.md）。締切のあとの処理と数え方は src/lib/db/amendments.test.ts
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
+import { accountAgeApplies, billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -151,9 +151,11 @@ test('基準2：3週目に登録から7日たった人が画面から出せる�
 	expect((await post(g.page, bill, { article: ARTICLE_1, body: `古い版の本文 ${label}`, rev: '99' })).status()).toBe(409);
 
 	// 登録から7日たっていない（本当の時刻で確かめる）
-	const fresh = await user(browser, ip(w, 2, 6), at(month, 15), `f-${label}`, 6);
-	await fresh.page.context().setExtraHTTPHeaders({ 'x-test-ip': ip(w, 2, 6) });
-	expect((await post(fresh.page, bill, { article: ARTICLE_1, body: `新しい人の本文 ${label}` })).status()).toBe(403);
+	if (accountAgeApplies(info)) {
+		const fresh = await user(browser, ip(w, 2, 6), at(month, 15), `f-${label}`, 6);
+		await fresh.page.context().setExtraHTTPHeaders({ 'x-test-ip': ip(w, 2, 6) });
+		expect((await post(fresh.page, bill, { article: ARTICLE_1, body: `新しい人の本文 ${label}` })).status()).toBe(403);
+	}
 
 	// 3週目の後は出せない
 	await g.setNow(at(month, 22));
@@ -296,9 +298,11 @@ test('基準5：提案者と提出者のほかの人が賛同でき、取り消�
 	expect((await act(a.page, bill, 'support', { amendment: id, revision: '1', op: 'add' })).status()).toBe(403);
 
 	// 登録から7日たっていない（本当の時刻で確かめる）
-	const fresh = await user(browser, ip(w, 5, 8), now, `f-${label}`, 6);
-	await fresh.page.context().setExtraHTTPHeaders({ 'x-test-ip': ip(w, 5, 8) });
-	expect((await act(fresh.page, bill, 'support', { amendment: id, revision: '1', op: 'add' })).status()).toBe(403);
+	if (accountAgeApplies(info)) {
+		const fresh = await user(browser, ip(w, 5, 8), now, `f-${label}`, 6);
+		await fresh.page.context().setExtraHTTPHeaders({ 'x-test-ip': ip(w, 5, 8) });
+		expect((await act(fresh.page, bill, 'support', { amendment: id, revision: '1', op: 'add' })).status()).toBe(403);
+	}
 
 	// 3週目の後は賛同できない
 	await s2.setNow(at(month, 22));

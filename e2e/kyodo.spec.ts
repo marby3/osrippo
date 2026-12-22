@@ -1,6 +1,6 @@
 // Issue #76 基準6・10と信頼の境界：共同提出者、撤回、統合案の画面。中身は src/lib/db/cosponsors.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
+import { accountAgeApplies, billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -121,12 +121,14 @@ test('基準6：共同提出者の申し出と承認、名前、編集、権限'
 	await expect(button(refused.page, '共同提出者になりたいと申し出る')).toHaveCount(0);
 
 	// 登録から7日たっていない人は申し出できない。ログインなしはログインへ
-	const fresh = await s.person(now, 0);
-	// 登録からの日数は、テストの時刻ではなく本当の時刻で確かめる
-	await fresh.setNow(new Date().toISOString());
-	await fresh.page.goto(path);
-	await expect(button(fresh.page, '共同提出者になりたいと申し出る')).toHaveCount(0);
-	expect((await cosponsor(fresh.page, path, { op: 'request' })).status()).toBe(403);
+	if (accountAgeApplies(info)) {
+		const fresh = await s.person(now, 0);
+		// 登録からの日数は、テストの時刻ではなく本当の時刻で確かめる
+		await fresh.setNow(new Date().toISOString());
+		await fresh.page.goto(path);
+		await expect(button(fresh.page, '共同提出者になりたいと申し出る')).toHaveCount(0);
+		expect((await cosponsor(fresh.page, path, { op: 'request' })).status()).toBe(403);
+	}
 	const anonymous = await browser.newContext({ baseURL: 'http://localhost:4173', extraHTTPHeaders: { 'x-test-now': now, 'x-test-ip': `10.${w === 'sp' ? 98 : 99}.1.200` } });
 	contexts.push(anonymous);
 	const noLogin = await anonymous.request.post(`${path}?/cosponsor`, { headers: { origin: 'http://localhost:4173', accept: 'text/html', 'content-type': 'application/x-www-form-urlencoded' }, data: 'op=request', maxRedirects: 0 });
