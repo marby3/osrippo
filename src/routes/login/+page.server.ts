@@ -15,12 +15,13 @@ export const load: PageServerLoad = (event) => {
 	if (locals.user) redirect(303, next);
 	// 提供元から戻ったときの理由（docs/spec/199.md 決めたこと3）。招待コードとお約束（Issue #200）で断ったときだけ別の文
 	const reason = url.searchParams.get('error');
+	const needsInvite = inviteRequired(nowOf(event));
 	return {
 		next,
-		failed: reason === null ? null : reason === 'invite_required' ? ('invite' as const) : reason === 'agreement_required' ? ('agreement' as const) : ('other' as const),
+		failed: reason === null ? null : reason === 'invite_required' && needsInvite ? ('invite' as const) : reason === 'agreement_required' ? ('agreement' as const) : ('other' as const),
 		agreementVersion: AGREEMENT_VERSION,
 		/** 招待コードの欄を出すか（一般公開より前だけ。Issue #235） */
-		inviteRequired: inviteRequired(nowOf(event)),
+		inviteRequired: needsInvite,
 		siteKey: env.TURNSTILE_SITE_KEY
 	};
 };

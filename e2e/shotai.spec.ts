@@ -209,9 +209,9 @@ test('信頼の境界：形の違うコードは Cookie に入れず、400 で�
 	await expect(reason).toBeVisible();
 	const after = guest.page.getByLabel('招待コード（はじめての方）');
 	await expect(after).toHaveAttribute('aria-invalid', 'true');
-	const fieldBox = await after.boundingBox();
-	const reasonBox = await reason.boundingBox();
-	expect(fieldBox && reasonBox && fieldBox.y + fieldBox.height <= reasonBox.y).toBe(true);
+	// 2つの位置は同じ瞬間に測る（別々に測ると、間に文字の読み込みで画面がずれることがある）
+	const gap = await after.evaluate((el) => document.getElementById('invite-error')!.getBoundingClientRect().top - el.getBoundingClientRect().bottom);
+	expect(gap).toBeGreaterThanOrEqual(0);
 	expect(await inviteCookie(guest.context)).toBeUndefined();
 });
 
@@ -226,7 +226,7 @@ test('#235 基準1・3・4：1月1日 0:00 からはコードなしで登録で�
 	await signup(fresh.page, fresh.name);
 	await expect(fresh.page).toHaveURL('/login?error=agreement_required');
 
-	// 古い画面から送られたコードは、使えない形でも見ない（Cookie にも入れない）
+	// お約束に同意して送る（loginPost が同意を付ける）。古い画面から送られたコードは、使えない形でも見ない（Cookie にも入れない）
 	expect((await loginPost(fresh.page, 'ABC')).status()).toBe(303);
 	expect(await inviteCookie(fresh.context)).toBeUndefined();
 	await signup(fresh.page, fresh.name);
@@ -251,11 +251,17 @@ test('#235 基準2：1月1日 0:00 からは、ログインの画面・お約束
 		await guest.page.goto('/login');
 		await expect(guest.page.getByLabel('招待コード（はじめての方）')).toHaveCount(shown ? 1 : 0);
 		await expect(main.getByText('お約束にチェックを入れる')).toBeVisible();
+		await expect(main.getByText('招待コードを入れる', { exact: true })).toHaveCount(shown ? 1 : 0);
 		// 図の読み上げの文と、画面のデータも含めて見る
 		const login = await main.innerHTML();
 		await guest.page.goto('/yakusoku');
-		await expect(main.getByRole('listitem')).toHaveCount(7);
+		await expect(main.getByText('1人1アカウントです。')).toBeVisible();
+		await expect(main.getByText('招待コードは譲らない')).toHaveCount(shown ? 1 : 0);
 		const promise = await main.innerHTML();
-		for (const [path, html] of [['/login', login], ['/yakusoku', promise]]) expect(html.includes('招待'), `${path} ${now}`).toBe(shown);
+		// 招待コードで断られたときの URL を、切り替えのあとに開いても、招待コードの文を出さない
+		await guest.page.goto('/login?error=invite_required');
+		await expect(main.getByRole('alert')).toHaveText(shown ? REFUSED : 'ログインできませんでした。もう一度お試しください。');
+		const refused = await main.innerHTML();
+		for (const [path, html] of [['/login', login], ['/yakusoku', promise], ['/login?error', refused]]) expect(html.includes('招待'), `${path} ${now}`).toBe(shown);
 	}
 });
