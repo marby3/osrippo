@@ -2,6 +2,7 @@
 // Cron の入口からも読むので、cloudflare:workers、import.meta.env、#lib に頼らない
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
+import { ja } from '../copy/ja';
 import { actions, billAdjustments, billChanges, billLaws, billResults, bills, billSupports, ifAddedArticles, ifBranches, ifImportArticles, ifImportRuns, ifImports, ifLaws, ifRevisions, laws, lawRevisions, provisions, voteReviews } from '../db/schema';
 import { referralSession, type BillChange, type BillKind } from '../domain/bills';
 import { PAGE_SIZE } from '../domain/issues';
@@ -9,6 +10,7 @@ import { articleBodyText, articleLabel, changedArticles, compareNum, articleConf
 import { checkBillSave, DAY, type Refusal } from '../domain/limits';
 import { sessionAt, type Session } from '../domain/session';
 import type { AdjustmentReason } from '../domain/votes';
+import { billShown, maskArticle, maskText, newLawTitleOf, shownBillTitle } from './bill-visibility';
 import { fields, insertContent, savedBill, type DraftInput } from './bills';
 import { refuse, type Actor } from './issues';
 import { articlesOfRevision, currentRevision, type BatchDb, type Db } from './law';
@@ -40,7 +42,8 @@ async function overlayRows(db: Db, lawId: string, seq?: number, upTo?: string) {
 		.select({
 			seq: ifRevisions.seq,
 			billId: ifRevisions.billId,
-			title: bills.title,
+			title: shownBillTitle,
+			hidden: sql<number>`NOT ${billShown}`,
 			action: billLaws.action,
 			num: billChanges.num,
 			op: billChanges.op,
@@ -94,8 +97,12 @@ export async function repealedLawIds(db: Db) {
 
 const articleId = (r: { provisionId: number | null; addedId: number | null }) => r.provisionId ?? r.addedId;
 
+/** 最後に変えた法案。題名は、非表示なら置き換えてある。hidden は外へ出す手前（maskArticle）と、変えられない条の判定（hiddenTargets）に使い、衝突の判定には使わない */
+export type ChangedBy = { id: number; title: string; hidden: boolean };
+
 /**
  * IF世界の条。seq 以下の最後の取り込みの版（なければ分岐した版）の条に、seq までの版を順に重ねる。形は articlesOfRevision と同じで、最後に変えた法案（changedBy）を足す。
+ * 本文は、非表示の法案のものも本物を返す。外へ出すときは maskArticle を通す（docs/spec/231.md の M）。
  * 法案が変えた条は基の版になくても法案の番号で残す。同じ番号の条が2つになったら IF世界で変えた条を残す（docs/spec/95.md 決めたこと2）。
  * upTo（会期）を渡すと、その会期までに入った反映と取り込みだけを重ねる。確認中のあとで確定した法案は、あとの会期の行より seq が大きくなるので、seq だけでは時点を決められない（Issue #155）
  */
@@ -103,12 +110,12 @@ export async function ifArticles(db: Db, lawId: string, branchRevisionId: string
 	const inSession = upTo === undefined ? undefined : lte(ifImports.sessionKey, upTo);
 	const [imported] = seq > 0 ? await db.select({ revisionId: ifImports.revisionId }).from(ifImports).where(and(eq(ifImports.lawId, lawId), lte(ifImports.seq, seq), inSession)).orderBy(desc(ifImports.seq)).limit(1) : [];
 	const base = await articlesOfRevision(db, imported?.revisionId ?? branchRevisionId);
-	const byId = new Map<number, (typeof base)[number] & { changedBy: { id: number; title: string } | null }>(base.map((a) => [a.id, { ...a, changedBy: null }]));
+	const byId = new Map<number, (typeof base)[number] & { changedBy: ChangedBy | null }>(base.map((a) => [a.id, { ...a, changedBy: null }]));
 	if (seq > 0) {
 		for (const r of await overlayRows(db, lawId, seq, upTo)) {
 			const id = articleId(r);
 			if (r.num === null || r.op === null || id === null) continue;
-			const changedBy = { id: r.billId, title: r.title };
+			const changedBy = { id: r.billId, title: r.title, hidden: Boolean(r.hidden) };
 			if (r.op === 'delete') {
 				byId.set(id, { id, num: r.num, label: articleLabel(r.num), caption: '', paragraphs: DELETED, changedBy });
 				continue;
@@ -125,7 +132,7 @@ export async function ifArticles(db: Db, lawId: string, branchRevisionId: string
 			replaced.add(r.provisionId);
 		}
 	}
-	const byNum = new Map<string, (typeof base)[number] & { changedBy: { id: number; title: string } | null }>();
+	const byNum = new Map<string, (typeof base)[number] & { changedBy: ChangedBy | null }>();
 	for (const a of byId.values()) {
 		const other = byNum.get(a.num);
 		if (!other || a.changedBy) byNum.set(a.num, a);
@@ -134,11 +141,17 @@ export async function ifArticles(db: Db, lawId: string, branchRevisionId: string
 }
 
 /** 法案の基にした条（docs/spec/72.md 決めたこと3）。IF世界の版が 0 なら分岐した版そのもの */
-export async function baseArticlesOf(db: Db, law: { lawId: string | null; baseRevisionId: string | null; baseIfSeq: number }) {
+export async function baseArticlesOf(db: Db, law: { lawId: string | null; baseRevisionId: string | null; baseIfSeq: number }): Promise<(Awaited<ReturnType<typeof articlesOfRevision>>[number] & { changedBy?: ChangedBy | null })[]> {
 	if (!law.baseRevisionId) return [];
 	if (law.baseIfSeq === 0 || !law.lawId) return articlesOfRevision(db, law.baseRevisionId);
 	return ifArticles(db, law.lawId, law.baseRevisionId, law.baseIfSeq);
 }
+
+/** baseArticlesOf の、外へ出してよい形（docs/spec/231.md の N） */
+export const shownBaseArticlesOf = async (db: Db, law: Parameters<typeof baseArticlesOf>[1]) => (await baseArticlesOf(db, law)).map(maskArticle);
+
+/** 非表示の法案が最後に変えた条か（変えられない条。同 P）。現実の版の条は false */
+export const isHiddenArticle = (a: { changedBy?: ChangedBy | null }) => a.changedBy?.hidden === true;
 
 type LawContent = { action: BillKind; lawId: string | null; baseRevisionId: string | null; baseIfSeq: number; newTitle: string | null; changes: Pick<BillChange, 'num' | 'op' | 'provisionId'>[] };
 
@@ -207,7 +220,8 @@ export async function staleArticles(db: Db, law: LawContent) {
 	for (const t of touched) {
 		// 内部IDでいまの条を選ぶ。なければ番号で（隠れた現実の条の番号には IF世界の条がある）。なくなった条は番号で選ばない
 		const a = (t.id !== null ? find(t.id) : undefined) ?? (t.removed ? undefined : articles.find((x) => x.num === t.num));
-		if (a) result.set(a.num, { num: a.num, label: a.label, caption: a.caption, body: articleBodyText(a.paragraphs) });
+		const shown = a && maskArticle(a);
+		if (shown) result.set(shown.num, { num: shown.num, label: shown.label, caption: shown.caption, body: articleBodyText(shown.paragraphs) });
 		// 同じ番号にいまの条があれば、そちらを出す
 		else if (!result.has(t.num)) result.set(t.num, { num: t.num, label: articleLabel(t.num), caption: '', body: '' });
 	}
@@ -231,8 +245,22 @@ export async function currentNumsOf(db: Db, lawId: string, provisionIds: number[
 	return new Map(provisionIds.map((id) => [id, find(id)?.num ?? null]));
 }
 
-/** 発議を断る理由。可決しても必ず要調整か廃案になる下書き（docs/spec/72.md の E と B4） */
-export async function proposeBlock(db: Db, bill: { laws: LawContent[] }): Promise<'repealed' | 'title' | 'stale' | null> {
+/** いま隠れている条を変えるか（docs/spec/231.md の P）。隠れた版を基にした下書きもあるので、版でなくいまの条で見る。内部IDで引き、なければ番号で */
+async function changesHidden(db: Db, law: LawContent) {
+	if (!law.lawId || !law.changes.length) return false;
+	const head = await ifHeadOf(db, law.lawId);
+	if (!head.branchRevisionId) return false;
+	const articles = await ifArticles(db, law.lawId, head.branchRevisionId, head.seq);
+	if (!articles.some(isHiddenArticle)) return false;
+	const find = articleByProvision(articles, await importedRows(db, law.lawId));
+	return law.changes.some((c) => {
+		const a = (c.provisionId !== null ? find(c.provisionId) : undefined) ?? articles.find((x) => x.num === c.num);
+		return a !== undefined && isHiddenArticle(a);
+	});
+}
+
+/** 発議を断る理由。可決しても必ず要調整か廃案になる下書き（docs/spec/72.md の E と B4）と、隠れた条を変える下書き（docs/spec/231.md の P） */
+export async function proposeBlock(db: Db, bill: { laws: LawContent[] }): Promise<'repealed' | 'title' | 'hidden' | 'stale' | null> {
 	for (const law of bill.laws) {
 		if (law.action === 'enact') {
 			const [taken] = await db.select({ id: ifLaws.id }).from(ifLaws).where(eq(ifLaws.title, law.newTitle ?? ''));
@@ -241,6 +269,7 @@ export async function proposeBlock(db: Db, bill: { laws: LawContent[] }): Promis
 		}
 		if (!law.lawId) continue;
 		if ((await ifHeadOf(db, law.lawId)).repealed) return 'repealed';
+		if (await changesHidden(db, law)) return 'hidden';
 		if ((await staleArticles(db, law)).length) return 'stale';
 	}
 	return null;
@@ -479,7 +508,8 @@ export async function importPage(db: Db, lawId: string, page: number) {
 					ifCaption: ifImportArticles.ifCaption,
 					ifBody: ifImportArticles.ifBody,
 					billId: ifImportArticles.billId,
-					billTitle: bills.title
+					billTitle: shownBillTitle,
+					hidden: sql<number>`NOT ${billShown}`
 				})
 				.from(ifImportArticles)
 				.leftJoin(bills, eq(bills.id, ifImportArticles.billId))
@@ -505,8 +535,9 @@ export async function importPage(db: Db, lawId: string, page: number) {
 						realCaption: a.realCaption ?? '',
 						realBody: a.realBody,
 						ifLabel: label(a.ifNum),
-						ifCaption: a.ifCaption ?? '',
-						ifBody: a.ifBody,
+						// 記録は本物のまま残し、読むときに置き換える（docs/spec/231.md の N）
+						ifCaption: a.hidden ? '' : (a.ifCaption ?? ''),
+						ifBody: a.hidden ? ja.bill.hidden.article : a.ifBody,
 						bill: a.billId === null ? null : { id: a.billId, title: a.billTitle as string }
 					}))
 			};
@@ -542,7 +573,7 @@ export async function ifPlacesOf(db: Db, billId: number, rev: number): Promise<I
 			.innerJoin(laws, eq(laws.id, ifRevisions.lawId))
 			.where(and(eq(ifRevisions.billId, billId), eq(ifRevisions.billRev, rev))),
 		db
-			.select({ lawId: ifLaws.id, title: ifLaws.title })
+			.select({ lawId: ifLaws.id, title: newLawTitleOf(sql`${ifLaws}.bill_id`, sql`${ifLaws}.title`) })
 			.from(ifLaws)
 			.where(and(eq(ifLaws.billId, billId), eq(ifLaws.billRev, rev)))
 	]);
@@ -648,7 +679,7 @@ export async function saveAdjustedBill(
 
 /** IF世界の法令ページに出すもの（現実の法令か制定の新法）。なければ undefined */
 export async function ifLawPage(db: Db, lawId: string) {
-	const [enacted] = await db.select().from(ifLaws).where(eq(ifLaws.id, lawId));
+	const [enacted] = await db.select({ id: ifLaws.id, billId: ifLaws.billId, billRev: ifLaws.billRev, title: newLawTitleOf(sql`${ifLaws}.bill_id`, sql`${ifLaws}.title`) }).from(ifLaws).where(eq(ifLaws.id, lawId));
 	if (enacted) {
 		const [row, bill] = await Promise.all([
 			db
@@ -656,13 +687,16 @@ export async function ifLawPage(db: Db, lawId: string) {
 				.from(billChanges)
 				// 新法の条だけ（関連法の条は関連法のページに出る。docs/spec/53.md 決めたこと9）
 				.where(and(eq(billChanges.billId, enacted.billId), eq(billChanges.rev, enacted.billRev), eq(billChanges.lawSeq, 0))),
-			db.select({ id: bills.id, title: bills.title }).from(bills).where(eq(bills.id, enacted.billId))
+			db.select({ id: bills.id, title: shownBillTitle, hidden: sql<number>`NOT ${billShown}` }).from(bills).where(eq(bills.id, enacted.billId))
 		]);
+		const [{ hidden, ...enactedBy }] = bill;
 		const articles = row
 			.filter((c) => c.body !== null)
 			.sort((a, b) => compareNum(a.num, b.num))
-			.map((c) => ({ num: c.num, label: articleLabel(c.num), caption: c.caption ?? '', paragraphs: JSON.parse(c.body as string) as Paragraph[], changedBy: null as { id: number; title: string } | null, band: null as string[] | null, conflict: false }));
-		return { law: { id: enacted.id, title: enacted.title, titleKana: null as string | null, lawNum: null as string | null }, real: false, repealed: false, repealedBy: null, enactedBy: bill[0], articles, toc: [] as ReturnType<typeof tableOfContents> };
+			.map((c) => ({ num: c.num, label: articleLabel(c.num), caption: c.caption ?? '', paragraphs: JSON.parse(c.body as string) as Paragraph[], changedBy: null as ChangedBy | null, band: null as string[] | null, conflict: false }))
+			// 新法の条は ifArticles を通らないので、法案が非表示かで伏せる（docs/spec/231.md の M・R）
+			.map((a) => (hidden ? maskText(a) : a));
+		return { law: { id: enacted.id, title: enacted.title, titleKana: null as string | null, lawNum: null as string | null }, real: false, repealed: false, repealedBy: null, enactedBy, articles, toc: [] as ReturnType<typeof tableOfContents> };
 	}
 	const [law] = await db.select().from(laws).where(eq(laws.id, lawId));
 	if (!law) return undefined;
@@ -673,13 +707,13 @@ export async function ifLawPage(db: Db, lawId: string) {
 	const conflicts = await conflictNums(db, lawId);
 	const paths = headingPaths(revision?.headings ?? []);
 	let previous = '';
-	const articles = (await ifArticles(db, lawId, head.branchRevisionId, head.seq)).map(({ id: _, ...a }) => {
+	const articles = (await ifArticles(db, lawId, head.branchRevisionId, head.seq)).map(maskArticle).map(({ id: _, ...a }) => {
 		const path = paths.get(a.num) ?? [];
 		const key = path.join('\n');
 		const band = key && key !== previous ? path : null;
 		if (key) previous = key;
 		return { ...a, band, conflict: conflicts.has(a.num) };
 	});
-	const [repealedBill] = head.repealedBy === null ? [] : await db.select({ id: bills.id, title: bills.title }).from(bills).where(eq(bills.id, head.repealedBy));
+	const [repealedBill] = head.repealedBy === null ? [] : await db.select({ id: bills.id, title: shownBillTitle }).from(bills).where(eq(bills.id, head.repealedBy));
 	return { law: { id: law.id, title: law.title, titleKana: law.titleKana, lawNum: law.lawNum as string | null }, real: true, repealed: head.repealed, repealedBy: repealedBill ?? null, enactedBy: null, articles, toc: tableOfContents(revision?.headings ?? []) };
 }

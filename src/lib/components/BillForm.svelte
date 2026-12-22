@@ -9,7 +9,7 @@
 	import { BILL_MAX, ENACT_PLACEHOLDER, ENACT_PURPOSE_CAPTION } from '#lib/domain/bills.ts';
 	import type { BillFormErrors, BillFormValues, RowField, RowValues } from '#lib/server/bill-form.ts';
 
-	type Article = { num: string; label: string; caption: string; body: string };
+	type Article = { num: string; label: string; caption: string; body: string; hidden?: boolean };
 	type Articles = { revisionId: string; articles: Article[] };
 	type Candidate = { id: number; body: string; issueId: number; issueTitle: string };
 	type Conflict = { key: string; lawTitle: string | null; num: string; label: string; caption: string; body: string };
@@ -180,7 +180,8 @@
 	function pick(slot: Slot, row: Row, num: string) {
 		row.target = num;
 		const a = (slot.articles ?? []).find((x) => x.num === num);
-		if (a && row.op === 'amend') {
+		// 隠した条の代わりの文は、条文の欄に入れない
+		if (a && !a.hidden && row.op === 'amend') {
 			row.caption = a.caption;
 			row.body = a.body;
 		}
@@ -191,7 +192,8 @@
 		if (op === 'amend' && row.target && !row.body) pick(slot, row, row.target);
 	}
 
-	const optionLabel = (a: Article) => `${a.label}${a.caption}`;
+	/** 運営が隠している条は選べない。前から選んでいた行は、選んだまま送ると断る（docs/spec/231.md の P） */
+	const optionLabel = (a: Article) => `${a.label}${a.hidden ? ja.bill.hidden.lockedOption : a.caption}`;
 	/** 枠に選んだままの、廃止された法令 */
 	const goneLaw = (slot: Slot) => goneLaws.find((l) => l.id === slot.law);
 
@@ -266,7 +268,7 @@
 				aria-describedby={rowError(row, 'target') ? `target-error-${row.key}` : undefined}
 			>
 				<option value="">{ja.bill.write.targetPlaceholder}</option>
-				{#each slot.articles ?? [] as a (a.num)}<option value={a.num}>{optionLabel(a)}</option>{/each}
+				{#each slot.articles ?? [] as a (a.num)}<option value={a.num} disabled={a.hidden && row.target !== a.num}>{optionLabel(a)}</option>{/each}
 				{#if !slot.articles && row.target}<option value={row.target}>{row.target}</option>{/if}
 			</select>
 			{#if rowError(row, 'target')}<p class="error" id="target-error-{row.key}">{rowError(row, 'target')}</p>{/if}

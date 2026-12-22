@@ -8,10 +8,10 @@ import { checkAmendment, checkAmendmentSupport, DAY, LIMITS } from '../domain/li
 import { isHidden } from '../domain/reports';
 import type { Session } from '../domain/session';
 import { billOutcome, quorumRequirement, type VoteChoice, type VoteCounts } from '../domain/votes';
-import { billIdShown, billShown, billShownIn } from './bill-visibility';
+import { billIdShown, billShown, billShownIn, newLawTitleOf } from './bill-visibility';
 import { billById, draftInputOf, insertContent, lawTitlesOf, textOf, type Bill } from './bills';
 import { refuse, type Actor } from './issues';
-import { baseArticlesOf } from './if-world';
+import { baseArticlesOf, isHiddenArticle, shownBaseArticlesOf } from './if-world';
 import type { BatchDb, Db } from './law';
 import { assignedBills, countedVote, emptyCounts } from './votes';
 import { personOf, verifiedColumns, verifiedJoin, verifiedTable } from './verifications';
@@ -25,14 +25,14 @@ const shownOnly = inArray(amendments.moderationStatus, AMENDMENT_SHOWN);
 /**
  * 修正案の条の法令名。基にした版の法令が2本以上のときだけ（1本なら NULL）。${amendments} の行を見る（docs/spec/53.md 決めたこと11）
  */
-export const amendmentLawTitleSql = sql<string | null>`(SELECT CASE WHEN (SELECT count(*) FROM bill_laws c WHERE c.bill_id = bl.bill_id AND c.rev = bl.rev) > 1 THEN COALESCE(l.title, bl.new_title) END
+export const amendmentLawTitleSql = sql<string | null>`(SELECT CASE WHEN (SELECT count(*) FROM bill_laws c WHERE c.bill_id = bl.bill_id AND c.rev = bl.rev) > 1 THEN COALESCE(l.title, ${newLawTitleOf(sql`bl.bill_id`, sql`bl.new_title`)}) END
 	FROM bill_laws bl LEFT JOIN laws l ON l.id = bl.law_id WHERE bl.bill_id = ${amendments}.bill_id AND bl.rev = ${amendments}.base_rev AND bl.seq = ${amendments}.law_seq)`;
 
 /** D1 は1文に100個までしか値を結び付けられないので、番号の一覧を分ける */
 const ID_CHUNK = 50;
 const chunks = (ids: number[]) => Array.from({ length: Math.ceil(ids.length / ID_CHUNK) }, (_, i) => ids.slice(i * ID_CHUNK, (i + 1) * ID_CHUNK));
 
-/** 選べる条（docs/spec/68.md 決めたこと2）。current はいまの本案の本文、base は基にした版の本文（足した条と制定の条は null） */
+/** 選べる条（docs/spec/68.md 決めたこと2）。current はいまの本案の本文、base は基にした版の本文（足した条、制定の条、運営が隠している条は null） */
 export async function amendableArticles(db: Db, bill: LoadedBill) {
 	const titles = await lawTitlesOf(db, bill);
 	const out: { key: string; lawSeq: number; lawTitle: string; num: string; label: string; caption: string | null; provisionId: number | null; current: Paragraph[]; base: Paragraph[] | null }[] = [];
@@ -47,7 +47,10 @@ export async function amendableArticles(db: Db, bill: LoadedBill) {
 			const change = changes.get(a.num);
 			// 法案が削除した条は選べない
 			if (change?.op === 'delete') continue;
-			push(a.num, change ? change.caption : a.caption, a.id, change?.paragraphs ?? a.paragraphs, a.paragraphs);
+			// 運営が隠している条は、本案が変えた条だけを選べる。隠した本文は渡さない（docs/spec/231.md の N・P）
+			const hidden = isHiddenArticle(a);
+			if (hidden && !change) continue;
+			push(a.num, change ? change.caption : a.caption, a.id, change?.paragraphs ?? a.paragraphs, hidden ? null : a.paragraphs);
 		}
 		for (const c of law.changes) if (c.op === 'add' && c.paragraphs) push(c.num, c.caption, null, c.paragraphs, null);
 	}
@@ -382,7 +385,7 @@ export type AmendmentView = {
 };
 
 /** 版 rev の条の本文（書いたときの本案）。変更がなければ基にした版の本文 */
-async function beforeText(db: Db, bill: LoadedBill, row: AmendmentRow, baseArticles: Map<string, Awaited<ReturnType<typeof baseArticlesOf>>>) {
+async function beforeText(db: Db, bill: LoadedBill, row: AmendmentRow, baseArticles: Map<string, Awaited<ReturnType<typeof shownBaseArticlesOf>>>) {
 	const body = await changeBodyAt(db, bill.id, row.baseRev, row.lawSeq, row.num);
 	if (body !== null) return textOf(row.caption, JSON.parse(body) as Paragraph[]);
 	// 書いたときの本案の基にした版を読む（要調整を直すと、いまの版の基にした版は変わる。docs/spec/72.md 決めたこと3）
@@ -392,7 +395,7 @@ async function beforeText(db: Db, bill: LoadedBill, row: AmendmentRow, baseArtic
 		.where(and(eq(billLaws.billId, bill.id), eq(billLaws.rev, row.baseRev), eq(billLaws.seq, row.lawSeq)));
 	if (!law?.baseRevisionId) return '';
 	const key = `${law.baseRevisionId}@${law.baseIfSeq}`;
-	const articles = baseArticles.get(key) ?? (await baseArticlesOf(db, law));
+	const articles = baseArticles.get(key) ?? (await shownBaseArticlesOf(db, law));
 	baseArticles.set(key, articles);
 	const article = articles.find((a) => a.num === row.num);
 	return article ? textOf(row.caption, article.paragraphs) : '';
@@ -431,7 +434,7 @@ export async function listAmendments(db: Db, bill: LoadedBill, userId: string | 
 					.where(and(eq(amendmentVotes.userId, userId), eq(amendmentVotes.sessionKey, sessionKey), inArray(amendmentVotes.amendmentId, ids)))
 			: [];
 	const titles = await lawTitlesOf(db, bill);
-	const baseArticles = new Map<string, Awaited<ReturnType<typeof baseArticlesOf>>>();
+	const baseArticles = new Map<string, Awaited<ReturnType<typeof shownBaseArticlesOf>>>();
 
 	let budget = DIFF_PAGE_BUDGET;
 	const views: AmendmentView[] = [];

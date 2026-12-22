@@ -42,7 +42,7 @@ export async function submitBill(event: RequestEvent, user: { id: string; create
 	}
 	// 種類は作ったあとは変えない（docs/spec/45.md 決めたこと1）
 	if (edit && values.kind !== edit.kind) return refuse(400, { message: ja.bill.formInvalid });
-	const checked = await checkBillForm(db, values);
+	const checked = await checkBillForm(db, values, edit?.adjusting);
 	if (!checked.ok) return refuse(checked.status, { errors: checked.errors, message: checked.errors.message });
 
 	if (!edit) {

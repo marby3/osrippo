@@ -1,7 +1,7 @@
 // 法案の下書きを作る・保存する・読む（設計書 docs/spec/45.md 決めたこと1・7・8）。
 // 受け取る値は、呼ぶ側（#46）が validateBill・checkChanges・基にした版の比べを通したもの。ここでは確かめずに書く
 import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, lt, ne, sql, type SQL, or } from 'drizzle-orm';
-import { billShown, shownBillTitle } from './bill-visibility';
+import { billShown, maskArticle, shownBillTitle } from './bill-visibility';
 import { notify, notifyProposed } from './notifications';
 import { actions, billChanges, billLaws, bills, lawRevisions, billSolutions, billSupports, committeeLaws, issues, laws, sessionParticipantCounts, solutions, user, billCosponsors, billRelations } from '../db/schema';
 import { articleBodyText, articleLabel, compareNum, headingPaths, type DiffPart, type Paragraph } from '../domain/law';
@@ -12,7 +12,7 @@ import { sessionAt, type Session } from '../domain/session';
 import { isHidden, LISTED, SOLUTION_SHOWN as SHOWN } from '../domain/reports';
 import { refuse, type Actor } from './issues';
 import { mergeBlock, proposeMerged } from './merge';
-import { baseArticlesOf, ifArticles, ifHeadOf, repealedLawIds } from './if-world';
+import { ifArticles, ifHeadOf, isHiddenArticle, repealedLawIds, shownBaseArticlesOf } from './if-world';
 import type { Db, BatchDb } from './law';
 import { legislatorIds, personOf, verifiedColumns, verifiedJoin, verifiedTable } from './verifications';
 
@@ -195,7 +195,7 @@ export async function committeeLawList(db: Db, committeeId: number) {
 	return rows.filter((r) => !repealed.has(r.id));
 }
 
-/** 書く画面に出す法令の条：IF世界の最新の条と、基にする版の印。委員会の対象でなければ、IF世界で廃止されていれば undefined */
+/** 書く画面に出す法令の条：IF世界の最新の条と、基にする版の印。hidden は運営が隠していて選べない条（docs/spec/231.md の P）。委員会の対象でなければ、IF世界で廃止されていれば undefined */
 export async function draftArticles(db: Db, committeeId: number, lawId: string) {
 	const [allowed] = await db
 		.select({ id: committeeLaws.lawId })
@@ -203,10 +203,10 @@ export async function draftArticles(db: Db, committeeId: number, lawId: string) 
 		.where(and(eq(committeeLaws.committeeId, committeeId), eq(committeeLaws.lawId, lawId)));
 	const head = allowed && (await ifHeadOf(db, lawId));
 	if (!head || !head.branchRevisionId || head.repealed) return undefined;
-	const articles = await ifArticles(db, lawId, head.branchRevisionId, head.seq);
+	const articles = (await ifArticles(db, lawId, head.branchRevisionId, head.seq)).map(maskArticle);
 	return {
 		revisionId: baseToken(head.branchRevisionId, head.seq),
-		articles: articles.map((a) => ({ num: a.num, label: a.label, caption: a.caption, body: articleBodyText(a.paragraphs) }))
+		articles: articles.map((a) => ({ num: a.num, label: a.label, caption: a.caption, body: articleBodyText(a.paragraphs), hidden: isHiddenArticle(a) }))
 	};
 }
 
@@ -320,7 +320,7 @@ export async function billView(db: Db, bill: NonNullable<Bill>, now: number) {
 	};
 }
 
-type BaseArticles = Map<number, Awaited<ReturnType<typeof baseArticlesOf>>[number]>;
+type BaseArticles = Map<number, Awaited<ReturnType<typeof shownBaseArticlesOf>>[number]>;
 /** 1つのページで何本もの法案の変更点を出すとき（会期のリプレイ、Issue #170）に共有するもの：比べの予算と、基にした条（法令・版ごとに1回だけ読む） */
 export type ChangeViewShared = { budget: { left: number }; bases: Map<string, Promise<BaseArticles>> };
 export const changeViewShared = (): ChangeViewShared => ({ budget: { left: DIFF_PAGE_BUDGET }, bases: new Map() });
@@ -333,7 +333,7 @@ export async function billChangeViews(db: Db, bill: NonNullable<Bill>, shared: C
 		const key = `${l.lawId}|${l.baseRevisionId}|${l.baseIfSeq}`;
 		let found = shared.bases.get(key);
 		if (!found) {
-			found = baseArticlesOf(db, l).then((rows) => new Map(rows.map((a) => [a.id, a])));
+			found = shownBaseArticlesOf(db, l).then((rows) => new Map(rows.map((a) => [a.id, a])));
 			shared.bases.set(key, found);
 		}
 		return found;
@@ -408,7 +408,7 @@ export async function billFullText(db: Db, bill: NonNullable<Bill>, seq: number)
 	});
 	if (law.action === 'enact') return { laws, law: shown, articles: law.changes.map(added) };
 
-	const base = await baseArticlesOf(db, law);
+	const base = await shownBaseArticlesOf(db, law);
 	const byId = new Map(law.changes.filter((c) => c.provisionId !== null).map((c) => [c.provisionId as number, c]));
 	let budget = DIFF_PAGE_BUDGET;
 	const articles: FullArticle[] = base.map((a) => {

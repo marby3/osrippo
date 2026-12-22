@@ -3,6 +3,7 @@
 import { eq, sql, type SQL } from 'drizzle-orm';
 import { ja } from '../copy/ja';
 import { bills } from '../db/schema';
+import type { Paragraph } from '../domain/law';
 import { isHidden } from '../domain/reports';
 import type { Db } from './law';
 import { POST_HIDDEN_SQL, POST_SHOWN_SQL } from './post-status';
@@ -11,6 +12,19 @@ import { POST_HIDDEN_SQL, POST_SHOWN_SQL } from './post-status';
 export const billTitleOf = (t: SQL) => sql<string>`CASE WHEN ${t}.moderation_status IN (${POST_HIDDEN_SQL}) THEN ${ja.bill.hidden.title} ELSE ${t}.title END`;
 /** 題名を読む問い合わせはこれを使う（bills.title を直接読まない） */
 export const shownBillTitle = billTitleOf(sql`${bills}`);
+
+/** その法案が作る新法の法令名：法案が非表示なら決まった文言（同 R）。重なりの判定には使わない */
+export const newLawTitleOf = (billId: SQL, title: SQL) => sql<string>`CASE WHEN ${billIdShown(billId)} THEN ${title} ELSE ${ja.bill.hidden.law} END`;
+
+/** 隠した条の本文 */
+const MASKED: Paragraph[] = [{ num: '1', text: ja.bill.hidden.article, items: [] }];
+/** 条の本文と見出しを伏せる */
+export const maskText = <T extends { caption: string; paragraphs: Paragraph[] }>(a: T): T => ({ ...a, caption: '', paragraphs: MASKED });
+/**
+ * IF世界の条を外へ出す手前で通す（同 M）。最後に変えた法案が非表示なら、見出しと本文を伏せる（題名は changedBy を作るときに置き換えてある）。
+ * 衝突の判定、取り込み、反映は、これを通さず本物で行う。現実の版の条（changedBy がない）はそのまま
+ */
+export const maskArticle = <T extends { caption: string; paragraphs: Paragraph[]; changedBy?: { hidden: boolean } | null }>(a: T): T => (a.changedBy?.hidden ? maskText(a) : a);
 
 /** 法案が表示中。t は表か別名 */
 export const billShownIn = (t: SQL) => sql`${t}.moderation_status IN (${POST_SHOWN_SQL})`;

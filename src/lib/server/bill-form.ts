@@ -18,7 +18,7 @@ import {
 	type ChangeOp
 } from '../domain/bills';
 import { LISTED, SOLUTION_SHOWN } from '../domain/reports';
-import { ifArticles, ifHeadOf } from './if-world';
+import { ifArticles, ifHeadOf, isHiddenArticle } from './if-world';
 import type { Db } from './law';
 import type { DraftInput } from './bills';
 
@@ -150,7 +150,7 @@ type LawBase = { lawId: string; baseId: string; baseIfSeq: number; articles: Awa
  * フォームの値を確かめる。形の違う値（作り変えたもの）も、欄の誤りと同じく 400 で返す。
  * 法令ごとに、版の印・廃止・基にした版・変更点を確かめる（docs/spec/53.md 決めたこと4）。行の誤りは法案全体の通し番号で返す
  */
-export async function checkBillForm(db: Db, v: BillFormValues): Promise<Checked> {
+export async function checkBillForm(db: Db, v: BillFormValues, adjusting = false): Promise<Checked> {
 	const errors: BillFormErrors = { fields: {}, rows: {} };
 	const invalid = (): Checked => ({ ok: false, status: 400, errors: { ...errors, message: ja.bill.formInvalid } });
 	const kind = (FORM_KINDS as readonly string[]).includes(v.kind) ? (v.kind as FormKind) : null;
@@ -281,6 +281,12 @@ export async function checkBillForm(db: Db, v: BillFormValues): Promise<Checked>
 			const target = byNum.get(row.target);
 			if (!target) {
 				errors.rows[i] = { field: 'target', message: ja.bill.changeErrors.unknownProvision };
+				rowsOk = false;
+				continue;
+			}
+			// 運営が隠している条は、戻すまで変えられない（docs/spec/231.md の P）。要調整を直すときは止めない
+			if (!adjusting && isHiddenArticle(target)) {
+				errors.rows[i] = { field: 'target', message: ja.bill.hidden.locked };
 				rowsOk = false;
 				continue;
 			}

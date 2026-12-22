@@ -492,8 +492,7 @@ test('基準2：法案の題名を直接読むファイルは、決めたもの�
 		expect(readsRawTitle(fine), fine).toBe(false);
 	const ALLOWED: Record<string, string> = {
 		'src/lib/server/bills.ts': 'billById が法案の中身を丸ごと読む。出す画面は bill-access.ts を通す',
-		'src/lib/server/watashi.ts': '提出者本人に出す',
-		'src/lib/server/if-world.ts': 'IF世界の条文と一緒に置き換える（docs/spec/231.md の PR 2）'
+		'src/lib/server/watashi.ts': '提出者本人に出す'
 	};
 	const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
 	const reads = [...files('src/lib/server'), ...files('src/routes')].filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && readsRawTitle(readFileSync(f, 'utf8')));
