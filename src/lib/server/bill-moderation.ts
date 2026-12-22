@@ -46,7 +46,8 @@ export async function hasReportedBill(db: Db, billId: number, userId: string | n
 
 /**
  * 通報する（決定D・E）。存在 → 自分のもの → 状態 → 2回目 → 上限 → 保存。
- * 自動で隠すのは、発議の前の下書きだけで、発議の締切の直前は隠さない。隠す文に状態、時期、数を全部入れる（発議と重なっても、発議された法案を隠さない）
+ * 自動で隠すのは、発議の前の下書きだけで、発議の締切の直前は隠さない。隠す文に状態と数を入れる（発議と重なっても、発議された法案を隠さない）。
+ * 時期は、now が1回の要求の中で変わらないので、文の前に確かめる
  */
 export async function reportBill(db: Db, actor: Actor, billId: number, value: { reason: SolutionReportReason; note: string | null }, now: number, minutes: number | null) {
 	const row = await meta(db, billId);

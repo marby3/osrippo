@@ -35,7 +35,7 @@ export async function hasReported(db: Db, issueId: number, userId: string) {
 	return row.n > 0;
 }
 
-/** 直近24時間の通報の数。課題、解決策、投稿、修正案の通報を合わせて数える（設計書 docs/spec/36.md 決めたこと2、docs/spec/80.md の決定C） */
+/** 直近24時間の通報の数。どの種類の通報も合わせて数える（設計書 docs/spec/36.md 決めたこと2、docs/spec/80.md の決定C） */
 export async function reportsInDay(db: Db, userId: string, now: number) {
 	const [issueReports] = await db
 		.select({ n: count() })
