@@ -29,7 +29,7 @@ function logFrom(db: Db, id: number, action: SQL, actor: SQL, actorUserId: strin
 	return db
 		.insert(billModerationLogs)
 		.select(
-			sql`SELECT NULL, bill_id, NULL, ${action}, ${actor}, ${actorUserId}, ${reason ?? sql`NULL`}, ${note}, ${now}, NULL, NULL, id FROM expert_commentaries WHERE id = ${id} AND moderation_status = ${status} AND moderation_changed_at = ${now}`
+			sql`SELECT NULL, bill_id, NULL, ${action}, ${actor}, ${actorUserId}, ${reason ?? sql`NULL`}, ${note}, ${now}, NULL, NULL, id, NULL FROM expert_commentaries WHERE id = ${id} AND moderation_status = ${status} AND moderation_changed_at = ${now}`
 		);
 }
 

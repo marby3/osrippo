@@ -1,5 +1,6 @@
 <script lang="ts">
 	import LegislatorNote from '#lib/components/LegislatorNote.svelte';
+	import PostReport from '#lib/components/PostReport.svelte';
 	import PersonName from '#lib/components/PersonName.svelte';
 	import CommentarySection from '#lib/components/CommentarySection.svelte';
 	import TobenItem from '#lib/components/TobenItem.svelte';
@@ -13,7 +14,9 @@
 	let { data, form }: PageProps = $props();
 	const bill = $derived(data.bill);
 	const support = $derived(data.support);
-	const message = $derived(form && 'message' in form ? form.message : undefined);
+	const message = $derived(form && 'message' in form && !('reportBill' in form) ? form.message : undefined);
+	/** 通報の結果は、通報の欄に出す */
+	const report = $derived(form && 'reportBill' in form ? { done: 'reportMessage' in form ? form.reportMessage : undefined, message: 'message' in form ? form.message : undefined } : {});
 	/** 発議にあと何人か（提出者が下書きを見るとき） */
 	const remaining = $derived(support.required === null ? null : Math.max(0, support.required - support.count));
 	/** いまの段の位置 */
@@ -292,6 +295,22 @@
 			{/if}
 		{/if}
 		{#if message}<p role="alert" class="alert">{message}</p>{/if}
+		<!-- 通報と運営の入口（docs/spec/231.md の C・D）。自分の法案と、非表示の法案には通報を出さない -->
+		{#if !data.isAuthor && !data.hidden}
+			<PostReport
+				target={bill.id}
+				label={ja.bill.hidden.report}
+				loggedIn={support.loggedIn}
+				back={page.url.pathname}
+				reported={data.report.reported}
+				done={report.done}
+				message={report.message}
+				action="reportBill"
+				field="bill"
+				criteria={ja.report.billCriteria}
+			/>
+		{/if}
+		{#if data.report.staffHere}<p class="note"><a href="/kanri?bill={bill.id}">{ja.post.staffLink}</a></p>{/if}
 	</aside>
 </div>
 

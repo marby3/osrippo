@@ -36,7 +36,7 @@ export async function pointsOf(db: Db, billId: number) {
 const logFrom = (db: Db, action: 'point_open' | 'point_close', staff: Staff, now: number, where: SQL) =>
 	db
 		.insert(billModerationLogs)
-		.select(sql`SELECT NULL, bill_id, NULL, ${action}, ${staff.role}, ${staff.userId}, NULL, title, ${now}, NULL, NULL, NULL FROM bill_points WHERE ${where}`);
+		.select(sql`SELECT NULL, bill_id, NULL, ${action}, ${staff.role}, ${staff.userId}, NULL, title, ${now}, NULL, NULL, NULL, NULL FROM bill_points WHERE ${where}`);
 
 /** 論点を立てる。記録は同じ batch で書く。法案が非表示なら、論点も記録も書かず false（docs/spec/231.md の G） */
 export async function openPoint(db: BatchDb, billId: number, title: string, staff: Staff, now: number): Promise<boolean> {

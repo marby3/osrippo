@@ -5,8 +5,9 @@ import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '#lib/copy/ja.ts';
 import { checkText, parseIssueId } from '#lib/domain/issues.ts';
 import { REVIEW_NOTE_MAX } from '#lib/domain/anomalies.ts';
-import { HIDEABLE, LISTED, RESTORABLE, validateAmendmentAction, validatePostAction, validateSolutionAction, validateStaffAction } from '#lib/domain/reports.ts';
+import { HIDEABLE, LISTED, RESTORABLE, validateAmendmentAction, validateBillAction, validatePostAction, validateSolutionAction, validateStaffAction } from '#lib/domain/reports.ts';
 import { amendmentStaffAccess, changeAmendmentModeration, reportedAmendments } from '#lib/server/amendment-moderation.ts';
+import { billStaffAccess, canModerateBills, changeBillModeration, reportedBills } from '#lib/server/bill-moderation.ts';
 import { staffRoleOf } from '#lib/server/chairs.ts';
 import { allowedCountry, clientOf, nowOf, sessionsAt } from '#lib/server/client.ts';
 import type { BatchDb, Db } from '#lib/server/law.ts';
@@ -86,6 +87,12 @@ export const load: PageServerLoad = async (event) => {
 		focusAmendment = parseIssueId(params.get('amendment') ?? '');
 		if (focusAmendment === null || (await amendmentStaffAccess(db, focusAmendment, staff)) !== 'ok') error(404);
 	}
+	// 通報を受けた法案（?bill=[番号] で、それを上に。運営と運営協力者だけ。扱えないものは 404。docs/spec/231.md の B・C）
+	let focusBill: number | null = null;
+	if (params.has('bill')) {
+		focusBill = parseIssueId(params.get('bill') ?? '');
+		if (focusBill === null || (await billStaffAccess(db, focusBill, staff)) !== 'ok') error(404);
+	}
 	const now = nowOf(event);
 	const mergeOpen = focusPost !== null && (await mergeWindowOpen(db, focusPost, now, sessionsAt(now).minutes));
 	const rows = await reportedIssues(db, focus);
@@ -102,6 +109,8 @@ export const load: PageServerLoad = async (event) => {
 		mergeCandidates: mergeOpen && focusPost !== null ? await mergeCandidates(db, focusPost, staff) : [],
 		justMerged: params.get('matome') === '1',
 		focusPost,
+		// 委員長と理事には、区画も返さない
+		bills: canModerateBills(staff.role) ? await reportedBills(db, staff, focusBill) : null,
 		amendments: await reportedAmendments(db, staff, focusAmendment),
 		// 通報を受けた専門家の解説（Issue #152）
 		commentaries: await reportedCommentaries(db, staff),
@@ -304,6 +313,29 @@ const mergePost = async (event: RequestEvent) => {
 	redirect(303, `/kanri?post=${targetId}&matome=1`);
 };
 
+/** 法案を非表示にする・表示に戻す（設計書 docs/spec/231.md の B・C）。役職（委員長と理事にも 404）→ 国 → 入力 → 存在 → 自分のもの → 関わり → 状態 */
+const actOnBill = (action: 'hide' | 'restore') => async (event: RequestEvent) => {
+	const { db, staff } = await staffOf(event);
+	if (!canModerateBills(staff.role)) error(404);
+	if (!allowedCountry(clientOf(event).country)) return fail(403, { message: ja.guard.outsideJapan, billId: null });
+	const form = await event.request.formData();
+	const field = (name: string) => (form.has(name) ? String(form.get(name)) : null);
+	const checked = validateBillAction({ bill: field('bill'), reason: field('reason'), note: field('note') }, action);
+	if (!checked.ok) return fail(400, { message: ja.kanri.invalid, billId: null });
+	const { billId, reason, note } = checked.value;
+	const access = await billStaffAccess(db, billId, staff);
+	if (access === 'missing') return fail(404, { message: ja.kanri.invalid, billId: null });
+	if (access === 'own') return fail(403, { message: ja.kanri.ownBill, billId });
+	if (access === 'involved') return fail(403, { message: ja.kanri.involvedBill, billId });
+	const now = nowOf(event);
+	const changed =
+		action === 'hide'
+			? await changeBillModeration(db, billId, HIDEABLE, 'hidden', staff, reason, note, now)
+			: await changeBillModeration(db, billId, RESTORABLE, 'restored', staff, null, note, now);
+	if (!changed) return fail(400, { message: action === 'hide' ? ja.kanri.alreadyHidden : ja.kanri.alreadyShown, billId });
+	return { doneBill: billId };
+};
+
 /** 修正案を非表示にする・表示に戻す（設計書 docs/spec/103.md の決定P）。役職 → 国 → 入力 → 存在 → 自分のもの → 関わり → 状態 */
 const actOnAmendment = (action: 'hide' | 'restore') => async (event: RequestEvent) => {
 	const { db, staff } = await staffOf(event);
@@ -398,6 +430,8 @@ export const actions: Actions = {
 	hidePost: actOnPost('hide'),
 	restorePost: actOnPost('restore'),
 	mergeQuestion: mergePost,
+	hideBill: actOnBill('hide'),
+	restoreBill: actOnBill('restore'),
 	hideAmendment: actOnAmendment('hide'),
 	restoreAmendment: actOnAmendment('restore'),
 	verifyGrant,

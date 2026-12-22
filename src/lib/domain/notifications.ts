@@ -22,6 +22,9 @@ export const NOTIFICATION_KINDS = [
 	'merge_requested',
 	'merge_proposed',
 	'bill_edited',
+	// 法案の非表示（docs/spec/231.md の U）。target は法案
+	'bill_hidden',
+	'bill_restored',
 	'mind_changed_post',
 	'mind_changed_solution',
 	'issue_hidden',

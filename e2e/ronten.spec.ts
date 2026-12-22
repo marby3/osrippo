@@ -244,7 +244,7 @@ test('基準2：論点を立てる・閉じるのは委員長、代行中の理�
 	// 公開の記録には役職が出る
 	await stranger.page.goto('/unei');
 	const log = stranger.page.getByRole('region', {
-		name: '法案の質疑・修正案・専門家の解説への対応'
+		name: '法案と、その質疑・修正案・専門家の解説への対応'
 	});
 	await expect(log.locator('tr', { hasText: '論点を立てた' }).filter({ hasText: chairPoint })).toContainText('委員長');
 	await expect(log.locator('tr', { hasText: '論点を閉じた' }).filter({ hasText: chairPoint })).toContainText('理事');
@@ -319,7 +319,7 @@ test('基準4：立てた・閉じたが /unei の記録に出る。出すのは
 	const viewer = await anonymous.newPage();
 	await viewer.goto('/unei');
 	const log = viewer.getByRole('region', {
-		name: '法案の質疑・修正案・専門家の解説への対応'
+		name: '法案と、その質疑・修正案・専門家の解説への対応'
 	});
 	const opened = log.locator('tr', { hasText: '論点を立てた' }).filter({ hasText: opPoint });
 	await expect(opened).toHaveCount(1);

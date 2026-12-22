@@ -48,7 +48,7 @@ let db: MemoryDb;
 const run = (sql: string, ...p: (string | number | null)[]) => Number(sqlite.prepare(sql).run(...p).lastInsertRowid);
 const all = (sql: string) => JSON.parse(JSON.stringify(sqlite.prepare(sql).all()));
 const load = async (id: number) => (await billById(db, id))!;
-const hide = (id: number, status = 'hidden') => run('UPDATE bills SET moderation_status = ? WHERE id = ?', status, id);
+const hide = (id: number, status = 'hidden') => run("UPDATE bills SET moderation_status = ?, moderation_actor = 'operator', moderation_changed_at = 0 WHERE id = ?", status, id);
 let users = 0;
 const addUser = (id = `f${++users}`) => {
 	run('INSERT INTO user (id, name, email, created_at, updated_at) VALUES (?, ?, ?, 0, 0)', id, id, `${id}@test.invalid`);

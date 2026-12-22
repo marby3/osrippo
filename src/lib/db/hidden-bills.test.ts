@@ -82,7 +82,7 @@ function bill(o: BillOpts = {}) {
 	run('INSERT INTO bill_solutions (bill_id, rev, seq, solution_id) VALUES (?, 1, 0, 1)', id);
 	return id;
 }
-const hide = (id: number, status = 'hidden') => run('UPDATE bills SET moderation_status = ? WHERE id = ?', status, id);
+const hide = (id: number, status = 'hidden') => run("UPDATE bills SET moderation_status = ?, moderation_actor = 'operator', moderation_changed_at = 0 WHERE id = ?", status, id);
 const load = async (id: number) => (await billById(db, id))!;
 const post = (billId: number, body: string, kind = 'question', parent: number | null = null) =>
 	run("INSERT INTO posts (bill_id, session_key, kind, parent_id, user_id, body, created_at) VALUES (?, ?, ?, ?, 'other', ?, ?)", billId, S.key, kind, parent, body, DELIBERATION);
@@ -215,7 +215,9 @@ test('基準2・J・K：採決の一覧、通知、わたしの記録、結果�
 	for (const b of [id, next, merged]) hide(b);
 	const after = await read();
 	// 運営の記録：投稿への対応の行は、題名を置き換えてメモはそのまま。論点の見出し（note）は法案の中身なので出さない（L）
+	// 法案そのものへの対応の行（トリガーが書く）は、題名を渡さない（T）
 	expect((await billModerationLogPage(db, 1)).rows).toEqual([
+		...[merged, next, id].map((billId) => expect.objectContaining({ billId, kind: 'bill', title: null, action: 'hide' })),
 		expect.objectContaining({ billId: id, kind: 'point', title: SHOWN, action: 'point_open', note: null }),
 		expect.objectContaining({ billId: id, kind: 'question', title: SHOWN, action: 'hide', actor: 'operator', reason: 'other', note: 'メモ' })
 	]);
@@ -251,7 +253,7 @@ test('基準2・F：中身を見られるのは提出者と、関わっていな
 	run("INSERT INTO bill_supports (bill_id, rev, user_id, created_at) VALUES (?, 1, 'op2', 0)", id);
 	const views = async () => Object.fromEntries(await Promise.all([null, 'author', 'co', 'viewer', 'op', 'mod', 'op2'].map(async (u) => [String(u), await canViewBill(db, await load(id), u)])));
 	expect(Object.values(await views()).every(Boolean)).toBe(true);
-	run("UPDATE bills SET moderation_status = 'hidden', moderation_reason = 'attack' WHERE id = ?", id);
+	run("UPDATE bills SET moderation_status = 'hidden', moderation_actor = 'operator', moderation_reason = 'attack', moderation_changed_at = 0 WHERE id = ?", id);
 	expect(await views()).toEqual({ null: false, author: true, co: false, viewer: false, op: true, mod: true, op2: false });
 	const [mine] = (await draftedBills(db, 'author', VOTE, null)).rows;
 	expect(mine).toMatchObject({ title: SECRET, hidden: { status: 'hidden', reason: 'attack' } });
@@ -491,6 +493,7 @@ test('基準2：法案の題名を直接読むファイルは、決めたもの�
 	for (const fine of ['// bills.title を直接読まない', '/** bills.title */', 'x.select({ t: shownBillTitle })', 'sql`SELECT i.title FROM issues i`', 'sql`SELECT count(*) FROM bills`', 'sql`SELECT user_id FROM bills b`'])
 		expect(readsRawTitle(fine), fine).toBe(false);
 	const ALLOWED: Record<string, string> = {
+		'src/lib/server/bill-moderation.ts': '扱える運営に、通報を受けた法案そのものを出す',
 		'src/lib/server/bills.ts': 'billById が法案の中身を丸ごと読む。出す画面は bill-access.ts を通す',
 		'src/lib/server/watashi.ts': '提出者本人に出す'
 	};
