@@ -1,5 +1,5 @@
 // Issue #231 基準4：問い合わせの窓口（設計書 docs/spec/231-b.md の A〜H）。入力、件名と本文、上限、送信。画面は e2e/toiawase.spec.ts
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { ja } from '../copy/ja';
 import { CONTACT_KINDS, CONTACT_LIMITS, parseContactKind, validateContact, type ContactInput } from '../domain/contact';
@@ -62,7 +62,7 @@ describe('送るもの', () => {
 		return mails[0];
 	};
 
-	test('宛先と差出人と件名は決まったもの。送り主のアドレスは返信先だけに入れ、本文は文字だけで送る', async () => {
+	test('宛先と差出人と件名は決まったもの。ヘッダーでは送り主のアドレスを返信先だけに入れ、本文は文字だけで送る', async () => {
 		const mail = await sent(valid(), null);
 		expect(mail).toEqual({ to: TO, from: CONTACT_FROM, replyTo: 'hito@example.com', subject: '[オープンソース立法府] 削除依頼（ログインなし）', text: expect.any(String) });
 		expect(CONTACT_FROM).toBe('noreply@os-rippo.jp');
@@ -86,6 +86,7 @@ describe('送るもの', () => {
 describe('送れなかったとき', () => {
 	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 	afterEach(() => log.mockClear());
+	afterAll(() => log.mockRestore());
 
 	test.each([
 		['送信が失敗した', { code: 'E_RECIPIENT_NOT_ALLOWED' }, 'E_RECIPIENT_NOT_ALLOWED'],

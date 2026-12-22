@@ -13,10 +13,10 @@ const ADDRESS = 'contact@os-rippo.jp';
 /** 画面のテストのサーバーの CONTACT_TO（scripts/preview-test.ts） */
 const TO = 'test-atesaki@example.test';
 const hydrated = (page: Page) => page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
-let serial = 0;
 async function visitor(browser: Browser, w: string, headers: Record<string, string> = {}): Promise<Page> {
-	// 回線ごとの上限に当たらないよう、流すたびに別の回線にする
-	const ip = `10.${w === 'sp' ? 190 : 191}.${Math.floor(Date.now() / 1000) % 250}.${++serial}`;
+	// 回線ごとの上限に当たらないよう、流すたび、ワーカーごとに別の回線にする
+	const octet = () => 1 + Math.floor(Math.random() * 250);
+	const ip = `10.${w === 'sp' ? 190 : 191}.${octet()}.${octet()}`;
 	const context = await browser.newContext({ baseURL: ORIGIN, extraHTTPHeaders: { 'x-test-ip': ip, ...headers } });
 	contexts.push(context);
 	const page = await context.newPage();
