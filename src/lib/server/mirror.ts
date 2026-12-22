@@ -2,9 +2,10 @@
 // 外へ出すのは IF世界の法令の本文だけ（法案、解決策、ユーザー名、投稿の中身は入れない）
 import { and, asc, count, eq, lt, lte, sql } from 'drizzle-orm';
 import { billChanges, billLaws, billResults, ifImportRuns, ifLaws, ifRevisions, voteReviews } from '../db/schema';
-import { compareNum } from '../domain/law';
+import { compareNum, type Paragraph } from '../domain/law';
 import { isSessionKey, type MirrorLaw, type MirrorSnapshot } from '../domain/mirror';
 import { sessionAt } from '../domain/session';
+import { billIdShown, maskArticle, maskText, newLawTitleOf } from './bill-visibility';
 import { ifArticles, ifBranchOf, ifHeadOf } from './if-world';
 import { committeeLawList, type Db } from './law';
 
@@ -73,7 +74,7 @@ export async function mirrorSessions(db: Db, now: number, after: string | null, 
 	return out;
 }
 
-/** 確定した会期の、その会期の処理を終えた時点の IF世界の法令（#155 の A・E）。確定していなければ undefined */
+/** 確定した会期の、その会期の処理を終えた時点の IF世界の法令（#155 の A・E）。運営が隠している条と新法は、ファイルを残して中身を伏せる（docs/spec/231.md の S）。確定していなければ undefined */
 export async function mirrorSession(db: Db, key: string, now: number): Promise<MirrorSnapshot | undefined> {
 	if (!isSessionKey(key) || !(await mirrorSessions(db, now, null, key)).includes(key)) return undefined;
 	const out: MirrorLaw[] = [];
@@ -88,11 +89,15 @@ export async function mirrorSession(db: Db, key: string, now: number): Promise<M
 		const branch = await ifBranchOf(db, law.id);
 		if (!branch) continue;
 		const { seq } = await ifHeadOf(db, law.id);
-		const articles = (await ifArticles(db, law.id, branch, seq, key)).map((a) => ({ num: a.num, caption: a.caption, paragraphs: a.paragraphs }));
+		const articles = (await ifArticles(db, law.id, branch, seq, key)).map(maskArticle).map((a) => ({ num: a.num, caption: a.caption, paragraphs: a.paragraphs }));
 		out.push({ id: law.id, title: law.title, enacted: false, articles });
 	}
 	// 制定の新法（新法の条だけ。関連法の条は関連法に重なる。docs/spec/53.md 決めたこと9）
-	const enacted = await db.select().from(ifLaws).where(lte(ifLaws.sessionKey, key)).orderBy(asc(ifLaws.billId));
+	const enacted = await db
+		.select({ id: ifLaws.id, billId: ifLaws.billId, billRev: ifLaws.billRev, title: newLawTitleOf(sql`${ifLaws}.bill_id`, sql`${ifLaws}.title`), hidden: sql<number>`NOT ${billIdShown(sql`${ifLaws}.bill_id`)}` })
+		.from(ifLaws)
+		.where(lte(ifLaws.sessionKey, key))
+		.orderBy(asc(ifLaws.billId));
 	for (const law of enacted) {
 		const rows = await db
 			.select({ num: billChanges.num, caption: billChanges.caption, body: billChanges.body })
@@ -101,7 +106,8 @@ export async function mirrorSession(db: Db, key: string, now: number): Promise<M
 		const articles = rows
 			.filter((c) => c.body !== null)
 			.sort((a, b) => compareNum(a.num, b.num))
-			.map((c) => ({ num: c.num, caption: c.caption ?? '', paragraphs: JSON.parse(c.body as string) }));
+			.map((c) => ({ num: c.num, caption: c.caption ?? '', paragraphs: JSON.parse(c.body as string) as Paragraph[] }))
+			.map((a) => (law.hidden ? maskText(a) : a));
 		out.push({ id: law.id, title: law.title, enacted: true, articles });
 	}
 	return { key, laws: out };

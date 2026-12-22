@@ -1,6 +1,6 @@
 // わたしの記録（/watashi）のキャラクターシート（Issue #171。決めたことは Issue #198 の「#171」の節）。
 // 本人だけが読む。得票・順位・票・立場・賛否の傾向は読まない（仕様書「賛否の傾向は実績に一切影響しない」）
-import { and, desc, eq, gt, gte, inArray, lt } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, lt, sql } from 'drizzle-orm';
 import { actions, amendments, billCosponsors, billLaws, bills, chairTerms, laws } from '../db/schema';
 import { billProgress, PARTICIPANT_KINDS, referralSession } from '../domain/bills';
 import { AMENDMENT_SHOWN } from '../domain/amendments';
@@ -8,7 +8,7 @@ import { isHidden } from '../domain/reports';
 import { articleLabel } from '../domain/law/parse';
 import type { Session } from '../domain/session';
 import { billStage, type BillStage } from '../domain/votes';
-import { shownBillTitle } from './bill-visibility';
+import { newLawTitleOf, shownBillTitle } from './bill-visibility';
 import { adjustmentsFor } from './if-world';
 import type { Db } from './law';
 import { resultsFor, reviewsFor } from './results';
@@ -102,7 +102,7 @@ export const ADOPTED_LIMIT = 50;
 /** 採用された修正案：取り込まれたか可決した自分の修正案（共同起草者と同じ決まり。coDrafters）のうち、表示中のもの。新しい順に ADOPTED_LIMIT 件まで */
 export async function adoptedAmendments(db: Db, userId: string): Promise<{ rows: AdoptedAmendment[]; more: boolean }> {
 	const rows = await db
-		.select({ id: amendments.id, billId: amendments.billId, billTitle: shownBillTitle, num: amendments.num, status: amendments.status, lawTitle: laws.title, newTitle: billLaws.newTitle })
+		.select({ id: amendments.id, billId: amendments.billId, billTitle: shownBillTitle, num: amendments.num, status: amendments.status, lawTitle: laws.title, newTitle: newLawTitleOf(sql`${bills}.id`, sql`${billLaws}.new_title`) })
 		.from(amendments)
 		.innerJoin(bills, eq(bills.id, amendments.billId))
 		.leftJoin(billLaws, and(eq(billLaws.billId, amendments.billId), eq(billLaws.rev, amendments.baseRev), eq(billLaws.seq, amendments.lawSeq)))
