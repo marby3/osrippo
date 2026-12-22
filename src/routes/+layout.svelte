@@ -33,6 +33,8 @@
 	<p>{ja.unofficial}</p>
 	<!-- β版のお約束（Issue #200） -->
 	<p><a href="/yakusoku">{ja.yakusoku.footerLink}</a></p>
+	<!-- 問い合わせの窓口（Issue #231 基準4） -->
+	<p><a href="/toiawase">{ja.contact.footerLink}</a></p>
 </footer>
 <!-- 本文の「特商法9条」のリンクを押すと出る条のカード（Issue #165）。本文を出すページだけで使う -->
 {#if page.data.lawRefs}<LawCard />{/if}

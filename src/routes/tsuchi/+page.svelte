@@ -2,6 +2,7 @@
 	// 通知の一覧（docs/spec/78.md 決めたこと9）。画面の案はない。未読は色だけで示さず「未読」の文字を出す。
 	// 架空の法案の「可決」が並ぶので、帯を付ける
 	import { ja } from '#lib/copy/ja.ts';
+	import { appealable } from '#lib/domain/notifications.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -23,6 +24,7 @@
 					{#if item.unread}<span class="mark">{ja.notifications.unread}</span>{/if}
 					<a href={item.href}>{ja.notifications.kinds[item.kind](item.title ?? '')}</a>
 					<time datetime={new Date(item.at).toISOString()}>{ja.notifications.at(item.at)}</time>
+					{#if appealable(item.kind)}<a class="appeal" href="/toiawase?shurui=igi">{ja.contact.appeal}</a>{/if}
 				</li>
 			{/each}
 		</ul>
@@ -56,7 +58,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	li.unread a {
+	li.unread a:not(.appeal) {
 		font-weight: bold;
 	}
 
@@ -68,6 +70,11 @@
 		color: var(--color-bg);
 		font-size: var(--font-size-min);
 		font-weight: bold;
+	}
+
+	.appeal {
+		width: fit-content;
+		font-size: var(--font-size-sub);
 	}
 
 	time {
