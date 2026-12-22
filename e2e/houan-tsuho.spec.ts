@@ -1,4 +1,4 @@
-// Issue #231 の A：法案の通報と非表示（設計書 docs/spec/231.md）。決まりの中身は src/lib/db/bill-moderation.test.ts と hidden-*.test.ts
+// Issue #231 の A：法案の通報と非表示（設計書 docs/spec/231.md）。委員長と理事が扱えないことは ronten.spec.ts の基準2。決まりの中身は src/lib/db/bill-moderation.test.ts と hidden-*.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, ifTarget, IF_LAW, issueWithSolutions, newUser, ORIGIN, postIssue, proposeRequest, type IfTarget } from './helpers';
 
@@ -149,7 +149,9 @@ test('基準1・3：法案のページから通報でき、3人で下書きが�
 	await expect(involved.page.getByRole('region', { name: '通報を受けた法案' })).toBeVisible();
 	await expect(involved.page.getByText(title)).toHaveCount(0);
 	expect((await involved.page.request.get(`/kanri?bill=${id}`)).status()).toBe(404);
-	expect((await staffRequest(involved, 'restoreBill', { bill: id, note: 'x' })).status()).toBe(403);
+	const refused = await staffRequest(involved, 'restoreBill', { bill: id, note: 'x' });
+	expect(refused.status()).toBe(403);
+	expect(await refused.text()).toContain('関わった法案には対応できません');
 	await involved.page.goto(path);
 	await expect(involved.page.getByRole('heading', { level: 1, name: HIDDEN })).toBeVisible();
 	expect((await viewer.page.request.get(`/kanri?bill=${id}`)).status()).toBe(404);
@@ -209,7 +211,7 @@ test('基準2：非表示の法案の題名と中身は、採決の間も、IF�
 	const billPages = bills.flatMap((id) => ['', '/henkou', '/zenbun', '/shitsugi', '/shitsugi/kaku', '/shusei', '/shusei/kaku', '/kaku'].map((p) => `/houan/${id}${p}`));
 	const votePages = bills.flatMap((id) => ['', '/kekka', '/kekka/ugoki'].map((p) => `/saiketsu/${id}${p}`));
 	const issuePages = [amend.issueId, base.issueId].flatMap((id) => [`/kadai/${id}`, `/kadai/${id}/houan`, `/kadai/${id}/kaiketsu`]);
-	const lists = ['/', '/houan', '/houan?tab=owari', '/saiketsu', '/saiketsu/hoka', '/iinkai', '/giin', '/toben', '/toukei', `/toukei?kaiki=${s.month}`, `/kaiki/${s.month}`, '/unei', '/tsuchi', '/watashi', '/hourei', `/kensaku?q=${secret}`];
+	const lists = ['/', '/houan', '/houan?tab=owari', '/saiketsu', '/saiketsu/hoka', '/iinkai', '/giin', '/toben', '/toukei', `/toukei?kaiki=${s.month}`, `/kaiki/${s.month}`, '/unei', '/tsuchi', '/watashi', '/hourei'];
 	const lawPages = [`/if/hourei/${IF_LAW}`, `/if/hourei/${IF_LAW}/${target.num}`, `/if/hourei/${IF_LAW}/torikomi`, `/if/hourei/if-${enactId}`, `/if/hourei/if-${enactId}/1`, `/hourei/${IF_LAW}`, `/hourei/${IF_LAW}/${target.num}`, `/houan/kaku/joubun?law=${IF_LAW}`, `/houan/kaku/joubun?law=if-${enactId}`];
 	const pages = [...billPages, ...votePages, ...issuePages, ...lists, ...lawPages];
 	/** ページのデータの URL。JSON を返す入口にはない */
@@ -217,8 +219,6 @@ test('基準2：非表示の法案の題名と中身は、採決の間も、IF�
 		const [path, query] = url.split('?');
 		return `${path === '/' ? '' : path}/__data.json${query ? `?${query}` : ''}`;
 	};
-	/** 検索のページは、入れた語をそのまま出すので、題名と中身の続きまで見る */
-	const shows = (url: string, text: string) => (url.startsWith('/kensaku') ? [' の', '保護法', 'を守る'].some((rest) => text.includes(secret + rest)) : text.includes(secret));
 	/** 開いたうち、中身が出ていた URL */
 	async function leaks(u: User) {
 		const urls = pages.flatMap((url) => (url.startsWith('/houan/kaku/joubun') ? [url] : [url, dataOf(url)]));
@@ -226,9 +226,32 @@ test('基準2：非表示の法案の題名と中身は、採決の間も、IF�
 		for (const url of urls) {
 			const res = await u.page.request.get(url);
 			expect(res.status(), url).toBeLessThan(500);
-			if (shows(url, await res.text())) found.push(url);
+			if ((await res.text()).includes(secret)) found.push(url);
 		}
 		return found;
+	}
+
+	/** 検索：入れた語のくり返し（入力欄とページのデータの q）とは分けて、結果の並びを見る */
+	async function expectNoSearchHit(u: User) {
+		for (const q of [secret, s.label]) {
+			await u.page.goto(`/kensaku?q=${encodeURIComponent(q)}`);
+			const hits = u.page.locator('main section li');
+			// 法案の課題は当たる（結果の並びを正しく見ていることの確かめ）
+			if (q === s.label) await expect(hits.filter({ hasText: s.label }).first()).toBeVisible();
+			await expect(hits.filter({ hasText: secret })).toHaveCount(0);
+			const data = await (await u.page.request.get(`/kensaku/__data.json?q=${encodeURIComponent(q)}`)).text();
+			const strings = [...data.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+			expect(strings.filter((text) => text.includes(secret) && text !== secret)).toEqual([]);
+		}
+	}
+	/** 子のページも、中身の代わりに同じ知らせを 200 で出す（入口ごとに確かめているので、全部を開く） */
+	async function expectNotice(u: User, children: string[]) {
+		for (const child of children) {
+			const res = await u.page.goto(`${amend.path}${child}`);
+			expect(res?.status(), child).toBe(200);
+			await expect(u.page.getByRole('heading', { level: 1, name: HIDDEN }), child).toBeVisible();
+			await expect(u.page.locator('meta[name="robots"]').first(), child).toHaveAttribute('content', /noindex/);
+		}
 	}
 
 	// 採決の間に隠す。割り当てられた人にも題名と中身を出さず、投票は続けられる
@@ -236,12 +259,16 @@ test('基準2：非表示の法案の題名と中身は、採決の間も、IF�
 	expect(await leaks(guest)).toEqual(expect.arrayContaining([amend.path, enactPath, dataOf(amend.path), `/kadai/${amend.issueId}`]));
 	await setHidden(true, day22);
 	expect(await leaks(guest)).toEqual([]);
+	await expectNoSearchHit(guest);
+	await expectNotice(guest, ['', '/henkou', '/zenbun', '/shitsugi', '/shusei']);
 	for (let i = 0; i < 10; i++) {
 		const u = await s.person(at(shift(s.month, -1), 10));
 		await postIssue(u.page, { title: `前の月の課題 ${s.label} ${i}` });
 		await u.setNow(day22);
 		if (i === 0) {
 			expect(await leaks(u)).toEqual([]);
+			// ログインが要る書く画面
+			await expectNotice(u, ['/shitsugi/kaku', '/shusei/kaku']);
 			await u.page.goto(`/saiketsu/${amend.id}`);
 			await expect(u.page.getByText('中身を見て決められないので、棄権も選べます')).toBeVisible();
 		}
@@ -258,7 +285,11 @@ test('基準2：非表示の法案の題名と中身は、採決の間も、IF�
 	await guest.page.goto(`/saiketsu/${amend.id}/kekka`);
 	await expect(guest.page.getByText('可決', { exact: true })).toBeVisible();
 	await expect(guest.page.getByText('IF世界の法律になりました')).toBeVisible();
+	// 入れた10票が、1票も欠けずに数えた票になっている
+	await expect(guest.page.getByRole('main')).toContainText(/数えた票\s*10(?!\d)/);
+	await expect(guest.page.getByRole('main')).toContainText(/賛成\s*10(?!\d)/);
 	expect(await leaks(guest)).toEqual([]);
+	await expectNoSearchHit(guest);
 	// 賛同した人の通知とわたしの記録も
 	await backers[0].setNow(later);
 	expect(await leaks(backers[0])).toEqual([]);
@@ -267,7 +298,8 @@ test('基準2：非表示の法案の題名と中身は、採決の間も、IF�
 	await guest.page.goto(`/if/hourei/if-${enactId}`);
 	await expect(guest.page.getByRole('heading', { level: 1, name: '運営が非表示にした法律' })).toBeVisible();
 
-	// 公開ミラー。前の会期に、ほかのテストの確かめている法案があるあいだは、確定した会期にならない（404）
+	// 公開ミラー。DB をほかのテストと共有していて、前の会期に確かめている途中の法案が残ると、この会期も確定にならず 404 になる。
+	// そのときも、隠した中身が出ないことは src/lib/db/hidden-if-world.test.ts の「基準2・M・N・R・S」と「基準2・S」が必ず見ている
 	const mirror = () => guest.page.request.get(`/mirror/${s.month}`, { headers: { authorization: 'Bearer test-mirror-token' } });
 	const hiddenMirror = await mirror();
 	if (hiddenMirror.status() === 404) info.annotations.push({ type: 'skipped-part', description: '確定していない前の会期があり、公開ミラーは見ていない（中身は hidden-if-world.test.ts）' });
@@ -306,12 +338,22 @@ test('信頼の境界：法案の通報と運営の操作の入力、/kanri の 
 	const badActions: Record<string, string>[] = [{}, { bill: 'abc', reason: 'attack', note: 'x' }, { bill: id, reason: 'bad', note: 'x' }, { bill: id, reason: 'reports', note: 'x' }, { bill: id, note: 'x' }, { bill: id, reason: 'attack' }, { bill: id, reason: 'attack', note: 'あ'.repeat(201) }];
 	for (const form of badActions) expect((await staffRequest(staff, 'hideBill', form)).status(), JSON.stringify(form)).toBe(400);
 	expect((await staffRequest(staff, 'hideBill', { bill: '99999999', reason: 'attack', note: 'x' })).status()).toBe(404);
-	expect((await staffRequest(staff, 'restoreBill', { bill: id, note: '' })).status()).toBe(400);
+	const badRestores: Record<string, string>[] = [{}, { bill: 'abc', note: 'x' }, { bill: '0', note: 'x' }, { bill: '-1', note: 'x' }, { bill: id }, { bill: id, note: '' }, { bill: id, note: 'あ'.repeat(201) }];
+	for (const form of badRestores) expect((await staffRequest(staff, 'restoreBill', form)).status(), JSON.stringify(form)).toBe(400);
 	expect((await staffRequest(staff, 'restoreBill', { bill: '99999999', note: 'x' })).status()).toBe(404);
 	// 表示されている法案は戻せない。権限のない人とログインしていない人には、操作の入口もない
 	expect((await staffRequest(staff, 'restoreBill', { bill: id, note: 'x' })).status()).toBe(400);
 	expect((await staffRequest(reporter, 'hideBill', { bill: id, reason: 'attack', note: 'x' })).status()).toBe(404);
-	expect((await staffRequest(await s.guest(now), 'hideBill', { bill: id, reason: 'attack', note: 'x' })).status()).not.toBe(200);
+	expect((await staffRequest(await s.guest(now), 'hideBill', { bill: id, reason: 'attack', note: 'x' })).status()).toBe(404);
+	// 運営でも、自分の法案は扱えない。一覧に出ない法案なので、断った理由は上に出る
+	const own = await s.person(now, { role: 'operator' });
+	const { ids } = await issueWithSolutions(own.page, `${s.label} 運営`, [`解決策 ${s.label} 運営`]);
+	const ownBill = (await createAmendBill(own.page, `運営の法案 ${s.label}`, ids[0])).replace('/houan/', '');
+	const refused = await staffRequest(own, 'hideBill', { bill: ownBill, reason: 'attack', note: 'x' });
+	expect(refused.status()).toBe(403);
+	expect(await refused.text()).toContain('自分の法案には対応できません');
+	expect((await staffRequest(own, 'restoreBill', { bill: ownBill, note: 'x' })).status()).toBe(403);
+	expect((await own.page.request.get(`/kanri?bill=${ownBill}`)).status()).toBe(404);
 	await reporter.page.goto(path);
 	await expect(reporter.page.getByRole('heading', { level: 1, name: `境界の法案 ${s.label}` })).toBeVisible();
 });

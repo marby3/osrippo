@@ -33,8 +33,8 @@
 
 <main>
 	<h1>{ja.kanri.heading}</h1>
-	<!-- 断った文言は、その課題・解決策のところに出す（どれか分からないときだけ上に） -->
-	{#if form && 'message' in form && !('verification' in form) && !('election' in form) && !('invite' in form) && !('commentaryId' in form && form.commentaryId) && !('tobenId' in form && form.tobenId) && !('issueId' in form && form.issueId) && !('solutionId' in form && form.solutionId) && !('postId' in form && form.postId) && !('amendmentId' in form && form.amendmentId) && !('billId' in form && form.billId) && !('reviewBill' in form && form.reviewBill && data.reviews.some((r) => r.billId === form.reviewBill))}
+	<!-- 断った文言は、その課題・解決策のところに出す（どれか分からないときと、扱えなくて一覧にない法案のときだけ上に） -->
+	{#if form && 'message' in form && !('verification' in form) && !('election' in form) && !('invite' in form) && !('commentaryId' in form && form.commentaryId) && !('tobenId' in form && form.tobenId) && !('issueId' in form && form.issueId) && !('solutionId' in form && form.solutionId) && !('postId' in form && form.postId) && !('amendmentId' in form && form.amendmentId) && !('billId' in form && form.billId && data.bills?.some((b) => b.id === form.billId)) && !('reviewBill' in form && form.reviewBill && data.reviews.some((r) => r.billId === form.reviewBill))}
 		<p role="alert">{form.message}</p>
 	{/if}
 	{#if data.rows.length === 0}

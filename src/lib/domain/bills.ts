@@ -432,13 +432,13 @@ export function billListHref(tab: BillTab, page: number): string {
 
 // ---- 発議要件（Issue #49。設計書 docs/spec/49.md 決めたこと2・3） ----
 
-/** 今月の参加者の 5% を切り上げ、最低3人。割合は小数を使わず整数で計算する */
 /** 通報で下書きを自動で隠してよい時期か（docs/spec/231.md の E）：発議の締切（15日 0:00）の24時間前から締切までは隠さない（締切の直前に、発議をねらって止められないように） */
 export const billAutoHideOpen = (now: number, session: Pick<Session, 'deliberationAt'>) => now < session.deliberationAt - DAY || now >= session.deliberationAt;
 
 /** 発議要件：今月の参加者の PROPOSAL_PERCENT %、最低 PROPOSAL_MIN 人（書き方のページもこの値から出す） */
 export const PROPOSAL_PERCENT = 5;
 export const PROPOSAL_MIN = 3;
+/** 今月の参加者の PROPOSAL_PERCENT % を切り上げ、最低 PROPOSAL_MIN 人。割合は小数を使わず整数で計算する */
 export const proposalRequirement = (participants: number) => Math.max(PROPOSAL_MIN, Math.ceil((participants * PROPOSAL_PERCENT) / 100));
 
 /**

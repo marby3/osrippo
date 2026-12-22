@@ -45,6 +45,17 @@ async function user(browser: Browser, address: string, now: string, name: string
 	return { page: u.page, name, setNow };
 }
 
+/** 運営の画面は開けるが、法案そのものは扱えない（Issue #231） */
+async function expectNoBillModeration(page: Page, bill: string) {
+	await page.goto('/kanri');
+	await expect(page.getByRole('heading', { level: 1, name: '通報を受けた課題' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: '通報を受けた法案' })).toHaveCount(0);
+	expect((await page.request.get(`/kanri?bill=${bill}`)).status()).toBe(404);
+	for (const [action, form] of [['hideBill', { bill, reason: 'attack', note: 'x' }], ['restoreBill', { bill, note: 'x' }]] as const) {
+		expect((await billRequest(page, `/kanri?/${action}`, form)).status(), action).toBe(404);
+	}
+}
+
 function setup(browser: Browser, w: string, group: number) {
 	const month = monthOf(w, group);
 	const label = `r${group}${w}${stamp()}`;
@@ -228,6 +239,10 @@ test('基準2：論点を立てる・閉じるのは委員長、代行中の理�
 	await expect(pointForm(chair.page)).toHaveCount(0);
 	expect((await openRequest(chair.page, involved, '関わった法案の論点')).status()).toBe(403);
 
+	// 委員長と理事は /kanri を開けるが、法案の区画はなく、送っても 404（docs/spec/231.md の B）
+	const billNo = bill.match(/\d+/)![0];
+	await expectNoBillModeration(chair.page, billNo);
+
 	// 運営と運営協力者
 	expect((await openRequest(op.page, bill, `運営の論点 ${s.label}`)).status()).toBe(200);
 	expect((await openRequest(mod.page, bill, `運営協力者の論点 ${s.label}`)).status()).toBe(200);
@@ -239,6 +254,7 @@ test('基準2：論点を立てる・閉じるのは委員長、代行中の理�
 	expect((await closeRequest(director.page, bill, '1')).status()).toBe(403);
 	await director.setNow(at(next, 10));
 	await closeByButton(director.page, bill, 1);
+	await expectNoBillModeration(director.page, billNo);
 	await expect(scene(director.page).getByRole('heading', { name: /論点は2つ$/ })).toBeVisible();
 
 	// 公開の記録には役職が出る

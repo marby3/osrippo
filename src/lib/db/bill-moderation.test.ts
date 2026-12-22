@@ -92,15 +92,19 @@ test('基準3：登録から24時間たっていない人と、関わった人�
 test('基準3：発議の締切の24時間前から締切までは隠さず、たまった通報は次の新しい通報で判定する。書き直しても通報は数え続ける', async () => {
 	expect([CLOSES - 1, CLOSES, S.deliberationAt - 1, S.deliberationAt].map((at) => billAutoHideOpen(at, S))).toEqual([true, false, false, true]);
 	const id = bill();
-	await reportBy(id, 1, CLOSES - 1);
-	run('UPDATE bills SET rev = 2 WHERE id = ?', id);
 	await reportBy(id, 3, CLOSES);
 	expect(statusOf(id)).toBe('visible');
 	await reportBy(id, 1, S.deliberationAt - 1);
 	expect(statusOf(id)).toBe('visible');
 	await reportBy(id, 1, S.deliberationAt);
 	expect(statusOf(id)).toBe('auto_hidden');
-	expect(rows('SELECT DISTINCT rev FROM bill_reports ORDER BY rev')).toEqual([{ rev: 1 }, { rev: 2 }]);
+	// 書き直しても数え続ける：前の版の2件がないと3件にならない
+	const rewritten = bill();
+	await reportBy(rewritten, 2);
+	run('UPDATE bills SET rev = 2 WHERE id = ?', rewritten);
+	await reportBy(rewritten, 1);
+	expect(rows('SELECT rev, count(*) AS n FROM bill_reports WHERE bill_id = ? GROUP BY rev ORDER BY rev', rewritten)).toEqual([{ rev: 1, n: 2 }, { rev: 2, n: 1 }]);
+	expect(statusOf(rewritten)).toBe('auto_hidden');
 	// 締切の直前にそろえば隠れる
 	const other = bill();
 	await reportBy(other, 3, CLOSES - 1);
@@ -117,7 +121,14 @@ test('D：自分の法案は通報できず、2回目は何もしない。ほか
 	expect(await hasReportedBill(db, id, 'co')).toBe(true);
 	expect(await hasReportedBill(db, id, null)).toBe(false);
 	expect(rows('SELECT reason, note FROM bill_reports')).toEqual([{ reason: 'other', note: '説明' }]);
-	for (let i = 0; i < 9; i++) await report(bill(), 'co');
+	// ほかの種類の通報（課題2件、質疑1件）と合わせて10件
+	for (let i = 0; i < 2; i++) {
+		const issue = run("INSERT INTO issues (user_id, title, affected, example, created_at) VALUES ('author', '課題', 'a', 'e', 0)");
+		run("INSERT INTO reports (issue_id, user_id, reason, counted, created_at) VALUES (?, 'co', 'attack', 1, ?)", issue, NOW);
+	}
+	const post = run("INSERT INTO posts (bill_id, session_key, kind, user_id, body, created_at) VALUES (?, 's', 'question', 'author', 'x', 0)", id);
+	run("INSERT INTO post_reports (post_id, user_id, reason, counted, created_at) VALUES (?, 'co', 'attack', 1, ?)", post, NOW);
+	for (let i = 0; i < 6; i++) expect(await report(bill(), 'co')).toEqual({ ok: true, already: false });
 	expect(await reportsInDay(db, 'co', NOW)).toBe(10);
 	expect(await report(bill(), 'co')).toMatchObject({ ok: false, reason: 'limit' });
 	expect(await report(id, 'co')).toEqual({ ok: true, already: true });
