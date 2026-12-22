@@ -49,7 +49,7 @@ D1 のバックアップの手順です（Issue #202。決めたことは #190 �
    npx wrangler r2 bucket create osrippo-backup
    ```
 
-2. 古いバックアップを消す期間は**まだ決めていません**。決めたら、Cloudflare の画面の R2 → バケット → Settings → Object lifecycle rules で、`d1/` の下を N 日で消す規則を足す
+2. 古いバックアップは**30日で消す**（2026-12-23 に決定。退会した人の情報が残る長さにもなる）。Cloudflare の画面の R2 → バケット → Settings → Object lifecycle rules で、`d1/` の下を30日で消す規則を足す
 
 ### API トークンを作る
 
