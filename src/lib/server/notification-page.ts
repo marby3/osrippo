@@ -7,9 +7,9 @@ import { hrefOf, targetOf, type NoticeKind, type NotificationKind, type TimedKin
 import { sessionAt } from '../domain/session';
 import { shownBillTitle } from './bill-visibility';
 import { lastChairAction } from './chairs';
-import { activeBan } from './issues';
 import type { Db } from './law';
 import { roleOf } from './reports';
+import { lockedOut } from './suspensions';
 import { inVote } from './votes';
 
 export type TimedNotice = { kind: TimedKind; at: number; billId?: number; title?: string };
@@ -51,12 +51,12 @@ export async function timedNotices(db: Db, userId: string, now: number, minutes:
 		)
 		.orderBy(bills.id);
 	for (const bill of expired) items.push({ kind: 'my_bill_expired', at: bill.dueAt, billId: bill.id, title: bill.title });
-	// 代行：委員長の7日の不在だけ。締め出しによる代行は知らせない（締め出しを推測させないため）。解任は行で届く
+	// 代行：委員長の7日の不在だけ。締め出しと停止による代行は知らせない（推測させないため）。解任は行で届く
 	const directing = await db
 		.select({ committeeId: chairTerms.committeeId })
 		.from(chairTerms)
 		.where(and(eq(chairTerms.userId, userId), eq(chairTerms.sessionKey, session.key), eq(chairTerms.role, 'director')));
-	if (directing.length && (await activeBan(db, userId, now)) === null) {
+	if (directing.length && !(await lockedOut(db, userId, now))) {
 		const [chair] = await db
 			.select({ userId: chairTerms.userId, recalledAt: chairTerms.recalledAt })
 			.from(chairTerms)
@@ -113,7 +113,7 @@ async function resolveTargets(db: Db, rows: Row[]) {
 	]);
 	return (row: Row): { title: string | null; ids: { billId?: number; issueId?: number; tobenId?: number } } | null => {
 		const target = targetOf(row.kind);
-		if (target === 'committee') return { title: null, ids: {} };
+		if (target === 'committee' || target === 'account') return { title: null, ids: {} };
 		if (target === 'bill') {
 			const bill = billRows.find((b) => b.id === row.targetId);
 			return bill ? { title: bill.title, ids: { billId: bill.id } } : null;

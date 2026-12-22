@@ -1,4 +1,5 @@
 // 画面の文言はすべてここに置く
+import type { SuspensionCase, SuspensionSource } from '../domain/suspensions';
 import type { Session } from '../domain/session';
 
 /** 比べる画面の、改正前・改正後の版 */
@@ -145,6 +146,81 @@ export const ja = {
 		appeal: '異議を送る',
 		removal: '削除を依頼する',
 		uneiNote: '対応に納得できないときや、自分のことが書かれた投稿を消してほしいときは、お知らせください。'
+	},
+	/** アカウントの停止（Issue #231 基準3。事例は docs/teishi-kijun.md の表と同じ） */
+	suspension: {
+		cases: {
+			spam: '宣伝や無関係な投稿の繰り返し',
+			troll: '荒らし（悪質でないもの）',
+			attack: '人への攻撃・差別',
+			privacy: '他人の個人情報を書く',
+			repeat: '非表示にした内容を書き直して繰り返す',
+			exposure: '個人情報をさらす目的の投稿',
+			multi: '複数のアカウントでの投票や評価',
+			impersonation: 'なりすまし',
+			threat: '脅迫や犯罪の予告',
+			fraud: '組織的な不正投票',
+			credential: '議員・有識者の認証をいつわる'
+		} satisfies Record<SuspensionCase, string>,
+		days: (n: number) => `${n}日`,
+		/** 書き込みを断るとき */
+		refused: (reason: SuspensionCase, until: number): string => `運営があなたのアカウントを止めています（理由：${ja.suspension.cases[reason]}）。${jaDateTime(until)}まで書き込めません。異議は、お問い合わせから送れます。`,
+		/** わたしの記録 */
+		mine: {
+			heading: 'アカウントの停止',
+			until: (at: number) => `${jaDateTimeFull(at)}まで、書き込みができません。読むことと、停止の前に割り当てられた法案への投票はできます。`,
+			reason: (label: string) => `理由：${label}`,
+			note: '運営から'
+		},
+		/** 運営の画面 */
+		staff: {
+			pageTitle: 'アカウントを止める｜オープンソース立法府',
+			heading: 'アカウントを止める',
+			link: '書いた人のアカウントを止める',
+			source: 'もとの投稿',
+			sources: { issue: '課題', solution: '解決策', bill: '法案', post: '質疑・答弁・補足', amendment: '修正案', commentary: '専門家の解説', toben_question: '答弁イベントの質問', toben_answer: '答弁イベントの答弁' } satisfies Record<SuspensionSource, string>,
+			hidden: (n: number) => `この人の投稿で、いま非表示のもの：${n}件`,
+			history: 'これまでの停止',
+			historyNone: 'ありません',
+			lifted: (at: string) => `（${at}に解除）`,
+			repeat: '前の停止が終わってから180日以内なので、目安は1つ上の長さです。',
+			rules: ['軽い1回目は、止めずに、投稿の非表示だけにします。', '意見や立場、法案の中身は、止める理由にしません。', '自殺や犯罪の予告は、止める前に、警察などへの相談を考えます。', '回線が同じだけでは、複数のアカウントと決めません。', '自分が関わった争いは、できるだけ別の運営に任せます。運営が1人なら、運営用のメモにそのことを書きます。'],
+			reason: '事例',
+			choose: '選んでください',
+			option: (label: string, days: number) => `${label}（目安 ${days}日）`,
+			length: '長さ',
+			note: '本人に見せるメモ（何がいけなかったか。通報した人のことは書かないでください）',
+			staffNote: '運営用のメモ（本人にも公開の記録にも出ません）',
+			staffNoteHelp: '目安と違う長さにするときは、理由を必ず書いてください。',
+			submit: 'アカウントを止める',
+			back: '運営の画面に戻る',
+			isStaff: '運営か運営協力者のアカウントは止められません。先に役職を外してください。',
+			activeUntil: (at: string) => `このアカウントは、すでに${at}まで止めています。`,
+			toList: '止めているアカウントへ',
+			errors: { invalid: '入力を確かめてください', staffNote: '目安と違う長さにする理由を、運営用のメモに書いてください', active: 'すでに止めています' },
+			listHeading: '止めているアカウント',
+			listEmpty: '止めているアカウントはありません',
+			until: (at: string) => `${at}まで`,
+			noteOf: (note: string) => `本人に見せるメモ：${note}`,
+			staffNoteOf: (note: string) => `運営用のメモ：${note}`,
+			liftNote: '解除するメモ（本人にも公開の記録にも出ません）',
+			lift: '解除する',
+			notActive: 'すでに解除したか、期限が来ています'
+		},
+		/** 運営の記録（公開） */
+		log: {
+			heading: 'アカウントの停止',
+			criteria: [
+				'決まりに反する投稿や不正な投票があると、運営がアカウントを1日・7日・30日・90日のどれかで止めます。無期限には止めません。',
+				'1日：宣伝や荒らしの繰り返し。7日：人への攻撃・差別、他人の個人情報を書くこと、非表示にした内容の書き直し。30日：個人情報をさらす目的の投稿、複数のアカウントでの投票や評価、なりすまし。90日：脅迫や犯罪の予告、組織的な不正投票、議員・有識者の認証をいつわること。',
+				'前の停止が終わってから180日以内の繰り返しは、1つ上の長さを目安にします。軽い1回目は止めず、投稿を非表示にするだけにします。',
+				'意見や立場、法案の中身は、止める理由にしません。',
+				'だれを止めたかは公開しません。会期が終わったあとに、件数だけを出します。'
+			],
+			columns: { session: '会期', suspended: '止めた件数', lifted: '期限の前に解除した件数' },
+			empty: '終わった会期に、停止はありません',
+			count: (n: number) => `${n}件`
+		}
 	},
 	/** 全体のメニュー（PcHeader・SpNav、Issue #85） */
 	menu: {
@@ -1464,6 +1540,8 @@ export const ja = {
 			bill_withdrawn: (t: string) => `法案「${t}」は撤回されました。`,
 			merge_requested: (t: string) => `統合案「${t}」に同意を求められています。`,
 			merge_proposed: (t: string) => `統合案「${t}」が発議されました。`,
+			account_suspended: () => '運営があなたのアカウントを止めました。理由と期限は「わたしの記録」で読めます。',
+			account_restored: () => 'アカウントの停止が解除されました。',
 			bill_hidden: () => 'あなたの法案が非表示になりました。理由は法案のページで読めます。',
 			bill_restored: (t: string) => `あなたの法案「${t}」が表示に戻りました。`,
 			bill_edited: (t: string) => `賛同や同意をした法案「${t}」が直されました。賛同や同意はもう一度必要です。`,

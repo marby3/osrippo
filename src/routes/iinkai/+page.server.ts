@@ -25,7 +25,8 @@ import {
 	voteBlock,
 	withdrawCandidacy
 } from '#lib/server/chairs.ts';
-import { allowedCountry, checkTurnstile, clientOf, ipHashOf, nowOf, refusalMessage, sessionsAt, writeGuard } from '#lib/server/client.ts';
+import { allowedCountry, checkTurnstile, clientOf, ipHashOf, nowOf, refusalMessage, sessionsAt, suspendedFail, writeGuard } from '#lib/server/client.ts';
+import { activeSuspension } from '#lib/server/suspensions.ts';
 import type { BatchDb } from '#lib/server/law.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -88,13 +89,17 @@ async function writer(event: RequestEvent, form: FormData, now: number) {
 	return { db, actor: guard.actor };
 }
 
-/** 取り下げと署名の取り消しの確かめ：ログインと国だけ */
+/** 取り下げと署名の取り消しの確かめ：ログイン、国、運営による停止だけ */
 async function undoer(event: RequestEvent) {
 	const user = event.locals.user;
 	if (!user) redirect(303, LOGIN);
 	const { country, ip } = clientOf(event);
 	if (!allowedCountry(country) || !ip) return { failure: fail(403, { message: ja.guard.outsideJapan }) };
-	return { db: drizzle(env.DB), actor: { userId: user.id, registeredAt: user.createdAt.getTime(), ipHash: await ipHashOf(ip) } };
+	// 運営に止められている人は、取り下げと取り消しもできない（Issue #231）。24時間の締め出しでは断らない
+	const db = drizzle(env.DB);
+	const suspension = await activeSuspension(db, user.id, nowOf(event));
+	if (suspension) return { failure: suspendedFail(suspension) };
+	return { db, actor: { userId: user.id, registeredAt: user.createdAt.getTime(), ipHash: await ipHashOf(ip) } };
 }
 
 const STATUS = { closed: 409, noCandidate: 409, staff: 403, consecutive: 403, noPost: 403, ineligible: 403, forbidden: 403 } as const;

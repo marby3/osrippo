@@ -7,7 +7,8 @@ import { POST_CANDIDACY, POST_CANDIDACY_ACTORS } from '../domain/reports';
 import { sessionAt, type Session } from '../domain/session';
 import { drawAssignments, SETTLE_GRACE } from '../domain/votes';
 import { sessionParticipants } from './bills';
-import { activeBan, refuse, type Actor } from './issues';
+import { refuse, type Actor } from './issues';
+import { lockedOut } from './suspensions';
 import type { BatchDb, Db } from './law';
 import { notify, notifyStatement } from './notifications';
 import { roleOf } from './reports';
@@ -199,7 +200,7 @@ async function chairIdle(db: Db, chairId: string, term: Session, now: number) {
 }
 
 /**
- * 委員長と理事の権限（決めたこと4）。締め出されている人には権限がない。
+ * 委員長と理事の権限（決めたこと4）。締め出されている人と、止められている人（Issue #231）には権限がない。
  * 理事は、委員長が解任された、締め出されている、7日何もしていない、のどれかのときだけ代行できる。
  * committeeId を渡すと、その委員会の役職だけを見る（論点。Issue #168）
  */
@@ -209,7 +210,7 @@ export async function chairPowerOf(db: Db, userId: string, now: number, minutes:
 		.select({ committeeId: chairTerms.committeeId, role: chairTerms.role, recalledAt: chairTerms.recalledAt })
 		.from(chairTerms)
 		.where(and(eq(chairTerms.userId, userId), eq(chairTerms.sessionKey, term.key), committeeId === undefined ? undefined : eq(chairTerms.committeeId, committeeId)));
-	if (!mine.length || (await activeBan(db, userId, now)) !== null) return null;
+	if (!mine.length || (await lockedOut(db, userId, now))) return null;
 	if (mine.some((r) => r.role === 'chair' && r.recalledAt === null)) return 'chair';
 	for (const row of mine.filter((r) => r.role === 'director')) {
 		const [chair] = await db
@@ -217,7 +218,7 @@ export async function chairPowerOf(db: Db, userId: string, now: number, minutes:
 			.from(chairTerms)
 			.where(and(eq(chairTerms.committeeId, row.committeeId), eq(chairTerms.sessionKey, term.key), eq(chairTerms.role, 'chair')));
 		if (!chair) continue;
-		if (chair.recalledAt !== null || (await activeBan(db, chair.userId, now)) !== null || (await chairIdle(db, chair.userId, term, now))) return 'director';
+		if (chair.recalledAt !== null || (await lockedOut(db, chair.userId, now)) || (await chairIdle(db, chair.userId, term, now))) return 'director';
 	}
 	return null;
 }

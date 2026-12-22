@@ -19,6 +19,17 @@
 <main class="frame">
 	<h1>{ja.watashi.heading}</h1>
 
+	<!-- 運営に止められているとき（Issue #231 基準3） -->
+	{#if data.suspension}
+		<section class="card" aria-labelledby="watashi-suspension">
+			<h2 id="watashi-suspension">{ja.suspension.mine.heading}</h2>
+			<p>{ja.suspension.mine.until(data.suspension.until)}</p>
+			<p>{ja.suspension.mine.reason(ja.suspension.cases[data.suspension.reason])}</p>
+			<p class="staff-note">{ja.suspension.mine.note}：{data.suspension.note}</p>
+			<p><a href="/toiawase?shurui=igi">{ja.contact.appeal}</a></p>
+		</section>
+	{/if}
+
 	<section class="card" data-profile aria-label={ja.watashi.onlyYou}>
 		<p class="only">{ja.watashi.onlyYou}</p>
 		<p class="name">{data.name}</p>
@@ -122,6 +133,11 @@
 </main>
 
 <style>
+	.staff-note {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
 	main {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);

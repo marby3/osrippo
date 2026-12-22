@@ -77,6 +77,32 @@
 		</nav>
 	{/if}
 
+	<!-- アカウントの停止（Issue #231 基準3）。だれを、いつ、なぜ止めたかは出さない -->
+	<h2>{ja.suspension.log.heading}</h2>
+	<ul>
+		{#each ja.suspension.log.criteria as line (line)}<li>{line}</li>{/each}
+	</ul>
+	{#if data.suspensions.length === 0}
+		<p>{ja.suspension.log.empty}</p>
+	{:else}
+		<table>
+			<thead>
+				<tr>
+					{#each Object.values(ja.suspension.log.columns) as column (column)}<th scope="col">{column}</th>{/each}
+				</tr>
+			</thead>
+			<tbody>
+				{#each data.suspensions as row (row.session)}
+					<tr>
+						<td data-label={ja.suspension.log.columns.session}>{row.session}</td>
+						<td data-label={ja.suspension.log.columns.suspended}>{ja.suspension.log.count(row.suspended)}</td>
+						<td data-label={ja.suspension.log.columns.lifted}>{ja.suspension.log.count(row.lifted)}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	{/if}
+
 	<h2>{ja.review.logHeading}</h2>
 	<p>{ja.review.logCriteria}</p>
 	{#if data.reviews.length === 0}

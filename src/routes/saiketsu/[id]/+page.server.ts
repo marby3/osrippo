@@ -8,10 +8,10 @@ import { priorRequirementAt } from '#lib/server/amendment-actions.ts';
 import { priorVoteCount } from '#lib/server/amendments.ts';
 import { canViewBill } from '#lib/server/bill-access.ts';
 import { billChangeViews, billView } from '#lib/server/bills.ts';
-import { checkTurnstile, nowOf, refusalMessage, sessionsAt, writeGuard } from '#lib/server/client.ts';
+import { checkTurnstile, nowOf, refusalMessage, sessionsAt, suspendedFail, writeGuard } from '#lib/server/client.ts';
 import { postableBill, progressOf } from '#lib/server/post-actions.ts';
 import { requireUser } from '#lib/server/require-user.ts';
-import { assignmentRows, castVote, isEligibleVoter, myVote, voteLimit } from '#lib/server/votes.ts';
+import { assignmentRows, castVote, isEligibleVoter, myVote, votableWhileSuspended, voteLimit } from '#lib/server/votes.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -57,8 +57,10 @@ export const actions: Actions = {
 		if (!user) redirect(303, `/login?next=${encodeURIComponent(`/saiketsu/${bill.id}`)}`);
 		const now = nowOf(event);
 		const form = await event.request.formData();
-		const guard = await writeGuard(event, db, user, now, 'participate');
+		const guard = await writeGuard(event, db, user, now, 'participate', true);
 		if (!guard.ok) return guard.failure;
+		// 止められている人は、停止より前に割り当てられた法案にだけ入れられる（docs/spec/231-b.md の M）
+		if (guard.suspension && !(await votableWhileSuspended(db, user.id, progressOf(bill, now).session.key, bill.id, guard.suspension.createdAt))) return suspendedFail(guard.suspension);
 		if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) return fail(400, { message: ja.guard.turnstileFailed });
 		const choice = parseVoteChoice(form.get('choice'));
 		if (choice === null) error(400);

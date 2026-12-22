@@ -32,7 +32,8 @@ export async function submitBill(event: RequestEvent, user: { id: string; create
 	const values = readBillForm(form);
 	const refuse = (status: number, data: Omit<BillFormFailure, 'values'>) => fail(status, { values, ...data } satisfies BillFormFailure);
 
-	const guard = await writeGuard(event, db, user, now, 'participate');
+	// 止められていても、提出者が要調整を直すことだけは通す（止めると期限切れで法案の進みが変わる。docs/spec/231-b.md の M）
+	const guard = await writeGuard(event, db, user, now, 'participate', Boolean(edit?.adjusting && edit.userId === user.id));
 	if (!guard.ok) return refuse(guard.failure.status, guard.failure.data);
 	const wait = billWaitUntil(guard.actor.registeredAt, now);
 	if (wait !== null) return refuse(403, { message: ja.bill.tooNew(wait) });

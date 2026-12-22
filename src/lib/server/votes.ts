@@ -1,6 +1,6 @@
 // 投票資格・割り当て・票を入れる・票を数える（Issue #65。設計書 docs/spec/65.md 決めたこと5〜10）と、採決の画面が読むもの（Issue #70）。
 // 受け取る値は呼ぶ側（src/routes/saiketsu）が確かめる。ここでは確かめずに書く
-import { and, asc, count, eq, gt, gte, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, gte, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { actions, amendmentVotes, bills, user, voteAssignments, votes } from '../db/schema';
 import { PARTICIPANT_KINDS } from '../domain/bills';
 import { voterCutoff } from '../domain/launch';
@@ -11,6 +11,7 @@ import { shownBillTitle } from './bill-visibility';
 import { savedBill } from './bills';
 import { refuse, type Actor } from './issues';
 import type { Db } from './law';
+import { activeSuspension } from './suspensions';
 import { legislatorAt } from './verifications';
 
 /**
@@ -58,7 +59,8 @@ export async function assignedBills(db: Db, userId: string, session: Session, pr
 	const read = async () =>
 		(await db.select({ billId: voteAssignments.billId }).from(voteAssignments).where(mine).orderBy(asc(voteAssignments.seq))).map((r) => r.billId);
 	const known = await read();
-	if (known.length || !inPeriod(session, now)) return known;
+	// 止められている人には、新しい割り当てを作らない（すでにある割り当ての票は入れられる。docs/spec/231-b.md の M）
+	if (known.length || !inPeriod(session, now) || (await activeSuspension(db, userId, now))) return known;
 
 	// 自分が提出した法案と、賛同したことのある法案（どの版の行でも）と、共同提出者か抜けた共同提出者の法案は除く
 	const candidates = await db
@@ -135,9 +137,19 @@ export async function voteLimit(db: Db, actor: Actor, now: number) {
 	return refusal ? refuse(db, actor, refusal, now) : null;
 }
 
+/** その時刻より前に、その法案が割り当てられていたか */
+const assignedBefore = (sessionKey: string, billId: number | SQL, userId: string, at: number | SQL) =>
+	sql`EXISTS (SELECT 1 FROM vote_assignments va WHERE va.session_key = ${sessionKey} AND va.user_id = ${userId} AND va.bill_id = ${billId} AND va.created_at < ${at})`;
+
+/** 止められている人が、その法案に票を入れられるか（停止より前の割り当てにあるものだけ）。入口で断る文を出すため。castVote も同じ文の中で確かめる */
+export async function votableWhileSuspended(db: Db, userId: string, sessionKey: string, billId: number, suspendedAt: number): Promise<boolean> {
+	const rows = await db.select({ id: bills.id }).from(bills).where(and(eq(bills.id, billId), assignedBefore(sessionKey, billId, userId, suspendedAt)));
+	return rows.length > 0;
+}
+
 /**
  * 票を入れる。入れられたかを返す。先に割り当てを固定するので、画面を開かずに送っても割り当てを飛ばせない。
- * その会期に採決する法案かは同じ文で確かめる（廃案の status は proposed のまま）。記録は票が変わったときだけ足す
+ * その会期に採決する法案かと、止められている人なら停止より前の割り当てかは、同じ文で確かめる（廃案の status は proposed のまま）。記録は票が変わったときだけ足す
  */
 export async function castVote(db: Db, actor: Actor, session: Session, previous: Session, billId: number, choice: VoteChoice, now: number, random: () => number): Promise<boolean> {
 	if (!inPeriod(session, now)) return false;
@@ -145,7 +157,9 @@ export async function castVote(db: Db, actor: Actor, session: Session, previous:
 	const changed = await db.all<{ bill_id: number }>(sql`
 		INSERT INTO ${votes} (session_key, bill_id, user_id, choice, created_at, updated_at)
 		SELECT ${session.key}, id, ${actor.userId}, ${choice}, ${now}, ${now} FROM ${bills}
-		WHERE ${eq(bills.id, billId)} AND ${inVote(session, previous)}
+		WHERE ${eq(bills.id, billId)} AND ${inVote(session, previous)} AND NOT EXISTS (
+			SELECT 1 FROM suspensions s WHERE s.user_id = ${actor.userId} AND s.lifted_at IS NULL AND s.until > ${now} AND NOT ${assignedBefore(session.key, sql`${bills}.id`, actor.userId, sql`s.created_at`)}
+		)
 		ON CONFLICT (session_key, bill_id, user_id) DO UPDATE SET choice = excluded.choice, updated_at = excluded.updated_at
 		WHERE votes.choice <> excluded.choice
 		RETURNING bill_id`);

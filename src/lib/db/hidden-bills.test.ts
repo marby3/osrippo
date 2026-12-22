@@ -494,6 +494,7 @@ test('基準2：法案の題名を直接読むファイルは、決めたもの�
 		expect(readsRawTitle(fine), fine).toBe(false);
 	const ALLOWED: Record<string, string> = {
 		'src/lib/server/bill-moderation.ts': '扱える運営に、通報を受けた法案そのものを出す',
+		'src/lib/server/suspension-staff.ts': '扱える運営が、書いた人を止める画面で、もとの法案を確かめる（Issue #231 基準3）',
 		'src/lib/server/bills.ts': 'billById が法案の中身を丸ごと読む。出す画面は bill-access.ts を通す',
 		'src/lib/server/watashi.ts': '提出者本人に出す'
 	};

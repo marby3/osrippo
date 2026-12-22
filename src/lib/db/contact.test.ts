@@ -140,8 +140,8 @@ describe('上限', () => {
 	});
 });
 
-test('異議のリンクを出すのは、非表示の知らせの全部だけ', () => {
-	expect(NOTIFICATION_KINDS.filter(appealable)).toEqual(['bill_hidden', 'issue_hidden', 'solution_hidden', 'post_hidden', 'amendment_hidden', 'commentary_hidden', 'toben_question_hidden', 'toben_answer_hidden']);
+test('異議のリンクを出すのは、非表示の知らせの全部と、停止の知らせだけ', () => {
+	expect(NOTIFICATION_KINDS.filter(appealable)).toEqual(['bill_hidden', 'issue_hidden', 'solution_hidden', 'post_hidden', 'amendment_hidden', 'commentary_hidden', 'toben_question_hidden', 'toben_answer_hidden', 'account_suspended']);
 	expect(appealable('vote_open')).toBe(false);
 	expect(ja.contact.address).toBe('contact@os-rippo.jp');
 });

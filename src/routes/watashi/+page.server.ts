@@ -11,6 +11,7 @@ import { unreadCount } from '#lib/server/notification-page.ts';
 import { requireUser } from '#lib/server/require-user.ts';
 import { settleOnRead } from '#lib/server/results.ts';
 import { adoptedAmendments, chairRoleOf, draftedBills, isMember } from '#lib/server/watashi.ts';
+import { activeSuspension } from '#lib/server/suspensions.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -31,7 +32,8 @@ export const load: PageServerLoad = async (event) => {
 		await settleOnRead(db as unknown as BatchDb, previous, sessionAt(previous.startsAt - 1, minutes), now, minutes);
 		return draftedBills(db, user.id, now, minutes);
 	};
-	const [unread, member, committee, role, bills, amendments, checks] = await Promise.all([
+	const [suspension, unread, member, committee, role, bills, amendments, checks] = await Promise.all([
+		activeSuspension(db, user.id, now),
 		unreadCount(db, user.id, now, minutes),
 		isMember(db, user.id, session),
 		committeeNameOf(db, FIRST_COMMITTEE),
@@ -45,6 +47,8 @@ export const load: PageServerLoad = async (event) => {
 		name: user.name,
 		registeredAt: user.createdAt.getTime(),
 		unread,
+		// 運営に止められていれば、理由、メモ、期限（Issue #231）
+		suspension: suspension ? { reason: suspension.reason, note: suspension.note, until: suspension.until } : null,
 		// その会期の役（解任されたものも）がある人も所属に数える
 		committee: member || role !== null ? committee : null,
 		role: role ? { ...role, sessionKey: session.key } : null,
