@@ -10,12 +10,19 @@ const END = jst('2027-02-01T00:00:00');
 /** 登録から1時間の人が、直近に n 件書いたあとの判定 */
 const post = (now: number, n: number) => checkPost({ accountPostTimes: Array.from({ length: n }, (_, i) => now - i - 1), ipPosts: 0, registeredAt: now - HOUR }, now)?.kind ?? null;
 
-test('基準1：1月は登録した直後から待たずに法案に関われ、課題は24時間に3件まで書ける', () => {
+test('基準1：1月は登録から1日で法案に関われ、課題は登録した直後から24時間に3件まで書ける', () => {
 	for (const now of [START, jst('2027-01-14T12:00:00'), END - 1]) {
-		expect(billWaitUntil(now, now)).toBeNull();
+		// ちょうど1日で待ちが終わる。1ミリ秒前はまだ
+		expect(billWaitUntil(now - DAY, now)).toBeNull();
+		expect(billWaitUntil(now - DAY + 1, now)).not.toBeNull();
 		expect([0, 1, 2, 3].map((n) => post(now, n))).toEqual([null, null, null, 'post-new']);
 	}
-	// 12月に登録した人には、7日を待たずに1月1日からと出す。それより前に7日たつ人は、そのまま
+	expect(billWaitUntil(START, START)).toBe(START + DAY);
+	// 1日たつ前に1月が終わる人には、2月からの決まり（7日）の時刻を出す
+	expect(billWaitUntil(END - DAY - 1, END - DAY)).toBe(END - 1);
+	expect(billWaitUntil(END - DAY, END - DAY)).toBe(END + 6 * DAY);
+	// 12月に登録した人には、7日を待たずに1月1日か、登録から1日の遅いほうからと出す。それより前に7日たつ人は、そのまま
+	expect(billWaitUntil(jst('2026-12-31T12:00:00'), START - 1)).toBe(jst('2027-01-01T12:00:00'));
 	expect(billWaitUntil(jst('2026-12-29T00:00:00'), START - 1)).toBe(START);
 	expect(billWaitUntil(jst('2026-12-20T00:00:00'), jst('2026-12-22T00:00:00'))).toBe(jst('2026-12-27T00:00:00'));
 });

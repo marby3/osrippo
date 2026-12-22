@@ -1,5 +1,5 @@
 // レート制限と締め出しの判定（設計書 docs/spec/25.md 決めたこと10・11）。時刻は引数で受け取る
-import { isLaunchAt, LAUNCH_START } from './launch';
+import { isLaunchAt, LAUNCH_END, LAUNCH_START } from './launch';
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
@@ -61,6 +61,8 @@ export const LIMITS = {
 	amendmentSupportAccountsPerIp: 3,
 	/** 下書きを作る・賛同する・発議するのは、登録からこの長さのアカウントだけ（Issue #41 決めたこと6） */
 	billAccountAge: 7 * DAY,
+	/** 同じく、公開月だけ（docs/spec/228.md 決めたこと3） */
+	billAccountAgeAtLaunch: DAY,
 	banLength: DAY
 } as const;
 
@@ -237,13 +239,13 @@ export const checkBillCosponsor = (c: { accountDay: number }): Refusal | null =>
 export const checkBillSave = (c: { accountSaves: number }): Refusal | null =>
 	c.accountSaves >= LIMITS.billSavePerAccount ? { kind: 'bill-save-account' } : null;
 
-/** 登録から7日たっていなければ、法案を書けるようになる時刻。たっていれば null。公開月は待たない（docs/spec/228.md 決めたこと3） */
+/** 登録から7日たっていなければ、法案を書けるようになる時刻。たっていれば null。公開月は1日（docs/spec/228.md 決めたこと3） */
 export function billWaitUntil(registeredAt: number, now: number): number | null {
-	if (isLaunchAt(now)) return null;
-	const at = registeredAt + LIMITS.billAccountAge;
-	if (now >= at) return null;
-	// 7日たつ前に公開月が始まるなら、その始まりから
-	return now < LAUNCH_START ? Math.min(at, LAUNCH_START) : at;
+	const usual = registeredAt + LIMITS.billAccountAge;
+	// 公開月に書けるようになる時刻。1日たつ前に公開月が終わる人と、公開月のあとは、ふだんの決まり
+	const launch = Math.max(registeredAt + LIMITS.billAccountAgeAtLaunch, LAUNCH_START);
+	const at = now < LAUNCH_END && launch < LAUNCH_END ? Math.min(usual, launch) : usual;
+	return now >= at ? null : at;
 }
 
 /** 賛同。selfAddedRecently は、そのアカウントが24時間のうちにこの法案へ賛同したことがあるか（どの回線からでも。保存のあとに賛同し直せるように） */

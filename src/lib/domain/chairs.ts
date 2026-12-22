@@ -20,7 +20,7 @@ export type CandidacyStep = { key: 'registered' | 'post' | 'consecutive' | 'peri
 
 /**
  * 「委員長に立候補できるまで」の条件ごとの済んだ・まだ。全部済んだときだけ立候補できる（運営は別に出す。締め出しは出さない）。
- * 登録から7日は、立候補を送るときの確かめ（billWaitUntil）と同じ
+ * 登録から7日（公開月は1日）は、立候補を送るときの確かめ（billWaitUntil）と同じ
  */
 export const candidacySteps = (checks: CandidacyChecks, session: Session, now: number, registeredAt: number): CandidacyStep[] => [
 	{ key: 'registered', done: billWaitUntil(registeredAt, now) === null },

@@ -265,7 +265,7 @@ test('信頼の境界：候補の入力と、受け付けの確かめ（ログ�
 		for (const action of ['stand', 'vote', 'recall']) {
 			const res = await post(fresh.page, action, { candidate: '1', ...passed });
 			expect(res.status(), action).toBe(403);
-			expect(await res.text()).toContain('登録から7日');
+			expect(await res.text()).toContain('登録したばかりのあいだは');
 		}
 	}
 

@@ -143,7 +143,7 @@ test('基準1：告知から開始までは参加者が質問を書ける。1人
 	if (accountAgeApplies(info)) {
 		const fresh = await user(browser, w, 'f', day(1).at, { days: 0 });
 		await fresh.page.goto(path);
-		await expect(questions(fresh.page)).toContainText(/登録から7日たつと、答弁イベントに質問を書けます。\d+月\d+日 \d+時\d{2}分から書けます。/);
+		await expect(questions(fresh.page)).toContainText(/登録したばかりのあいだは、答弁イベントに質問を書けません。\d+月\d+日 \d+時\d{2}分から書けます。/);
 		await expect(questions(fresh.page).getByRole('button', { name: '質問を送る' })).toHaveCount(0);
 		expect((await post(fresh.page, `${path}?/ask`, { body: `新しい人の質問 ${tag}`, 'cf-turnstile-response': 'test-pass' })).status()).toBe(403);
 	}

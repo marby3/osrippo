@@ -113,12 +113,12 @@ test('基準2：登録から7日たっていないアカウントには、いつ
 	const fresh = await user(browser, `h2-new-${p}-${s}`, ip(p, 2, 2), { days: 6 });
 
 	await fresh.goto(`/houan/kaku?kaiketsu=${ids[0]}`);
-	await expect(fresh.getByText(/登録から7日たつと、法案を書けます。\d+月\d+日 \d+時\d{2}分から書けます。/)).toBeVisible();
+	await expect(fresh.getByText(/登録したばかりのあいだは、法案を書けません。\d+月\d+日 \d+時\d{2}分から書けます。/)).toBeVisible();
 	await expect(fresh.getByRole('button', { name: '下書きを保存する' })).toHaveCount(0);
 
 	const res = await billRequest(fresh, '/houan/kaku', amendForm(await currentBase(fresh), ids[0], `7日たたない ${p}-${s}`));
 	expect(res.status()).toBe(403);
-	expect(await res.text()).toContain('登録から7日たつと、法案を書けます');
+	expect(await res.text()).toContain('登録したばかりのあいだは、法案を書けません');
 });
 
 test('基準3：改正の下書きを保存すると、法案のページに札・正式名・状態・概要・元になった解決策・提出者が出る', async ({ browser }, info) => {

@@ -65,7 +65,7 @@ test('基準2：登録から7日たっていなければ、いつから賛同で
 	const fresh = await user(browser, `s2-new-${p}-${s}`, ip(p, 2, 2), { days: 6 });
 
 	await fresh.goto(bill);
-	await expect(fresh.getByText(/登録から7日たつと、賛同と発議ができます。\d+月\d+日 \d+時\d{2}分からできます。/)).toBeVisible();
+	await expect(fresh.getByText(/登録したばかりのあいだは、賛同と発議ができません。\d+月\d+日 \d+時\d{2}分からできます。/)).toBeVisible();
 	await expect(fresh.getByRole('button', { name: '賛同する', exact: true })).toHaveCount(0);
 	expect((await billSupportRequest(fresh, bill, { op: 'add', rev: '1' })).status()).toBe(403);
 	expect((await proposeRequest(fresh, bill)).status()).toBe(403);

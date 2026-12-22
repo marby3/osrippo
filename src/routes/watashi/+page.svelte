@@ -6,7 +6,9 @@
 
 	let { data }: PageProps = $props();
 	const c = $derived(data.candidacy);
-	const stepText = (key: 'registered' | 'post' | 'consecutive' | 'period') => (key === 'period' ? ja.watashi.candidacy.steps.period(c.session) : ja.watashi.candidacy.steps[key]);
+	const steps = ja.watashi.candidacy.steps;
+	const stepText = (key: 'registered' | 'post' | 'consecutive' | 'period') =>
+		key === 'period' ? steps.period(c.session) : key === 'registered' && data.launch ? steps.launchRegistered : steps[key];
 	const canStand = $derived(!c.staff && c.steps.every((s) => s.done));
 </script>
 

@@ -12,6 +12,8 @@ export const isLaunchAt = (now: number) => isLaunchSession(sessionAt(now, null))
 
 /** 特例の会期の始まり（2027-01-01 0:00 JST） */
 export const LAUNCH_START = Date.parse(`${LAUNCH_SESSION}-01T00:00:00+09:00`);
+/** 特例の会期の終わり（2027-02-01 0:00 JST） */
+export const LAUNCH_END = sessionAt(LAUNCH_START, null).endsAt;
 
 /** 投票資格の区切り。登録と行動がこの時刻より前の人の票を数える。特例の会期は採決の始まり、ほかは会期の始まり */
 export const voterCutoff = (session: Session) => (isLaunchSession(session) ? session.voteAt : session.startsAt);

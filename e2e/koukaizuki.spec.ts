@@ -2,9 +2,9 @@
 import { expect, test } from '@playwright/test';
 import { billRequest, newUser } from './helpers';
 
-const NOTE = '1月は、登録してすぐに法案を書けます';
+const NOTE = '1月は、登録から1日たつと法案を書けます';
 
-test('基準5：1月は、待たずに書けることと、1月21日までの登録で投票できることを出す。2月はふだんの文に戻る', async ({ browser }, info) => {
+test('基準5：1月は、登録から1日で書けることと、1月21日までの登録で投票できることを出す。2月はふだんの文に戻る', async ({ browser }, info) => {
 	const ip = `10.${info.project.name === 'sp' ? 228 : 229}.0.1`;
 	// 投稿も賛同もしていないので、どちらの月も投票資格がない
 	const u = await newUser(browser, { name: `koukai-${info.project.name}-${Date.now() % 1e8}`, ip, days: 8 });
@@ -19,6 +19,10 @@ test('基準5：1月は、待たずに書けることと、1月21日までの登
 			await u.page.goto('/houan/kakikata');
 			await expect(main.getByText(NOTE)).toHaveCount(january ? 1 : 0);
 			await expect(main.getByText('法案を書けるのは、登録から7日たってからです')).toHaveCount(january ? 0 : 1);
+
+			await u.page.goto('/watashi');
+			await expect(main.getByText('登録から1日たつ')).toHaveCount(january ? 1 : 0);
+			await expect(main.getByText('登録から7日たつ')).toHaveCount(january ? 0 : 1);
 
 			await u.page.goto('/saiketsu');
 			const standing = main.getByText('このアカウントの票は参考の票として数えます');

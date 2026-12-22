@@ -506,7 +506,7 @@ export const ja = {
 		},
 		readAnswer: (role: string) => `${role}の答弁を読む`,
 		readAnswers: (n: number) => `答弁を読む（${n}件）`,
-		tooNew: (at: number) => `登録から7日たつと、質疑や答弁を書いたり、評価したりできます。${jaDateTime(at)}からできます。`,
+		tooNew: (at: number) => `登録したばかりのあいだは、質疑や答弁を書いたり、評価したりできません。${jaDateTime(at)}からできます。`,
 		closed: 'いまは書けない時期です。',
 		notAnswerer: '答弁できるのは提出者と賛同者だけです。',
 		ownQuestion: '自分の質疑には答弁できません。',
@@ -746,7 +746,7 @@ export const ja = {
 		reference: '参考の票として数えます',
 		choices: { yes: '賛成', no: '反対', abstain: '棄権' },
 		vote: '投票する',
-		tooNew: (at: number) => `登録から7日たつと、修正案を出したり賛同したりできます。${jaDateTime(at)}からできます。`,
+		tooNew: (at: number) => `登録したばかりのあいだは、修正案を出したり賛同したりできません。${jaDateTime(at)}からできます。`,
 		closed: 'いまは修正案を出したり賛同したりできない時期です。',
 		voteClosed: 'いまは修正案に投票できない時期です。',
 		notVoting: 'この修正案は採決されません。',
@@ -802,7 +802,7 @@ export const ja = {
 		fixErrors: '入力を直してください。誤りはそれぞれの欄のそばに出しています。',
 		baseChanged: '条文が新しくなりました。開き直してください。',
 		stale: '別の画面で先に保存されました。開き直してください。',
-		tooNew: (at: number) => `登録から7日たつと、法案を書けます。${jaDateTime(at)}から書けます。`,
+		tooNew: (at: number) => `登録したばかりのあいだは、法案を書けません。${jaDateTime(at)}から書けます。`,
 		/** 書く画面（Issue #46。キャンバスに案がないので SpBillChanges の形で組む） */
 		write: {
 			pageTitle: '法案を書く｜オープンソース立法府',
@@ -893,7 +893,7 @@ export const ja = {
 			remove: '賛同を取り消す',
 			propose: '発議する',
 			remaining: (n: number) => `発議にはあと${n}人`,
-			tooNew: (at: number) => `登録から7日たつと、賛同と発議ができます。${jaDateTime(at)}からできます。`,
+			tooNew: (at: number) => `登録したばかりのあいだは、賛同と発議ができません。${jaDateTime(at)}からできます。`,
 			stale: 'この法案は直されました。読み直してから賛同してください。',
 			staleRemove: 'この法案は直されたので、前の賛同は数えていません。ページを読み直してください。',
 			closed: 'この法案は発議されたので、賛同の受け付けを終えました。',
@@ -929,7 +929,7 @@ export const ja = {
 			/** launch は公開月か（Issue #228） */
 			start: (days: number, solutions: number, launch: boolean) => [
 				'課題のページで、解決策の「この解決策から法案を書く」を押すと書き始められます。',
-				launch ? `1月は、登録してすぐに法案を書けます（2月からは、登録から${days}日たってからです）。` : `法案を書けるのは、登録から${days}日たってからです。`,
+				launch ? `1月は、登録から1日たつと法案を書けます（2月からは、登録から${days}日たってからです）。` : `法案を書けるのは、登録から${days}日たってからです。`,
 				`元になった解決策は${solutions}つまで選べます。ほかの課題の解決策も、書く画面で探して足せます。`
 			],
 			kinds: [
@@ -1461,7 +1461,7 @@ export const ja = {
 			signed: '署名しました。解任の前なら取り消せます。',
 			secret: 'だれが署名したかは公開しません。'
 		},
-		tooNew: (at: number) => `登録から7日たつと、立候補、投票、解任の署名ができます。${jaDateTime(at)}からできます。`,
+		tooNew: (at: number) => `登録したばかりのあいだは、立候補、投票、解任の署名ができません。${jaDateTime(at)}からできます。`,
 		invalid: '入力を確かめてください'
 	},
 	kanri: {
@@ -1562,7 +1562,7 @@ export const ja = {
 			asked: '質問を書きました。質問は1人1件です。',
 			login: 'ログイン',
 			loginNote: 'すると、質問を書いたり「わたしも聞きたい」を付けたりできます。',
-			tooNew: (at: number) => `登録から7日たつと、答弁イベントに質問を書けます。${jaDateTime(at)}から書けます。`,
+			tooNew: (at: number) => `登録したばかりのあいだは、答弁イベントに質問を書けません。${jaDateTime(at)}から書けます。`,
 			legislator: '議員は質問を書けません。',
 			closed: '質問の受け付けは終わりました',
 			notOpen: 'このイベントには、質問を書けません。',
@@ -1907,6 +1907,8 @@ export const ja = {
 			steps: {
 				// 要件の形で書く（前に「済み」「まだ」の札が付く）
 				registered: '登録から7日たつ',
+				/** 公開月だけ（Issue #228） */
+				launchRegistered: '登録から1日たつ',
 				post: 'この会期に、委員会の法案へ質疑か答弁を書く',
 				consecutive: '委員長を2会期続けて務めていない',
 				period: (s: Session) => `立候補の期間になる（${sessionPoint(s, s.voteAt, false)}から）`
