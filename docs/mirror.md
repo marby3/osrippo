@@ -152,8 +152,22 @@ Docker Compose で動かす場合も、中身は同じです（`MIRROR_TOKEN` �
    git -C <作業用の写し> log --all --oneline -S'<消したい文の一部>'
    ```
 
-5. filter-repo は押す先の設定を消すので、付け直してから強制的に押す（`git remote add origin …`、`git push --force`）
+5. filter-repo は押す先の設定を消すので、付け直してから、すべてのブランチとタグを強制的に押す（`git push --force` だけだと、いまのブランチしか書きかわらない）
+
+   ```sh
+   git -C <作業用の写し> remote add origin <公開リポジトリ>
+   git -C <作業用の写し> push --force --all origin
+   git -C <作業用の写し> push --force --tags origin
+   ```
+
+   取り直した写しに残っていないことを確かめる。残っていれば、作業用の写しに取っていないブランチがあるので、控えは消さずに止める
+
+   ```sh
+   git clone --mirror <公開リポジトリ> <確かめ用の写し>
+   git -C <確かめ用の写し> log --all --oneline -S'<消したい文の一部>'
+   ```
+
 6. `~/osrippo-if-laws` を消して公開リポジトリから取り直す（古い履歴が残っていると、次に流したときに押せないか、本文が戻るため）
-7. `replace.txt` と2つの写しを消し、バッチを戻す
+7. `replace.txt` と3つの写しを消し、バッチを戻す
 
 すでに複製（fork や clone）されたもの、GitHub に残る古いコミットの表示、検索サイトの写しは、この手順では消えません。GitHub に残る分は、GitHub のサポートに消去を頼みます。

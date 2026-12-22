@@ -97,7 +97,7 @@ export async function repealedLawIds(db: Db) {
 
 const articleId = (r: { provisionId: number | null; addedId: number | null }) => r.provisionId ?? r.addedId;
 
-/** 最後に変えた法案。題名は、非表示なら置き換えてある。hidden は外へ出す手前（maskArticle）と、変えられない条の判定（hiddenTargets）に使い、衝突の判定には使わない */
+/** 最後に変えた法案。題名は、非表示なら置き換えてある。hidden は外へ出す手前（maskArticle）と、変えられない条の判定（changesHidden）に使い、衝突の判定には使わない */
 export type ChangedBy = { id: number; title: string; hidden: boolean };
 
 /**
