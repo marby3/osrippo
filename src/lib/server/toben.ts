@@ -1,9 +1,10 @@
 // 答弁イベントの告知と一覧（Issue #153。#147 の決めること13・15）
 import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
 import { bills, elections, issues, tobenEvents, user } from '../db/schema';
-import { LISTED } from '../domain/reports';
+import { isHidden, LISTED } from '../domain/reports';
 import { tobenState, type TobenState, type TobenTargetKind } from '../domain/toben';
 import type { Person } from '../domain/verification';
+import { billIdShown, billTitleOf } from './bill-visibility';
 import type { Db } from './law';
 import { personOf, verifiedColumns, verifiedJoin, verifiedTable } from './verifications';
 
@@ -16,7 +17,7 @@ const stoppedSql = sql<number>`EXISTS (SELECT 1 FROM ${elections} e WHERE e.star
 /** 対象の題名（課題は表示中のもの、法案は発議されたもの）。なければ null */
 const targetTitleSql = sql<string | null>`CASE ${tobenEvents.targetKind}
 	WHEN 'issue' THEN (SELECT i.title FROM ${issues} i WHERE i.id = ${tobenEvents.targetId} AND i.status IN ('visible', 'restored'))
-	ELSE (SELECT b.title FROM ${bills} b WHERE b.id = ${tobenEvents.targetId}) END`;
+	ELSE (SELECT ${billTitleOf(sql`b`)} FROM ${bills} b WHERE b.id = ${tobenEvents.targetId}) END`;
 
 export type TobenView = {
 	id: number;
@@ -73,11 +74,12 @@ function view(r: Row, now: number, viewerId: string | null): TobenView {
 	};
 }
 
-/** 対象があるか：課題は表示中、法案は発議されたもの */
-export async function tobenTargetExists(db: Db, kind: TobenTargetKind, id: number): Promise<boolean> {
-	if (kind === 'issue') return (await db.select({ id: issues.id }).from(issues).where(and(eq(issues.id, id), inArray(issues.status, [...LISTED])))).length > 0;
-	const [bill] = await db.select({ status: bills.status, proposedAt: bills.proposedAt }).from(bills).where(eq(bills.id, id));
-	return Boolean(bill && bill.status !== 'draft' && bill.proposedAt !== null);
+/** 対象があるか：課題は表示中、法案は発議されたもの。非表示の法案は、ないもの（missing）と分ける（docs/spec/231.md の G） */
+export async function tobenTarget(db: Db, kind: TobenTargetKind, id: number): Promise<'ok' | 'missing' | 'hidden'> {
+	if (kind === 'issue') return (await db.select({ id: issues.id }).from(issues).where(and(eq(issues.id, id), inArray(issues.status, [...LISTED])))).length > 0 ? 'ok' : 'missing';
+	const [bill] = await db.select({ status: bills.status, proposedAt: bills.proposedAt, moderationStatus: bills.moderationStatus }).from(bills).where(eq(bills.id, id));
+	if (!bill || bill.status === 'draft' || bill.proposedAt === null) return 'missing';
+	return isHidden(bill.moderationStatus) ? 'hidden' : 'ok';
 }
 
 /** 開催の時間が、登録された選挙の期間にかかるか */
@@ -85,13 +87,16 @@ export async function overlapsElection(db: Db, startsAt: number, endsAt: number)
 	return (await db.select({ id: elections.id }).from(elections).where(and(lt(elections.startsAt, endsAt), gt(elections.endsAt, startsAt))).limit(1)).length > 0;
 }
 
-/** 告知する。番号を返す */
-export async function createToben(db: Db, input: { userId: string; kind: TobenTargetKind; targetId: number; title: string; startsAt: number; endsAt: number }, now: number): Promise<number> {
+/** 告知する。番号を返す。確かめたあとに対象の法案が隠れたら書かず、null */
+export async function createToben(db: Db, input: { userId: string; kind: TobenTargetKind; targetId: number; title: string; startsAt: number; endsAt: number }, now: number): Promise<number | null> {
 	const [row] = await db
 		.insert(tobenEvents)
-		.values({ userId: input.userId, targetKind: input.kind, targetId: input.targetId, title: input.title, startsAt: input.startsAt, endsAt: input.endsAt, createdAt: now })
+		// 全列を schema.ts の順に並べる（列を足すとここも直す）
+		.select(
+			sql`SELECT NULL, ${input.userId}, ${input.kind}, ${input.targetId}, ${input.title}, ${input.startsAt}, ${input.endsAt}, ${now}, NULL WHERE ${input.kind === 'bill' ? billIdShown(input.targetId) : sql`1`}`
+		)
 		.returning({ id: tobenEvents.id });
-	return row.id;
+	return row?.id ?? null;
 }
 
 /** 取り消す。告知した本人が、開始の前に、まだ取り消していないときだけ。断る理由を返す（取り消せたら null） */

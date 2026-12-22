@@ -8,6 +8,7 @@ import { PAGE_SIZE } from '../domain/issues';
 import { QUESTION_PAGE_SIZE } from '../domain/posts';
 import { LIMITS } from '../domain/limits';
 import { countsTowardHide, HIDE_THRESHOLD, isHidden, POST_HIDDEN, POST_SHOWN, type HideReason, type IssueStatus, type SolutionReportReason } from '../domain/reports';
+import { shownBillTitle } from './bill-visibility';
 import { staffRoleOf } from './chairs';
 import { refuse, type Actor } from './issues';
 import type { BatchDb, Db } from './law';
@@ -217,7 +218,7 @@ export async function reportedPosts(db: Db, staff: Staff, focus: number | null) 
 			body: posts.body,
 			status: posts.status,
 			billId: posts.billId,
-			billTitle: bills.title,
+			billTitle: shownBillTitle,
 			total: count(postReports.id),
 			counted: sql<number>`coalesce(sum(${postReports.counted}), 0)`,
 			attack: reasonCount('attack'),
@@ -295,7 +296,8 @@ export async function billModerationLogPage(db: Db, page: number) {
 		.select({
 			id: billModerationLogs.id,
 			billId: billModerationLogs.billId,
-			title: bills.title,
+			title: shownBillTitle,
+			billStatus: bills.moderationStatus,
 			kind: posts.kind,
 			amendmentId: billModerationLogs.amendmentId,
 			commentaryId: billModerationLogs.commentaryId,
@@ -312,8 +314,10 @@ export async function billModerationLogPage(db: Db, page: number) {
 		.limit(PAGE_SIZE + 1)
 		.offset((page - 1) * PAGE_SIZE);
 	return {
-		rows: rows.slice(0, PAGE_SIZE).map(({ amendmentId, commentaryId, kind, ...r }) => ({
+		rows: rows.slice(0, PAGE_SIZE).map(({ amendmentId, commentaryId, kind, billStatus, ...r }) => ({
 			...r,
+			// 非表示の法案の論点の見出しは出さない（docs/spec/231.md の L）
+			note: isHidden(billStatus) && (r.action === 'point_open' || r.action === 'point_close') ? null : r.note,
 			// 専門家の解説への対応（Issue #152）、論点を立てた・閉じた（Issue #168。note は論点の見出し）
 			kind:
 				r.action === 'point_open' || r.action === 'point_close'

@@ -53,6 +53,7 @@ export async function amendmentPostAction(event: RequestEvent) {
 
 	const guard = await writeGuard(event, db, user, now, 'participate');
 	if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, ...keep });
+	if (isHidden(bill.moderationStatus)) return fail(403, { message: ja.bill.hidden.op, ...keep });
 	const wait = billWaitUntil(guard.actor.registeredAt, now);
 	if (wait !== null) return fail(403, { message: ja.amendment.tooNew(wait), ...keep });
 	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) return fail(400, { message: ja.guard.turnstileFailed, ...keep });
@@ -116,6 +117,7 @@ export async function acceptAction(event: RequestEvent) {
 	const keep = { amendment: id };
 	const guard = await writeGuard(event, db, user, now, 'participate');
 	if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, ...keep });
+	if (isHidden(bill.moderationStatus)) return fail(403, { message: ja.bill.hidden.op, ...keep });
 	const revision = parseIssueId(String(form.get('revision') ?? ''));
 	if (id === null || revision === null) error(400);
 	const amendment = await amendmentOf(db, id, bill.id);
@@ -139,6 +141,7 @@ export async function amendmentSupportAction(event: RequestEvent) {
 	const keep = { amendment: id };
 	const guard = await writeGuard(event, db, user, now, form.get('op') === 'remove' ? 'settle' : 'participate');
 	if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, ...keep });
+	if (isHidden(bill.moderationStatus)) return fail(403, { message: ja.bill.hidden.op, ...keep });
 	const wait = billWaitUntil(guard.actor.registeredAt, now);
 	if (wait !== null) return fail(403, { message: ja.amendment.tooNew(wait), ...keep });
 	const revision = parseIssueId(String(form.get('revision') ?? ''));
@@ -197,6 +200,7 @@ export async function amendmentVoteAction(event: RequestEvent) {
 	const keep = { amendment: id };
 	const guard = await writeGuard(event, db, user, now, 'participate');
 	if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, ...keep });
+	if (isHidden(bill.moderationStatus)) return fail(403, { message: ja.bill.hidden.op, ...keep });
 	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) return fail(400, { message: ja.guard.turnstileFailed, ...keep });
 	const choice = String(form.get('choice'));
 	if (id === null || !(VOTE_CHOICES as readonly string[]).includes(choice)) error(400);

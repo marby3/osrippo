@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '../copy/ja';
 import { checkText, parseIssueId } from '../domain/issues';
-import { validateSolutionReport } from '../domain/reports';
+import { isHidden, validateSolutionReport } from '../domain/reports';
 import { billById } from './bills';
 import { checkTurnstile, nowOf, refusalMessage, writeGuard } from './client';
 import { reportCommentary, writeCommentary } from './commentaries';
@@ -34,6 +34,7 @@ export async function commentaryAction(event: RequestEvent) {
 	const raw = String(form.get('body') ?? '');
 	const guard = await writeGuard(event, db, user, now, 'expert');
 	if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, commentaryBody: raw });
+	if (isHidden(bill.moderationStatus)) return fail(403, { message: ja.bill.hidden.op, commentaryBody: raw });
 	if (bill.status === 'draft' || bill.proposedAt === null || !commentaryOpen(progressOf(bill, now).progress)) return fail(409, { message: ja.commentary.closed, commentaryBody: raw });
 	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) return fail(400, { message: ja.guard.turnstileFailed, commentaryBody: raw });
 	const [body, bodyError] = checkText(raw, COMMENTARY_MAX, true);

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// わたしの記録：議員としてのキャラクターシート（Issue #171。SpRecord・PcRecord）。
 	// スマホは1列（カード → 法案 → 修正案 → 立候補 → リンク）、PC は左にカードとリンク、右に法案・修正案・立候補
-	import { ja } from '#lib/copy/ja.ts';
+	import { hiddenBillMessage, ja } from '#lib/copy/ja.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -56,7 +56,7 @@
 						{#each data.bills.rows as bill (bill.id)}
 							<!-- svelte-ignore a11y_no_redundant_roles -->
 							<tr role="row">
-								<td role="cell" class="title"><a href="/houan/{bill.id}">{bill.title}</a></td>
+								<td role="cell" class="title"><a href="/houan/{bill.id}">{bill.title}</a>{#if bill.hidden}<br />{hiddenBillMessage(bill.hidden)}{/if}</td>
 								<td role="cell" class="meta">{ja.watashi.bills.roles[bill.role]}</td>
 								<td role="cell" class="meta">
 									<span class="separator" aria-hidden="true">{ja.watashi.bills.separator}</span><span class:strong={bill.stage === 'passed' || bill.stage === 'rejected'}

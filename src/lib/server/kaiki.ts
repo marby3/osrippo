@@ -6,7 +6,7 @@ import { articlePlace } from '../domain/bills';
 import type { DiffPart } from '../domain/law/compare';
 import { excerptDiff } from '../domain/law/excerpt';
 import { postTags } from '../domain/post-tags';
-import { LISTED } from '../domain/reports';
+import { isHidden, LISTED } from '../domain/reports';
 import type { Session } from '../domain/session';
 import { billById, billChangeViews, changeViewShared } from './bills';
 import { ifPlacesOf, type IfPlace } from './if-world';
@@ -86,6 +86,11 @@ async function ifChanges(db: Db, session: Session): Promise<{ bills: ReplayIfBil
 		const [places, bill] = await Promise.all([ifPlacesOf(db, r.billId, r.rev), billById(db, r.billId)]);
 		// 可決して反映した版は変わらないが、違えば別の版の条文を出さない
 		if (!places.length || !bill || bill.rev !== r.rev) continue;
+		// 非表示の法案は、変わった条の中身を出さない（docs/spec/231.md の K）
+		if (isHidden(bill.moderationStatus)) {
+			out.push({ billId: r.billId, changes: [], places });
+			continue;
+		}
 		// 法令が1本なら billChangeViews は法令名を付けないので、ここで付ける
 		const single = bill.laws.length === 1 ? places[0].title : null;
 		const changes: ReplayChange[] = (await billChangeViews(db, bill, shared))

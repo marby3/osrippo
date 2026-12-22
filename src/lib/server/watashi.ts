@@ -4,9 +4,11 @@ import { and, desc, eq, gt, gte, inArray, lt } from 'drizzle-orm';
 import { actions, amendments, billCosponsors, billLaws, bills, chairTerms, laws } from '../db/schema';
 import { billProgress, PARTICIPANT_KINDS, referralSession } from '../domain/bills';
 import { AMENDMENT_SHOWN } from '../domain/amendments';
+import { isHidden } from '../domain/reports';
 import { articleLabel } from '../domain/law/parse';
 import type { Session } from '../domain/session';
 import { billStage, type BillStage } from '../domain/votes';
+import { shownBillTitle } from './bill-visibility';
 import { adjustmentsFor } from './if-world';
 import type { Db } from './law';
 import { resultsFor, reviewsFor } from './results';
@@ -41,6 +43,8 @@ export type DraftedBill = {
 	stage: BillStage;
 	/** 会期が終わった法案の付託先の会期のキー。終わっていなければ null */
 	session: string | null;
+	/** 非表示のとき、提出者にだけ出す状態と理由（docs/spec/231.md の K）。共同提出した法案は、題名を置き換えて null */
+	hidden: { status: (typeof bills.$inferSelect)['moderationStatus']; reason: (typeof bills.$inferSelect)['moderationReason'] } | null;
 };
 
 /** 起草した法案を出す数（結果を引く IN の値の数を、D1 の上限の100より少なく抑える） */
@@ -51,23 +55,26 @@ export const DRAFTED_LIMIT = 50;
  * 段階は法案の一覧と同じ求め方（会期が終わった法案は結果、確認中、要調整）
  */
 export async function draftedBills(db: Db, userId: string, now: number, minutes: number | null): Promise<{ rows: DraftedBill[]; more: boolean }> {
-	const cols = { id: bills.id, title: bills.title, status: bills.status, proposedAt: bills.proposedAt, createdAt: bills.createdAt };
+	const cols = { id: bills.id, status: bills.status, proposedAt: bills.proposedAt, createdAt: bills.createdAt };
 	const [authored, cosponsored] = await Promise.all([
 		db
-			.select(cols)
+			.select({ ...cols, title: bills.title, moderationStatus: bills.moderationStatus, moderationReason: bills.moderationReason })
 			.from(bills)
 			.where(and(eq(bills.userId, userId), gt(bills.rev, 0)))
 			.orderBy(desc(bills.createdAt), desc(bills.id))
 			.limit(DRAFTED_LIMIT + 1),
 		db
-			.select(cols)
+			.select({ ...cols, title: shownBillTitle })
 			.from(billCosponsors)
 			.innerJoin(bills, eq(bills.id, billCosponsors.billId))
 			.where(and(eq(billCosponsors.userId, userId), eq(billCosponsors.status, 'accepted'), gt(bills.rev, 0)))
 			.orderBy(desc(bills.createdAt), desc(bills.id))
 			.limit(DRAFTED_LIMIT + 1)
 	]);
-	const all = [...authored.map((r) => ({ ...r, role: 'author' as const })), ...cosponsored.map((r) => ({ ...r, role: 'cosponsor' as const }))].sort((a, b) => b.createdAt - a.createdAt || b.id - a.id);
+	const all = [
+		...authored.map(({ moderationStatus, moderationReason, ...r }) => ({ ...r, role: 'author' as const, hidden: isHidden(moderationStatus) ? { status: moderationStatus, reason: moderationReason } : null })),
+		...cosponsored.map((r) => ({ ...r, role: 'cosponsor' as const, hidden: null }))
+	].sort((a, b) => b.createdAt - a.createdAt || b.id - a.id);
 	const rows = all.slice(0, DRAFTED_LIMIT);
 
 	// 確認の行は結果の行より先に入るので、結果を読んでから確認の行を読む（docs/spec/73.md 決めたこと3）
@@ -77,12 +84,12 @@ export async function draftedBills(db: Db, userId: string, now: number, minutes:
 	const [adjustments, reviews] = await Promise.all([adjustmentsFor(db, ended), reviewsFor(db, ended)]);
 	const views = rows.map((r): DraftedBill => {
 		const p = progress.get(r.id)!;
-		if (p !== 'lapsed') return { id: r.id, title: r.title, role: r.role, stage: billStage(p, null), session: null };
+		if (p !== 'lapsed') return { id: r.id, title: r.title, role: r.role, stage: billStage(p, null), session: null, hidden: r.hidden };
 		const session = referralSession(r.proposedAt as number, minutes).key;
 		const outcome = results.find((x) => x.billId === r.id && x.sessionKey === session)?.outcome ?? null;
 		const review = reviews.find((x) => x.billId === r.id && x.sessionKey === session)?.status ?? null;
 		const adjustment = adjustments.find((x) => x.billId === r.id && x.sessionKey === session && x.resolvedAt === null) ?? null;
-		return { id: r.id, title: r.title, role: r.role, stage: billStage(p, outcome, adjustment, now, review), session };
+		return { id: r.id, title: r.title, role: r.role, stage: billStage(p, outcome, adjustment, now, review), session, hidden: r.hidden };
 	});
 	return { rows: views, more: all.length > DRAFTED_LIMIT };
 }
@@ -95,7 +102,7 @@ export const ADOPTED_LIMIT = 50;
 /** 採用された修正案：取り込まれたか可決した自分の修正案（共同起草者と同じ決まり。coDrafters）のうち、表示中のもの。新しい順に ADOPTED_LIMIT 件まで */
 export async function adoptedAmendments(db: Db, userId: string): Promise<{ rows: AdoptedAmendment[]; more: boolean }> {
 	const rows = await db
-		.select({ id: amendments.id, billId: amendments.billId, billTitle: bills.title, num: amendments.num, status: amendments.status, lawTitle: laws.title, newTitle: billLaws.newTitle })
+		.select({ id: amendments.id, billId: amendments.billId, billTitle: shownBillTitle, num: amendments.num, status: amendments.status, lawTitle: laws.title, newTitle: billLaws.newTitle })
 		.from(amendments)
 		.innerJoin(bills, eq(bills.id, amendments.billId))
 		.leftJoin(billLaws, and(eq(billLaws.billId, amendments.billId), eq(billLaws.rev, amendments.baseRev), eq(billLaws.seq, amendments.lawSeq)))

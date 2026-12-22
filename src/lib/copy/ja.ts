@@ -785,6 +785,17 @@ export const ja = {
 	},
 	/** 法案の下書きの誤り（設計書 docs/spec/45.md 決めたこと9。画面は #46・#47） */
 	bill: {
+		/** 運営が非表示にした法案（docs/spec/231.md） */
+		hidden: {
+			/** 題名の代わり */
+			title: '運営が非表示にした法案',
+			pageTitle: '運営が非表示にした法案｜オープンソース立法府',
+			auto: 'この法案は通報により非表示になっています',
+			staff: (reason: string) => `この法案は運営の確認により非表示になっています（理由：${reason}）`,
+			op: '非表示の法案には操作できません',
+			vote: '運営が非表示にした法案です。中身を見て決められないので、棄権も選べます。',
+			label: '非表示'
+		},
 		/** 名前を並べるときの区切り */
 		nameSeparator: '、',
 		errors: {
@@ -2023,3 +2034,6 @@ export const ja = {
 		noAmendments: '見られる改正はまだありません'
 	}
 };
+
+/** 非表示の法案に出す文（docs/spec/231.md）。提出者と運営には本文と一緒に、ほかの人にはこれだけを出す */
+export const hiddenBillMessage = (h: { status: string; reason: keyof typeof ja.hideReasons | null }) => (h.status === 'auto_hidden' ? ja.bill.hidden.auto : ja.bill.hidden.staff(ja.hideReasons[h.reason ?? 'other']));

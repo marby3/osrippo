@@ -6,7 +6,7 @@ import { ja } from '#lib/copy/ja.ts';
 import { parseToben } from '#lib/domain/toben.ts';
 import { requireAgreement } from '#lib/server/agreements.ts';
 import { nowOf, writeGuard } from '#lib/server/client.ts';
-import { createToben, overlapsElection, tobenTargetExists } from '#lib/server/toben.ts';
+import { createToben, overlapsElection, tobenTarget } from '#lib/server/toben.ts';
 import { legislatorAt } from '#lib/server/verifications.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -33,9 +33,12 @@ export const actions: Actions = {
 		const parsed = parseToben(values, now);
 		if (!parsed.ok) return fail(400, { message: ja.toben.errors[parsed.error], values });
 		const v = parsed.value;
-		if (!(await tobenTargetExists(db, v.kind, v.targetId))) return fail(400, { message: ja.toben.errors.missing, values });
+		const target = await tobenTarget(db, v.kind, v.targetId);
+		if (target === 'hidden') return fail(403, { message: ja.bill.hidden.op, values });
+		if (target === 'missing') return fail(400, { message: ja.toben.errors.missing, values });
 		if (await overlapsElection(db, v.startsAt, v.endsAt)) return fail(400, { message: ja.toben.errors.election, values });
 		const id = await createToben(db, { userId: user.id, ...v }, now);
+		if (id === null) return fail(403, { message: ja.bill.hidden.op, values });
 		redirect(303, `/toben/${id}`);
 	}
 };

@@ -1,5 +1,5 @@
 // 条の「リンク元」（Issue #166。案 SpLawArticle・PcLawArticle の「この条に触れている議論」）。決めたことは Issue #198 の「#166」の節。
-// 法案：いまの版（bills.rev）の変える条（bill_changes）から引く。amend・delete は条の内部ID、add は法令と条の番号。下書きと保存していない法案は出さない。
+// 法案：いまの版（bills.rev）の変える条（bill_changes）から引く。amend・delete は条の内部ID、add は法令と条の番号。下書きと保存していない法案は出さない。非表示の法案と、その質疑も出さない（docs/spec/231.md の K）。
 // 課題・解決策・質疑：書いたときに入れた law_refs から引き、元の表と結んで非表示・統合したものを外す。答弁と補足は、その質疑として出す。
 // 読む行を抑える：それぞれ新しい順に LIMIT 件まで。law_refs は (law_id, num) の索引、bill_changes は provision_id と num の索引で引く
 import { and, desc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
@@ -9,6 +9,7 @@ import { billProgress, referralSession } from '../domain/bills';
 import { LISTED, POST_SHOWN, SOLUTION_SHOWN } from '../domain/reports';
 import { excerpt } from '../domain/toukei';
 import { billStage, type BillStage } from '../domain/votes';
+import { billShown, shownBillTitle } from './bill-visibility';
 import { adjustmentsFor } from './if-world';
 import { currentArticleIds } from './law-refs';
 import { resultsFor, reviewsFor } from './results';
@@ -56,8 +57,8 @@ export async function articleBacklinks(db: Db, article: { lawId: string; num: st
 
 async function billsChanging(db: Db, lawId: string, num: string, now: number, minutes: number | null): Promise<BacklinkBill[]> {
 	const ids = await currentArticleIds(db, lawId, num);
-	const shown = and(gt(bills.rev, 0), ne(bills.status, 'draft'));
-	const cols = { id: bills.id, title: bills.title, status: bills.status, proposedAt: bills.proposedAt, createdAt: bills.createdAt };
+	const shown = and(gt(bills.rev, 0), ne(bills.status, 'draft'), billShown);
+	const cols = { id: bills.id, title: shownBillTitle.as('title'), status: bills.status, proposedAt: bills.proposedAt, createdAt: bills.createdAt };
 	// いまの版の行だけ（bills.rev と同じ版）
 	const atCurrent = and(eq(bills.id, billChanges.billId), eq(bills.rev, billChanges.rev));
 	const added = db
@@ -116,12 +117,12 @@ async function discussionsOn(db: Db, lawId: string, num: string): Promise<Discus
 	const question = alias(posts, 'question');
 	const latest = sql<number>`max(${posts.createdAt})`;
 	const questionRows = db
-		.select({ id: question.id, billId: question.billId, body: question.body, billTitle: bills.title, at: latest })
+		.select({ id: question.id, billId: question.billId, body: question.body, billTitle: shownBillTitle, at: latest })
 		.from(lawRefs)
 		.innerJoin(posts, eq(posts.id, lawRefs.refId))
 		.innerJoin(question, sql`${question.id} = coalesce(${posts.parentId}, ${posts.id})`)
 		.innerJoin(bills, eq(bills.id, question.billId))
-		.where(and(on('post'), inArray(posts.status, POST_SHOWN), inArray(question.status, POST_SHOWN)))
+		.where(and(on('post'), inArray(posts.status, POST_SHOWN), inArray(question.status, POST_SHOWN), billShown))
 		.groupBy(question.id)
 		.orderBy(desc(latest), desc(question.id))
 		.limit(BACKLINKS_LIMIT);

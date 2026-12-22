@@ -5,6 +5,7 @@ import { postScores, scoredStance, type EvaluationKind, type EvaluationOp, type 
 import { POST_SCORED, POST_SHOWN } from '../domain/reports';
 import { checkEvaluation, DAY, LIMITS } from '../domain/limits';
 import type { BillRole } from '../domain/posts';
+import { billIdShown } from './bill-visibility';
 import { refuse, type Actor } from './issues';
 import type { Db } from './law';
 import { notify } from './notifications';
@@ -42,7 +43,7 @@ export async function recordViews(db: Db, userId: string, bill: { id: number; se
 		INSERT INTO ${postViews} (post_id, user_id, stance, created_at)
 		SELECT p.id, ${userId}, ${stanceNow(bill.sessionKey, bill.id, userId, role)}, ${now}
 		FROM posts p
-		WHERE p.bill_id = ${bill.id} AND p.session_key = ${bill.sessionKey} AND p.kind IN ('question', 'answer') AND p.status IN (${POST_SHOWN_SQL}) AND p.user_id <> ${userId}
+		WHERE p.bill_id = ${bill.id} AND ${billIdShown(bill.id)} AND p.session_key = ${bill.sessionKey} AND p.kind IN ('question', 'answer') AND p.status IN (${POST_SHOWN_SQL}) AND p.user_id <> ${userId}
 			AND p.id IN (SELECT value FROM json_each(${JSON.stringify(postIds)}))
 			AND (p.parent_id IS NULL OR EXISTS (SELECT 1 FROM posts q WHERE q.id = p.parent_id AND q.status IN (${POST_SHOWN_SQL})))
 			AND (p.kind = 'answer' OR NOT EXISTS (SELECT 1 FROM posts a WHERE a.parent_id = p.id AND a.kind = 'answer' AND a.status IN (${POST_SHOWN_SQL})))
@@ -79,13 +80,13 @@ export async function setEvaluation(
 		rows = await db.all(sql`
 			INSERT INTO ${evaluations} (post_id, user_id, kind, stance, created_at)
 			SELECT ${post.id}, ${actor.userId}, ${kind}, ${stanceNow(post.sessionKey, post.billId, actor.userId, role)}, ${now}
-			WHERE true
+			WHERE ${billIdShown(post.billId)}
 			ON CONFLICT DO NOTHING
 			RETURNING post_id`);
 	} else {
 		rows = await db
 			.delete(evaluations)
-			.where(and(eq(evaluations.postId, post.id), eq(evaluations.userId, actor.userId), eq(evaluations.kind, kind)))
+			.where(and(eq(evaluations.postId, post.id), eq(evaluations.userId, actor.userId), eq(evaluations.kind, kind), billIdShown(post.billId)))
 			.returning({ postId: evaluations.postId });
 	}
 	if (rows.length === 0) return { ok: true as const, changed: false };

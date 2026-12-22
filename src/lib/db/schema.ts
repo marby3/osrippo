@@ -499,7 +499,15 @@ export const bills = sqliteTable(
 		/** 出し直しの元の法案（設計書 docs/spec/75.md）。下書きを確定するときに入れる */
 		resubmittedFrom: integer('resubmitted_from').references((): AnySQLiteColumn => bills.id),
 		/** 撤回した時刻（設計書 docs/spec/76.md）。統合案で取り下げられたかは bill_relations で分かる */
-		withdrawnAt: integer('withdrawn_at')
+		withdrawnAt: integer('withdrawn_at'),
+		// 運営の非表示（設計書 docs/spec/231.md の A）。進み（status）とは別に持ち、互いに変えない。採決と会期の処理の条件には入れない
+		moderationStatus: text('moderation_status', { enum: ['visible', 'auto_hidden', 'hidden', 'restored'] }).notNull().default('visible'),
+		moderationActor: text('moderation_actor', { enum: MODERATION_ACTORS }),
+		/** 対応した人。公開しない */
+		moderationActorUserId: text('moderation_actor_user_id'),
+		moderationReason: text('moderation_reason', { enum: HIDE_LOG_REASONS }),
+		moderationNote: text('moderation_note'),
+		moderationChangedAt: integer('moderation_changed_at')
 	},
 	(t) => [
 		index('bills_user').on(t.userId),

@@ -1,6 +1,7 @@
 // 法案の下書きを作る・保存する・読む（設計書 docs/spec/45.md 決めたこと1・7・8）。
 // 受け取る値は、呼ぶ側（#46）が validateBill・checkChanges・基にした版の比べを通したもの。ここでは確かめずに書く
 import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, lt, ne, sql, type SQL, or } from 'drizzle-orm';
+import { billShown, shownBillTitle } from './bill-visibility';
 import { notify, notifyProposed } from './notifications';
 import { actions, billChanges, billLaws, bills, lawRevisions, billSolutions, billSupports, committeeLaws, issues, laws, sessionParticipantCounts, solutions, user, billCosponsors, billRelations } from '../db/schema';
 import { articleBodyText, articleLabel, compareNum, headingPaths, type DiffPart, type Paragraph } from '../domain/law';
@@ -8,7 +9,7 @@ import { articlePlace, baseToken, changeDiff, DIFF_MAX_EDIT, DIFF_PAGE_BUDGET, f
 import { PAGE_SIZE } from '../domain/issues';
 import { checkBillDraft, checkBillSave, checkBillSupport, DAY, LIMITS } from '../domain/limits';
 import { sessionAt, type Session } from '../domain/session';
-import { LISTED, SOLUTION_SHOWN as SHOWN } from '../domain/reports';
+import { isHidden, LISTED, SOLUTION_SHOWN as SHOWN } from '../domain/reports';
 import { refuse, type Actor } from './issues';
 import { mergeBlock, proposeMerged } from './merge';
 import { baseArticlesOf, ifArticles, ifHeadOf, repealedLawIds } from './if-world';
@@ -92,7 +93,7 @@ export async function saveDraft(db: Db, billId: number, userId: string, expected
 	// kind は作ったあとは変えないので、違う kind の中身は保存しない
 	// 提出者か共同提出者（docs/spec/76.md。申し出ているだけでは編集できない）
 	const editor = or(eq(bills.userId, userId), sql`EXISTS (SELECT 1 FROM bill_cosponsors c WHERE c.bill_id = ${billId} AND c.user_id = ${userId} AND c.status = 'accepted')`);
-	const editable = and(eq(bills.id, billId), editor, eq(bills.status, 'draft'), eq(bills.kind, input.kind), savedBill);
+	const editable = and(eq(bills.id, billId), editor, eq(bills.status, 'draft'), eq(bills.kind, input.kind), savedBill, billShown);
 	// 開いたときの rev でなければ、子の行を書く前に止める（古い画面から何度押しても行が増えないように）。
 	// 同時の保存は両方ここを通りうるが、最後の UPDATE で片方だけが通る
 	const [taken] = await db
@@ -459,7 +460,7 @@ const supportCount = sql<number>`(SELECT count(*) FROM ${billSupports} s WHERE s
 /**
  * タブの法案。下書きは保存が新しい順、審議中は作ったのが新しい順、終わったは発議が新しい順。
  * before は lapsedBefore の値で、これより前に発議した法案と、撤回された法案が終わった（docs/spec/50.md 決めたこと4・5、docs/spec/76.md）。
- * size は1ページの件数（議員ダッシュボードは20件。Issue #149）
+ * 非表示の法案は出さない（件数にも入れない。docs/spec/231.md の K）。size は1ページの件数（議員ダッシュボードは20件。Issue #149）
  */
 export async function listBills(db: Db, tab: BillTab, page: number, before: number, size = PAGE_SIZE) {
 	const draft = tab === 'shitagaki';
@@ -470,9 +471,9 @@ export async function listBills(db: Db, tab: BillTab, page: number, before: numb
 			: and(eq(bills.status, 'proposed'), gte(bills.proposedAt, before));
 	const newest = draft ? bills.updatedAt : tab === 'owari' ? sql`COALESCE(${bills.withdrawnAt}, ${bills.proposedAt})` : bills.createdAt;
 	const rows = await db
-		.select({ id: bills.id, kind: bills.kind, status: bills.status, proposedAt: bills.proposedAt, title: bills.title, supports: supportCount })
+		.select({ id: bills.id, kind: bills.kind, status: bills.status, proposedAt: bills.proposedAt, title: shownBillTitle, supports: supportCount })
 		.from(bills)
-		.where(and(savedBill, inTab))
+		.where(and(savedBill, billShown, inTab))
 		.orderBy(desc(newest), desc(bills.id))
 		.limit(size + 1)
 		.offset((page - 1) * size);
@@ -487,7 +488,7 @@ export async function billTabCounts(db: Db, before: number) {
 			shitagaki: sql<number>`count(CASE WHEN ${bills.status} = 'draft' THEN 1 END)`
 		})
 		.from(bills)
-		.where(savedBill);
+		.where(and(savedBill, billShown));
 	return row;
 }
 
@@ -534,7 +535,7 @@ export const addSupportRow = (db: Db, billId: number, expectedRev: number, userI
 	db.all<{ id: number }>(sql`
 		INSERT INTO ${billSupports} (bill_id, rev, user_id, created_at)
 		SELECT id, rev, ${userId}, ${now} FROM ${bills}
-		WHERE id = ${billId} AND status = 'draft' AND rev = ${expectedRev} AND rev > 0 AND user_id <> ${userId}
+		WHERE id = ${billId} AND status = 'draft' AND rev = ${expectedRev} AND rev > 0 AND user_id <> ${userId} AND ${billShown}
 		AND NOT EXISTS (SELECT 1 FROM bill_cosponsors c WHERE c.bill_id = ${billId} AND c.user_id = ${userId} AND c.status IN ('accepted', 'left'))
 		ON CONFLICT DO NOTHING RETURNING bill_id AS id`);
 
@@ -543,10 +544,10 @@ export async function setBillSupport(db: Db, actor: Actor, billId: number, expec
 	const closed = (reason: SupportClosed) => ({ ok: false as const, reason });
 	const shape = async () => {
 		const [b] = await db
-			.select({ userId: bills.userId, status: bills.status, rev: bills.rev })
+			.select({ userId: bills.userId, status: bills.status, rev: bills.rev, moderationStatus: bills.moderationStatus })
 			.from(bills)
 			.where(and(eq(bills.id, billId), savedBill));
-		if (!b || b.status !== 'draft') return { closed: closed('closed') };
+		if (!b || b.status !== 'draft' || isHidden(b.moderationStatus)) return { closed: closed('closed') };
 		if (b.userId === actor.userId) return { closed: closed('author') };
 		const [row] = await db.select({ status: billCosponsors.status }).from(billCosponsors).where(and(eq(billCosponsors.billId, billId), eq(billCosponsors.userId, actor.userId)));
 		if (row?.status === 'accepted') return { closed: closed('cosponsor') };
@@ -578,7 +579,7 @@ export async function setBillSupport(db: Db, actor: Actor, billId: number, expec
 			? await addSupportRow(db, billId, expectedRev, actor.userId, now)
 			: await db.all<{ id: number }>(sql`
 				DELETE FROM ${billSupports} WHERE bill_id = ${billId} AND user_id = ${actor.userId}
-				AND rev = (SELECT rev FROM ${bills} WHERE id = ${billId} AND status = 'draft' AND rev = ${expectedRev}) RETURNING bill_id AS id`);
+				AND rev = (SELECT rev FROM ${bills} WHERE id = ${billId} AND status = 'draft' AND rev = ${expectedRev} AND ${billShown}) RETURNING bill_id AS id`);
 	if (changed.length === 0) {
 		// 確かめてから書くまでに、発議か保存か、同じ人の別の画面からの操作があった
 		const again = await shape();
@@ -596,10 +597,10 @@ export type ProposeRefused = 'notAuthor' | 'closed' | 'short' | 'stale' | 'merge
  */
 export async function proposeBill(db: Db, actor: Actor, billId: number, rev: number, required: number, now: number, minutes: number | null = null): Promise<{ ok: true } | { ok: false; reason: ProposeRefused }> {
 	const [b] = await db
-		.select({ userId: bills.userId, status: bills.status, rev: bills.rev })
+		.select({ userId: bills.userId, status: bills.status, rev: bills.rev, moderationStatus: bills.moderationStatus })
 		.from(bills)
 		.where(and(eq(bills.id, billId), savedBill));
-	if (!b || b.status !== 'draft') return { ok: false, reason: 'closed' };
+	if (!b || b.status !== 'draft' || isHidden(b.moderationStatus)) return { ok: false, reason: 'closed' };
 	if (b.userId !== actor.userId) return { ok: false, reason: 'notAuthor' };
 	if (b.rev !== rev) return { ok: false, reason: 'stale' };
 	const [relation] = await db.select({ id: billRelations.originBillId }).from(billRelations).where(eq(billRelations.mergedBillId, billId)).limit(1);
@@ -619,7 +620,7 @@ export async function proposeBill(db: Db, actor: Actor, billId: number, rev: num
 	}
 	const done = await db.all<{ id: number }>(sql`
 		UPDATE ${bills} SET status = 'proposed', proposed_at = ${now}, proposed_rev = rev, updated_at = ${now}
-		WHERE id = ${billId} AND user_id = ${actor.userId} AND status = 'draft' AND rev = ${rev} AND rev > 0
+		WHERE id = ${billId} AND user_id = ${actor.userId} AND status = 'draft' AND rev = ${rev} AND rev > 0 AND ${billShown}
 		AND (SELECT count(*) FROM ${billSupports} s WHERE s.bill_id = ${billId} AND s.rev = ${bills}.rev AND s.user_id <> ${bills}.user_id) >= ${required}
 		RETURNING id`);
 	if (done.length === 0) {
@@ -651,8 +652,8 @@ export async function relatedBills(db: Db, bill: { id: number; rev: number; prop
 		))
 	)`;
 	return db
-		.select({ id: bills.id, title: bills.title })
+		.select({ id: bills.id, title: shownBillTitle })
 		.from(bills)
-		.where(and(ne(bills.id, bill.id), eq(bills.status, 'proposed'), gte(bills.proposedAt, previous.deliberationAt), lt(bills.proposedAt, session.deliberationAt), touches))
+		.where(and(ne(bills.id, bill.id), eq(bills.status, 'proposed'), gte(bills.proposedAt, previous.deliberationAt), lt(bills.proposedAt, session.deliberationAt), billShown, touches))
 		.orderBy(asc(bills.id));
 }

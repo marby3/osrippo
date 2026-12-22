@@ -6,6 +6,7 @@ import type { PostRole } from '../domain/posts';
 import type { Session } from '../domain/session';
 import { STATS_MIN } from '../domain/stance-stats';
 import { billBridge, excerpt, rankBridges, rankChanged, sessionFromKey } from '../domain/toukei';
+import { billIdShown, billShown, shownBillTitle } from './bill-visibility';
 import { sessionPostScores } from './evaluations';
 import type { Db } from './law';
 import { stanceStatsIn } from './stance-stats';
@@ -28,7 +29,8 @@ export async function sessionResults(db: Db, session: Session) {
 	const rows = await db
 		.select({
 			billId: billResults.billId,
-			title: bills.title,
+			title: shownBillTitle,
+			hidden: sql<number>`NOT ${billShown}`,
 			proposedAt: bills.proposedAt,
 			outcome: billResults.outcome,
 			yes: billResults.yes,
@@ -53,11 +55,11 @@ export const resultView = (r: Awaited<ReturnType<typeof sessionResults>>[number]
 		? { billId: r.billId, title: r.title, state: 'reviewing' }
 		: { billId: r.billId, title: r.title, state: r.review === 'voided' ? 'lapsed' : r.outcome, yes: r.yes, no: r.no, abstain: r.abstain };
 
-/** 立場を超えた支持が多い法案（F）。確認中・無効の法案は stanceStatsOf が null を返すので入らない */
+/** 立場を超えた支持が多い法案（F）。確認中・無効の法案は stanceStatsOf が null を返すので入らない。非表示の法案は並べない（docs/spec/231.md の K） */
 export async function bridgeRanking(db: Db, session: Session, rows: Awaited<ReturnType<typeof sessionResults>>, now: number) {
 	const scored = [];
 	for (const r of rows) {
-		if (r.review === 'open' || r.review === 'voided') continue;
+		if (r.review === 'open' || r.review === 'voided' || r.hidden) continue;
 		// 選んだ会期の分を読む（発議の日付から会期を求めない）
 		const stats = await stanceStatsIn(db, { id: r.billId }, session, now);
 		scored.push({ billId: r.billId, title: r.title, bridge: stats ? billBridge(stats.votes) : null });
@@ -80,7 +82,7 @@ export async function changedRanking(db: Db, session: Session, billIds?: Readonl
 	const shown = await db
 		.select({ id: posts.id, kind: posts.kind, parentId: posts.parentId, billId: posts.billId })
 		.from(posts)
-		.where(and(inIds(ids), inArray(posts.status, POST_SHOWN), inArray(posts.kind, ['question', 'answer'])))
+		.where(and(inIds(ids), inArray(posts.status, POST_SHOWN), inArray(posts.kind, ['question', 'answer']), billIdShown(sql`${posts}.bill_id`)))
 		.then((rows) => (billIds ? rows.filter((p) => billIds.has(p.billId)) : rows));
 	// 答弁は親の質疑も見えているものだけ（見えない質疑へのリンクにしない）
 	const parents = shown.filter((p) => p.kind === 'answer' && p.parentId !== null).map((p) => p.parentId as number);
@@ -89,7 +91,7 @@ export async function changedRanking(db: Db, session: Session, billIds?: Readonl
 	const ranked = rankChanged(eligible.map((p) => ({ postId: p.id, changed: scores.get(p.id)?.changed ?? 0 })));
 	if (ranked.length === 0) return [];
 	const details = await db
-		.select({ id: posts.id, kind: posts.kind, role: posts.role, body: posts.body, parentId: posts.parentId, billId: posts.billId, billTitle: bills.title })
+		.select({ id: posts.id, kind: posts.kind, role: posts.role, body: posts.body, parentId: posts.parentId, billId: posts.billId, billTitle: shownBillTitle })
 		.from(posts)
 		.innerJoin(bills, eq(bills.id, posts.billId))
 		.where(inIds(ranked));

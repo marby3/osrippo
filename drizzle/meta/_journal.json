@@ -281,6 +281,13 @@
       "when": 1794594070964,
       "tag": "0039_agreements",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1797958311709,
+      "tag": "0040_bill_moderation",
+      "breakpoints": true
     }
   ]
 }

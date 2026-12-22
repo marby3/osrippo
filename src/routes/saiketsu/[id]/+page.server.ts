@@ -6,6 +6,7 @@ import { ja } from '#lib/copy/ja.ts';
 import { parseVoteChoice } from '#lib/domain/votes.ts';
 import { priorRequirementAt } from '#lib/server/amendment-actions.ts';
 import { priorVoteCount } from '#lib/server/amendments.ts';
+import { canViewBill } from '#lib/server/bill-access.ts';
 import { billChangeViews, billView } from '#lib/server/bills.ts';
 import { checkTurnstile, nowOf, refusalMessage, sessionsAt, writeGuard } from '#lib/server/client.ts';
 import { postableBill, progressOf } from '#lib/server/post-actions.ts';
@@ -24,9 +25,11 @@ export const load: PageServerLoad = async (event) => {
 	const { previous } = sessionsAt(now);
 	const rows = await assignmentRows(db, user.id, session, previous, now, Math.random);
 	const required = await priorRequirementAt(db, bill.committeeId, now);
+	// 非表示でも投票はできる。中身を見られない人には、題名も変更点も渡さない（docs/spec/231.md の H）
+	const masked = !(await canViewBill(db, bill, user.id));
 	const [view, changes, mine, eligible, prior] = await Promise.all([
-		billView(db, bill, now),
-		billChangeViews(db, bill),
+		masked ? { id: bill.id, title: ja.bill.hidden.title, summary: [], repealed: [], changeCount: 0 } : billView(db, bill, now),
+		masked ? [] : billChangeViews(db, bill),
 		myVote(db, session.key, bill.id, user.id),
 		isEligibleVoter(db, user.id, session),
 		priorVoteCount(db, session.key, bill, required)
@@ -35,10 +38,11 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		// 解決策や提出者はこの画面で使わないので渡さない
 		bill: { id: view.id, title: view.title, summary: view.summary, repealed: view.repealed, changeCount: view.changeCount },
+		masked,
 		changes,
 		mine,
 		eligible,
-		hasPriorAmendment: prior > 0,
+		hasPriorAmendment: !masked && prior > 0,
 		position: position < 0 ? null : position + 1,
 		total: rows.length,
 		done: rows.filter((r) => r.choice !== null).length,
