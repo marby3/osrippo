@@ -9,6 +9,7 @@ import { parseIssueId } from '../domain/issues';
 import { billWaitUntil } from '../domain/limits';
 import { isHidden, validateSolutionReport } from '../domain/reports';
 import { parseStance, postRoleOf, postWindowOpen, stanceOpen, validatePost, type PostKind } from '../domain/posts';
+import { isBillHidden } from './bill-visibility';
 import { billById, type Bill } from './bills';
 import { checkTurnstile, nowOf, refusalMessage, sessionsAt, writeGuard } from './client';
 import { evaluationTarget, recordViews, setEvaluation } from './evaluations';
@@ -99,7 +100,8 @@ async function replyAction(event: RequestEvent, kind: Extract<PostKind, 'answer'
 	if (kind === 'supplement' && role !== null) return fail(403, { message: ja.post.answererSupplement, ...keep });
 	const result = await createPost(db, checked.actor, { billId: bill.id, sessionKey: session.key, kind, parentId: questionId, role: kind === 'answer' ? role : null, body: input.body }, now, writerRole);
 	if (!result.ok) return fail(429, { message: refusalMessage(result.refusal), ...keep });
-	// 確かめたあとに親の質疑が隠れたか、まとめられた
+	// 確かめたあとに法案か親の質疑が隠れたか、まとめられた
+	if (result.id === null && (await isBillHidden(db, bill.id))) return fail(403, { message: ja.bill.hidden.op, ...keep });
 	if (result.id === null) return fail(403, { message: (await questionOf(db, questionId, bill.id, session.key))?.status === 'merged' ? ja.post.mergedOp : ja.post.hiddenOp, ...keep });
 	return { posted: questionId };
 }

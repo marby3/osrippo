@@ -15,7 +15,7 @@ import { checkTurnstile, nowOf, refusalMessage, sessionsAt, writeGuard, type Wri
 import { proposeBlock, saveAdjustedBill, staleArticlesOfBill } from './if-world';
 import type { BatchDb, Db } from './law';
 import { cancelCosponsorRequest, decideCosponsor, leaveCosponsor, requestCosponsor, type CosponsorRefused } from './cosponsors';
-import { cancelMerge, consentMerge, createMerge, mergeBlock, revokeMerge } from './merge';
+import { cancelMerge, consentMerge, createMerge, mergeBlock, mergeHidden, revokeMerge } from './merge';
 import { requireUser } from './require-user';
 import { cancelWithdraw, consentWithdraw, withdrawStateOf } from './withdraw';
 import { billStageNow } from './results';
@@ -170,6 +170,7 @@ export async function withdrawAction(event: RequestEvent) {
 	}
 	const result = await consentWithdraw(db as unknown as BatchDb, checked.actor, bill, now, sessionsAt(now).minutes);
 	if (result.ok) return { withdraw: true };
+	if (result.reason === 'hidden') return fail(403, { message: ja.bill.hidden.op });
 	return result.reason === 'forbidden' ? fail(403, { message: ja.bill.withdraw.forbidden }) : fail(409, { message: ja.bill.withdraw.closed });
 }
 
@@ -189,6 +190,8 @@ export async function mergeAction(event: RequestEvent) {
 		if (!result.ok) return 'refusal' in result ? fail(429, { message: refusalMessage(result.refusal) }) : refused(result.reason);
 		redirect(303, `/houan/${result.id}`);
 	}
+	// 元の法案のどれかが隠れているあいだも断る（docs/spec/231.md の G）
+	if ((op === 'consent' || op === 'revoke' || op === 'cancel') && (await mergeHidden(db, bill.id))) return fail(403, { message: ja.bill.hidden.op });
 	if (op === 'consent') {
 		const rev = parseIssueId(String(form.get('rev') ?? ''));
 		if (rev === null || form.get('confirm') !== 'on') return fail(400, { message: ja.bill.formInvalid });

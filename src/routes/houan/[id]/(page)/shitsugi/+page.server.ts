@@ -51,7 +51,7 @@ export const load: PageServerLoad = async (event) => {
 	const staffHere = userId !== null && (await staffOnBill(db, bill.id, userId, now, minutes));
 	// いまの場面と論点（Issue #168）。論点を立てる欄は、その委員会の委員長・代行中の理事・運営・運営協力者で、関わっていない人にだけ、時期の中で出す
 	const points = await pointsOf(db, bill.id);
-	const canPoint = userId !== null && pointWindowOpen(progress) && (await pointStaffOf(db, bill, userId, now, minutes)) !== null;
+	const canPoint = !hidden && userId !== null && pointWindowOpen(progress) && (await pointStaffOf(db, bill, userId, now, minutes)) !== null;
 	return {
 		scene: sceneOf(progress, session, current),
 		// 行の番号は渡さない（閉じるときは法案の中の番号で送る）

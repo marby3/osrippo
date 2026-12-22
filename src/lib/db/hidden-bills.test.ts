@@ -26,11 +26,12 @@ import { billModerationLogPage, reportedPosts } from '../server/post-moderation'
 import { createPost, setStance } from '../server/posts';
 import { pendingReviews, reviewLogPage, settleSession } from '../server/results';
 import { resubmitBill, resubmitStateOf } from '../server/resubmit';
-import { createToben, tobenList, tobenTargetExists } from '../server/toben';
+import { createToben, tobenList, tobenTarget } from '../server/toben';
 import { bridgeRanking, changedRanking, sessionResults } from '../server/toukei';
 import { assignmentRows, castVote, otherBillsInVote, tallyVotes } from '../server/votes';
 import { adoptedAmendments, draftedBills } from '../server/watashi';
 import { cancelWithdraw, consentWithdraw } from '../server/withdraw';
+import { closePoint, openPoint } from '../server/points';
 
 const SECRET = 'ひみつの題名';
 const SHOWN = '運営が非表示にした法案';
@@ -196,7 +197,7 @@ test('基準2・J・K：採決の一覧、通知、わたしの記録、結果�
 	for (const o of [id, origin]) run('INSERT INTO bill_relations (merged_bill_id, origin_bill_id, created_at) VALUES (?, ?, 0)', merged, o);
 
 	const read = async () => ({
-		assigned: await assignmentRows(db, 'viewer', S, P, VOTE, Math.random),
+		assigned: await assignmentRows(db, 'viewer', S, P, VOTE, () => 0),
 		others: await otherBillsInVote(db, 'other', S, P, 1),
 		timed: await timedNotices(db, 'co', VOTE, null),
 		notices: (await notificationPage(db, 'co', VOTE, null, 1)).items.map((i) => i.title),
@@ -206,7 +207,6 @@ test('基準2・J・K：採決の一覧、通知、わたしの記録、結果�
 		links: await mergeLinksOf(db, await load(merged), null),
 		linked: await mergeLinksOf(db, await load(origin), 'other'),
 		toben: await tobenList(db, VOTE),
-		log: (await billModerationLogPage(db, 1)).rows,
 		kanri: [await reportedPosts(db, { userId: 'op', role: 'operator' }, null), await reportedAmendments(db, { userId: 'op', role: 'operator' }, null), await reportedCommentaries(db, { userId: 'op', role: 'operator' })]
 	});
 	const before = await read();
@@ -214,6 +214,11 @@ test('基準2・J・K：採決の一覧、通知、わたしの記録、結果�
 	expect(before.timed.filter((t) => t.billId === id)).toHaveLength(3);
 	for (const b of [id, next, merged]) hide(b);
 	const after = await read();
+	// 運営の記録：投稿への対応の行は、題名を置き換えてメモはそのまま。論点の見出し（note）は法案の中身なので出さない（L）
+	expect((await billModerationLogPage(db, 1)).rows).toEqual([
+		expect.objectContaining({ billId: id, kind: 'point', title: SHOWN, action: 'point_open', note: null }),
+		expect.objectContaining({ billId: id, kind: 'question', title: SHOWN, action: 'hide', actor: 'operator', reason: 'other', note: 'メモ' })
+	]);
 	const { kanri, ...open } = after;
 	for (const [name, value] of Object.entries(open)) {
 		expect(JSON.stringify(value), name).not.toContain(SECRET);
@@ -263,7 +268,7 @@ test('基準2・G：下書きへの操作（賛同、発議、編集、共同提
 	const input = { ...draftInputOf(fresh), title: '直した題名' };
 	hide(id);
 	const loaded = await load(id);
-	const table = () => ({ bill: sqlite.prepare('SELECT title, rev, status FROM bills WHERE id = ?').get(id), supports: n('SELECT count(*) AS n FROM bill_supports'), seats: sqlite.prepare('SELECT user_id, status FROM bill_cosponsors').all(), bills: n('SELECT count(*) AS n FROM bills WHERE rev > 0') });
+	const table = () => ({ bill: sqlite.prepare('SELECT * FROM bills WHERE id = ?').get(id), supports: sqlite.prepare('SELECT * FROM bill_supports').all(), seats: sqlite.prepare('SELECT user_id, status FROM bill_cosponsors').all(), bills: n('SELECT count(*) AS n FROM bills WHERE rev > 0') });
 	const before = table();
 	expect(await setBillSupport(db, actor('other'), id, 1, 'add', PROPOSED)).toMatchObject({ ok: false });
 	expect(await setBillSupport(db, actor('viewer'), id, 1, 'remove', PROPOSED)).toMatchObject({ ok: false });
@@ -297,65 +302,122 @@ test('基準2・G：統合案の同意・取り消し・やめる・発議は、
 	const made = await createMerge(db, actor('author'), await load(origins[0]), origins[1], PROPOSED, null);
 	if (!('id' in made)) throw new Error('統合案を作れなかった');
 	const id = made.id;
-	hide(id);
-	expect(await consentMerge(db, actor('author'), await load(id), 1, PROPOSED)).toMatchObject({ ok: false });
-	expect(n('SELECT count(*) AS n FROM bill_merge_consents')).toBe(0);
-	hide(id, 'visible');
+	run("INSERT INTO bill_supports (bill_id, rev, user_id, created_at) VALUES (?, 1, 'viewer', 0), (?, 1, 'other', 0)", id, id);
+	const table = () => Object.fromEntries(['bill_merge_consents', 'bill_relations', 'bill_cosponsors', 'bill_supports'].map((t) => [t, sqlite.prepare(`SELECT * FROM ${t}`).all()]));
+
+	// 統合案が隠れても、どちらの元の法案が隠れても、同意できない
+	const fresh = await load(id);
+	const empty = table();
+	for (const b of [id, ...origins]) {
+		hide(b);
+		for (const loaded of [await load(id), fresh]) expect(await consentMerge(db, actor('other'), loaded, 1, PROPOSED), `${b}`).toMatchObject({ ok: false });
+		expect(table(), `${b}`).toEqual(empty);
+		// 元の法案が隠れているあいだは、同意の欄も出さない
+		if (b !== id) expect((await mergeLinksOf(db, fresh, 'other')).consent).toBeNull();
+		hide(b, 'restored');
+	}
 	for (const who of ['author', 'other']) expect(await consentMerge(db, actor(who), await load(id), 1, PROPOSED)).toEqual({ ok: true });
-	hide(id);
-	expect(await revokeMerge(db, actor('author'), await load(id))).toBe(false);
-	expect(await cancelMerge(db, actor('author'), await load(id))).toBe(false);
-	hide(id, 'visible');
-	run("INSERT INTO bill_supports (bill_id, rev, user_id, created_at) VALUES (?, 1, 'viewer', 0)", id);
-	hide(origins[1]);
-	expect(await proposeBill(db, actor('author'), id, 1, 1, PROPOSED)).toEqual({ ok: false, reason: 'mergeClosed' });
-	hide(origins[1], 'visible');
+	const agreed = table();
+	expect(agreed).not.toEqual(empty);
+
+	for (const b of [id, ...origins]) {
+		hide(b);
+		for (const loaded of [await load(id), fresh]) {
+			expect(await revokeMerge(db, actor('author'), loaded), `${b}`).toBe(false);
+			expect(await cancelMerge(db, actor('author'), loaded), `${b}`).toBe(false);
+			expect(await proposeBill(db, actor('author'), id, 1, 1, PROPOSED), `${b}`).toMatchObject({ ok: false });
+		}
+		expect(table(), `${b}`).toEqual(agreed);
+		hide(b, 'restored');
+	}
+	expect(await revokeMerge(db, actor('author'), await load(id))).toBe(true);
+	expect(await consentMerge(db, actor('author'), await load(id), 1, PROPOSED)).toEqual({ ok: true });
 	expect(await proposeBill(db, actor('author'), id, 1, 1, PROPOSED)).toEqual({ ok: true });
 });
 
-test('基準2・G：発議のあとの操作（撤回、質疑、評価、立場、修正案、解説、答弁イベント、出し直し）は、隠れているあいだ何も書かない', async () => {
+test('基準2・G：撤回の同意と取り消しは、隠れているあいだできず、知らせも出さない', async () => {
+	const id = bill();
+	run("INSERT INTO bill_cosponsors (bill_id, user_id, status, created_at, accepted_at) VALUES (?, 'co', 'accepted', 0, 0)", id);
+	expect(await consentWithdraw(db, actor('co'), await load(id), PROPOSED, null)).toEqual({ ok: true, withdrawn: false });
+	sqlite.exec('DELETE FROM notifications');
+	const fresh = await load(id);
+	const table = () => ['bill_withdraw_consents', 'notifications', 'bills'].map((t) => sqlite.prepare(`SELECT * FROM ${t}`).all());
+	hide(id);
+	const before = table();
+	// fresh は、確かめたあとに隠れたとき
+	for (const loaded of [await load(id), fresh]) {
+		expect(await consentWithdraw(db, actor('author'), loaded, PROPOSED, null)).toEqual({ ok: false, reason: 'hidden' });
+		expect(await cancelWithdraw(db, actor('co'), loaded)).toBe(false);
+	}
+	expect(table()).toEqual(before);
+	hide(id, 'restored');
+	expect(await cancelWithdraw(db, actor('co'), await load(id))).toBe(true);
+	expect(await consentWithdraw(db, actor('author'), await load(id), PROPOSED, null)).toEqual({ ok: true, withdrawn: false });
+	expect(n("SELECT count(*) AS n FROM notifications WHERE kind = 'withdraw_requested'")).toBe(1);
+	expect(await consentWithdraw(db, actor('co'), await load(id), PROPOSED, null)).toEqual({ ok: true, withdrawn: true });
+});
+
+test('基準2・G：発議のあとの操作（質疑、論点、評価、立場、修正案、解説、答弁イベント、出し直し）は、隠れているあいだ何も書かず、戻すとできる', async () => {
 	const id = bill();
 	const question = post(id, '前からある質疑');
 	const open = await amendment(id);
-	const target = (await amendmentOf(db, open, id))!;
+	const staff = { userId: 'op', role: 'operator' as const };
+	expect(await openPoint(db, id, '前からある論点', staff, DELIBERATION)).toBe(true);
 	run("INSERT INTO amendment_supports (amendment_id, revision, user_id, created_at) VALUES (?, 1, 'co', 0)", open);
 	run("INSERT INTO evaluations (post_id, user_id, kind, stance, created_at) VALUES (?, 'co', 'reasonable', 'undecided', 0)", question);
-	hide(id);
-	const loaded = await load(id);
-	const tables = ['posts', 'evaluations', 'post_views', 'stances', 'amendments', 'amendment_supports', 'amendment_votes', 'expert_commentaries', 'bill_withdraw_consents'];
-	const counts = () => Object.fromEntries(tables.map((t) => [t, n(`SELECT count(*) AS n FROM ${t}`)]));
-	const before = counts();
-	const here = { id, sessionKey: S.key };
-	expect(await consentWithdraw(db, actor('author'), loaded, PROPOSED, null)).toMatchObject({ ok: false });
-	expect(await cancelWithdraw(db, actor('author'), loaded)).toBe(false);
-	for (const p of [{ kind: 'question', parentId: null }, { kind: 'supplement', parentId: question }] as const) {
-		expect(await createPost(db, actor('viewer'), { billId: id, sessionKey: S.key, role: null, body: 'x', ...p }, DELIBERATION, null)).toEqual({ ok: true, id: null });
-	}
-	await setStance(db, actor('viewer'), { id }, S, 'for', DELIBERATION);
-	await recordViews(db, 'viewer', here, [question], null, DELIBERATION);
-	await setEvaluation(db, actor('viewer'), { id: question, billId: id, sessionKey: S.key }, 'reasonable', 'add', null, DELIBERATION);
-	await setEvaluation(db, actor('co'), { id: question, billId: id, sessionKey: S.key }, 'reasonable', 'remove', null, DELIBERATION);
-	expect(await createAmendment(db, actor('viewer'), { billId: id, sessionKey: S.key, baseRev: 1, lawSeq: 0, num: '1', provisionId: 1, paragraphs: [], reason: null }, DELIBERATION)).toMatchObject({ ok: false });
-	expect(await updateAmendment(db, actor('other'), { id, rev: 2 }, target, [{ num: '1', text: '別', items: [] }], null, DELIBERATION)).toMatchObject({ ok: false });
-	expect(await acceptAmendment(db, actor('author'), id, open, 1, DELIBERATION)).toBe(false);
-	await setAmendmentSupport(db, actor('viewer'), target, 1, 1, 'add', DELIBERATION);
-	await setAmendmentSupport(db, actor('co'), target, 1, 1, 'remove', DELIBERATION);
-	expect(await castAmendmentVote(db, actor('viewer'), S, P, open, 1, 'yes', VOTE, () => 0)).toBe(false);
-	expect(await writeCommentary(db, { billId: id, userId: 'other', body: '解説' }, DELIBERATION)).toBeNull();
-	expect(await tobenTargetExists(db, 'bill', id)).toBe(false);
-	expect(await resubmitBill(db, actor('author'), loaded, AFTER)).toMatchObject({ ok: false });
-	expect(counts()).toEqual(before);
-	expect({ ...sqlite.prepare('SELECT rev, status FROM bills WHERE id = ?').get(id) }).toEqual({ rev: 1, status: 'proposed' });
-	expect(sqlite.prepare('SELECT body FROM amendments WHERE id = ?').get(open)).toMatchObject({ body: para('修正案') });
+	// 版が進んで、更新できる修正案
+	const moved = bill({ title: '版が進んだ法案' });
+	const old = await amendment(moved);
+	run('INSERT INTO bill_laws (bill_id, rev, seq, action, law_id, base_revision_id) SELECT bill_id, 2, seq, action, law_id, base_revision_id FROM bill_laws WHERE bill_id = ?', moved);
+	run('UPDATE bills SET rev = 2 WHERE id = ?', moved);
 
-	hide(id, 'restored');
-	expect(await createPost(db, actor('viewer'), { billId: id, sessionKey: S.key, role: null, body: 'x', kind: 'question', parentId: null }, DELIBERATION, null)).toMatchObject({ ok: true, id: expect.any(Number) });
-	expect(await writeCommentary(db, { billId: id, userId: 'other', body: '解説' }, DELIBERATION)).toEqual(expect.any(Number));
+	const tables = ['posts', 'evaluations', 'post_views', 'stances', 'amendments', 'amendment_supports', 'amendment_votes', 'expert_commentaries', 'bill_points', 'bill_moderation_logs', 'toben_events', 'actions'];
+	const rows = () => Object.fromEntries(tables.map((t) => [t, sqlite.prepare(`SELECT * FROM ${t}`).all()]));
+	const here = { id, sessionKey: S.key };
+	const target = (await amendmentOf(db, open, id))!;
+	const stale = (await amendmentOf(db, old, moved))!;
+	const event = { userId: 'other', kind: 'bill' as const, targetId: id, title: 'イベント', startsAt: AFTER, endsAt: AFTER + HOUR };
+	const write = {
+		question: () => createPost(db, actor('viewer'), { billId: id, sessionKey: S.key, role: null, body: 'x', kind: 'question', parentId: null }, DELIBERATION, null),
+		supplement: () => createPost(db, actor('viewer'), { billId: id, sessionKey: S.key, role: null, body: 'x', kind: 'supplement', parentId: question }, DELIBERATION, null),
+		openPoint: () => openPoint(db, id, '新しい論点', staff, DELIBERATION),
+		closePoint: () => closePoint(db, id, 1, staff, DELIBERATION),
+		stance: () => setStance(db, actor('viewer'), { id }, S, 'for', DELIBERATION),
+		views: () => recordViews(db, 'viewer', here, [question], null, DELIBERATION),
+		evaluate: () => setEvaluation(db, actor('viewer'), { id: question, billId: id, sessionKey: S.key }, 'reasonable', 'add', null, DELIBERATION),
+		unevaluate: () => setEvaluation(db, actor('co'), { id: question, billId: id, sessionKey: S.key }, 'reasonable', 'remove', null, DELIBERATION),
+		amend: () => createAmendment(db, actor('viewer'), { billId: id, sessionKey: S.key, baseRev: 1, lawSeq: 0, num: '1', provisionId: 1, paragraphs: [], reason: null }, DELIBERATION),
+		update: () => updateAmendment(db, actor('other'), { id: moved, rev: 2 }, stale, [{ num: '1', text: '別', items: [] }], null, DELIBERATION),
+		support: () => setAmendmentSupport(db, actor('viewer'), target, 1, 1, 'add', DELIBERATION),
+		unsupport: () => setAmendmentSupport(db, actor('co'), target, 1, 1, 'remove', DELIBERATION),
+		vote: () => castAmendmentVote(db, actor('viewer'), S, P, open, 1, 'yes', VOTE, () => 0),
+		accept: () => acceptAmendment(db, actor('author'), id, open, 1, DELIBERATION),
+		commentary: () => writeCommentary(db, { billId: id, userId: 'other', body: '解説' }, DELIBERATION),
+		toben: () => createToben(db, event, VOTE)
+	};
+	const refused: Partial<Record<keyof typeof write, unknown>> = { question: { ok: true, id: null }, supplement: { ok: true, id: null }, openPoint: false, closePoint: 'hidden', amend: { ok: false, reason: 'closed' }, update: { ok: false, reason: 'closed' }, vote: false, accept: false, commentary: null, toben: null };
+	expect(await tobenTarget(db, 'bill', id)).toBe('ok');
+	for (const b of [id, moved]) hide(b);
+	const before = rows();
+	expect(await tobenTarget(db, 'bill', id)).toBe('hidden');
+	for (const [name, act] of Object.entries(write)) {
+		const answer = await act();
+		if (name in refused) expect(answer, name).toEqual(refused[name as keyof typeof write]);
+		expect(rows(), name).toEqual(before);
+	}
+	expect(await resubmitBill(db, actor('author'), await load(id), AFTER)).toEqual({ ok: false, reason: 'hidden' });
+	expect(n('SELECT count(*) AS n FROM bills')).toBe(2);
+
+	// 同じ操作が、戻すとどれも行を変える
+	for (const b of [id, moved]) hide(b, 'restored');
+	expect(await tobenTarget(db, 'bill', id)).toBe('ok');
+	for (const [name, act] of Object.entries(write)) {
+		const now = rows();
+		await act();
+		expect(rows(), name).not.toEqual(now);
+	}
 	expect((await commentariesOf(db, id, null, DELIBERATION)).map((c) => c.body)).toEqual(['解説']);
-	expect(await tobenTargetExists(db, 'bill', id)).toBe(true);
-	await setStance(db, actor('viewer'), { id }, S, 'for', DELIBERATION);
-	expect(n('SELECT count(*) AS n FROM stances')).toBe(1);
-	expect(await acceptAmendment(db, actor('author'), id, open, 1, DELIBERATION)).toBe(true);
+	expect(await resubmitBill(db, actor('author'), await load(id), AFTER)).toMatchObject({ ok: true, created: true });
 });
 
 test('基準2・G：要調整を直すことだけは、隠れているあいだも提出者ができる', async () => {
@@ -409,13 +471,31 @@ test('基準2・H：割り当てのあとに隠しても、投票、有効票、
 	expect(await play(true)).toEqual(shown);
 });
 
+/**
+ * 法案の題名をそのまま読んでいるか。コメントは除く。見つけるのは、列（bills.title）、行を丸ごと読む select()、別名（alias(bills)）、
+ * 生の SQL の「SELECT title FROM bills」と、別名を付けた「b.title … FROM bills b」
+ */
+function readsRawTitle(source: string): boolean {
+	const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+	const table = String.raw`(?:bills|\$\{bills\})`;
+	if (/\bbills\.title\b|\$\{bills\}\.title\b|\balias\(bills\b/.test(code)) return true;
+	if (/\.select\(\)\s*\.from\(bills\)/.test(code)) return true;
+	if (new RegExp(String.raw`\bSELECT\b(?:(?!\bFROM\b)[^\x60])*(?<![\w.}(])(?:title|\*)(?!\w)(?:(?!\bFROM\b)[^\x60])*\bFROM\s+${table}(?!\w)`).test(code)) return true;
+	const aliases = [...code.matchAll(new RegExp(String.raw`\b(?:FROM|JOIN)\s+${table}\s+(?:AS\s+)?([a-z]\w*)`, 'g'))].map((m) => m[1]);
+	return aliases.some((a) => new RegExp(String.raw`\b${a}\.title\b`).test(code));
+}
+
 test('基準2：法案の題名を直接読むファイルは、決めたものだけ', () => {
+	for (const raw of ['x.select({ t: bills.title })', 'db.select().from(bills)', 'sql`${bills}.title`', 'sql`SELECT title FROM bills WHERE id = 1`', 'sql`SELECT id, title FROM ${bills}`', 'sql`SELECT * FROM bills`', 'sql`SELECT b.title FROM bills b`', 'sql`SELECT x.id, b.title FROM posts x JOIN ${bills} b ON 1`'])
+		expect(readsRawTitle(raw), raw).toBe(true);
+	for (const fine of ['// bills.title を直接読まない', '/** bills.title */', 'x.select({ t: shownBillTitle })', 'sql`SELECT i.title FROM issues i`', 'sql`SELECT count(*) FROM bills`', 'sql`SELECT user_id FROM bills b`'])
+		expect(readsRawTitle(fine), fine).toBe(false);
 	const ALLOWED: Record<string, string> = {
-		'src/lib/server/bill-visibility.ts': '置き換えの式そのもの',
+		'src/lib/server/bills.ts': 'billById が法案の中身を丸ごと読む。出す画面は bill-access.ts を通す',
 		'src/lib/server/watashi.ts': '提出者本人に出す',
 		'src/lib/server/if-world.ts': 'IF世界の条文と一緒に置き換える（docs/spec/231.md の PR 2）'
 	};
 	const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
-	const reads = [...files('src/lib/server'), ...files('src/routes')].filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts')).filter((f) => /\bbills\.title\b|\bbills\}\.title\b|FROM \$\{bills\}[^`]*\b(?:b\.)?title\b/.test(readFileSync(f, 'utf8')));
+	const reads = [...files('src/lib/server'), ...files('src/routes')].filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && readsRawTitle(readFileSync(f, 'utf8')));
 	expect(reads.sort()).toEqual(Object.keys(ALLOWED).sort());
 });

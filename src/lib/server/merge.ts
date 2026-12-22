@@ -35,6 +35,14 @@ async function membersOf(db: Db, billIds: number[]) {
 const originIdsOf = async (db: Db, mergedId: number) =>
 	(await db.select({ id: billRelations.originBillId }).from(billRelations).where(eq(billRelations.mergedBillId, mergedId)).orderBy(asc(billRelations.originBillId))).map((r) => r.id);
 
+/** 元の法案がどれも表示中（docs/spec/231.md の G。1つでも隠れたら、同意も取り消しもやめることもできない） */
+const originsShown = (mergedId: number) => sql`NOT EXISTS (SELECT 1 FROM bill_relations r JOIN bills o ON o.id = r.origin_bill_id WHERE r.merged_bill_id = ${mergedId} AND NOT ${billShownIn(sql`o`)})`;
+/** 統合案か元の法案が隠れているか */
+export async function mergeHidden(db: Db, mergedId: number): Promise<boolean> {
+	const rows = await db.select({ status: bills.moderationStatus }).from(bills).where(inArray(bills.id, [mergedId, ...(await originIdsOf(db, mergedId))]));
+	return rows.some((r) => isHidden(r.status));
+}
+
 /** 統合案の側にある法案か（下書きも発議のあとも）。統合案を元にはできない */
 const isMerged = async (db: Db, billId: number) => (await originIdsOf(db, billId)).length > 0;
 
@@ -86,7 +94,7 @@ export async function createMerge(db: Db, actor: Actor, bill: BillLike, withId: 
  */
 export async function consentMerge(db: BatchDb, actor: Actor, merged: BillLike, rev: number, now: number): Promise<{ ok: true } | { ok: false; reason: MergeRefused }> {
 	const origins = await originIdsOf(db, merged.id);
-	if (!origins.length || merged.status !== 'draft' || isHidden(merged.moderationStatus)) return { ok: false, reason: 'closed' };
+	if (!origins.length || merged.status !== 'draft' || (await mergeHidden(db, merged.id))) return { ok: false, reason: 'closed' };
 	const members = await membersOf(db, origins);
 	if (!members.some((m) => m.userId === actor.userId)) return { ok: false, reason: 'forbidden' };
 	if (merged.rev !== rev) return { ok: false, reason: 'stale' };
@@ -99,7 +107,7 @@ export async function consentMerge(db: BatchDb, actor: Actor, merged: BillLike, 
 		WHERE EXISTS (SELECT 1 FROM bills b WHERE b.id = o.value AND b.user_id = ${actor.userId})
 		OR EXISTS (SELECT 1 FROM bill_cosponsors c WHERE c.bill_id = o.value AND c.user_id = ${actor.userId} AND c.status = 'accepted')
 	)`;
-	const current = sql`EXISTS (SELECT 1 FROM bills m WHERE m.id = ${merged.id} AND m.status = 'draft' AND m.rev = ${rev} AND ${billShownIn(sql`m`)}) AND ${belongs}`;
+	const current = sql`EXISTS (SELECT 1 FROM bills m WHERE m.id = ${merged.id} AND m.status = 'draft' AND m.rev = ${rev} AND ${billShownIn(sql`m`)}) AND ${originsShown(merged.id)} AND ${belongs}`;
 	const seated = sql`(${merged.userId} = ${actor.userId} OR EXISTS (SELECT 1 FROM bill_cosponsors c WHERE c.bill_id = ${merged.id} AND c.user_id = ${actor.userId} AND c.status = 'accepted'))`;
 	const statements = [];
 	if (merged.userId !== actor.userId) {
@@ -138,7 +146,7 @@ export async function revokeMerge(db: Db, actor: Actor, merged: BillLike) {
 	if (merged.status !== 'draft') return false;
 	const done = await db
 		.delete(billMergeConsents)
-		.where(and(eq(billMergeConsents.mergedBillId, merged.id), eq(billMergeConsents.userId, actor.userId), sql`EXISTS (SELECT 1 FROM bills m WHERE m.id = ${merged.id} AND m.status = 'draft' AND ${billShownIn(sql`m`)})`))
+		.where(and(eq(billMergeConsents.mergedBillId, merged.id), eq(billMergeConsents.userId, actor.userId), sql`EXISTS (SELECT 1 FROM bills m WHERE m.id = ${merged.id} AND m.status = 'draft' AND ${billShownIn(sql`m`)}) AND ${originsShown(merged.id)}`))
 		.returning({ id: billMergeConsents.originBillId });
 	return done.length > 0;
 }
@@ -147,7 +155,7 @@ export async function revokeMerge(db: Db, actor: Actor, merged: BillLike) {
 export async function cancelMerge(db: BatchDb, actor: Actor, merged: BillLike) {
 	if (merged.userId !== actor.userId || merged.status !== 'draft') return false;
 	if (!(await isMerged(db, merged.id))) return false;
-	const draft = sql`EXISTS (SELECT 1 FROM bills m WHERE m.id = ${merged.id} AND m.status = 'draft' AND ${billShownIn(sql`m`)})`;
+	const draft = sql`EXISTS (SELECT 1 FROM bills m WHERE m.id = ${merged.id} AND m.status = 'draft' AND ${billShownIn(sql`m`)}) AND ${originsShown(merged.id)}`;
 	await db.batch([db.delete(billMergeConsents).where(and(eq(billMergeConsents.mergedBillId, merged.id), draft)), db.delete(billRelations).where(and(eq(billRelations.mergedBillId, merged.id), draft))] as never);
 	return !(await isMerged(db, merged.id));
 }
@@ -221,13 +229,15 @@ export async function mergeLinksOf(db: Db, bill: Pick<BillLike, 'id' | 'userId' 
 	const origins = await originIdsOf(db, bill.id);
 	const titled = origins.length ? await db.select({ id: bills.id, title: shownBillTitle }).from(bills).where(inArray(bills.id, origins)).orderBy(asc(bills.id)) : [];
 	const state = origins.length ? await consentState(db, bill, origins) : null;
+	// 統合案か元の法案が隠れているあいだは、同意の欄を出さない（docs/spec/231.md の G）
+	const paused = origins.length > 0 && (await mergeHidden(db, bill.id));
 	const members = state?.members ?? [];
 	const member = userId !== null && members.some((m) => m.userId === userId);
 	const [seatRow] = state && userId !== null ? await db.select({ status: billCosponsors.status }).from(billCosponsors).where(and(eq(billCosponsors.billId, bill.id), eq(billCosponsors.userId, userId))) : [];
 	const seat = seatRow?.status ?? null;
 	const asMerged = {
 		origins: titled.map((o) => ({ ...o, waiting: bill.status === 'draft' && Boolean(state?.missing.some((m) => m.billId === o.id)) })),
-		consent: state
+		consent: state && !paused
 			? {
 					// 両方の元の法案に属する人も1人に数える
 					total: new Set(members.map((m) => m.userId)).size,
