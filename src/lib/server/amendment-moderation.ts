@@ -6,7 +6,7 @@ import { articlePlace, referralSession } from '../domain/bills';
 import { articleLabel, type Paragraph } from '../domain/law';
 import { LIMITS } from '../domain/limits';
 import { countsTowardHide, HIDE_THRESHOLD, isHidden, POST_HIDDEN, type HideReason, type IssueStatus, type SolutionReportReason } from '../domain/reports';
-import { amendmentLawTitleSql } from './amendments';
+import { amendmentLawTitleSql, shownAmendmentCaption } from './amendments';
 import { shownBillTitle } from './bill-visibility';
 import { textOf } from './bills';
 import { staffRoleOf } from './chairs';
@@ -124,7 +124,7 @@ export async function reportedAmendments(db: Db, staff: Staff, focus: number | n
 		.select({
 			id: amendments.id,
 			num: amendments.num,
-			caption: amendments.caption,
+			caption: shownAmendmentCaption,
 			body: amendments.body,
 			lawTitle: amendmentLawTitleSql,
 			reason: amendments.reason,
@@ -186,7 +186,7 @@ export async function reportedAmendmentIds(db: Db, userId: string | null, billId
 export async function hiddenAmendmentsFor(db: Db, billId: number, userId: string | null, staffHere: boolean) {
 	if (userId === null) return [];
 	const rows = await db
-		.select({ id: amendments.id, num: amendments.num, caption: amendments.caption, body: amendments.body, lawTitle: amendmentLawTitleSql, reason: amendments.reason, status: amendments.moderationStatus, statusReason: amendments.moderationReason, userId: amendments.userId })
+		.select({ id: amendments.id, num: amendments.num, caption: shownAmendmentCaption, body: amendments.body, lawTitle: amendmentLawTitleSql, reason: amendments.reason, status: amendments.moderationStatus, statusReason: amendments.moderationReason, userId: amendments.userId })
 		.from(amendments)
 		.where(and(eq(amendments.billId, billId), inArray(amendments.moderationStatus, POST_HIDDEN), staffHere ? undefined : eq(amendments.userId, userId)))
 		.orderBy(desc(amendments.id));

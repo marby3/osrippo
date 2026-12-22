@@ -10,6 +10,7 @@ import { sessionAt, type Session } from '../domain/session';
 import type { FetchJson } from '../egov/client';
 import { mirrorFiles, PROGRESS_FILE } from '../domain/mirror';
 import { runMirror } from '../mirror/batch';
+import { hiddenAmendmentsFor, reportedAmendments } from '../server/amendment-moderation';
 import { amendableArticles, createAmendment, listAmendments } from '../server/amendments';
 import { checkBillForm, type BillFormValues } from '../server/bill-form';
 import { billById, billChangeViews, billFullText, draftArticles } from '../server/bills';
@@ -145,6 +146,7 @@ test('基準2・M・N・R・S：隠した法案の条文、見出し、題名、
 	const read = async () => ({
 		page: await ifLawPage(db, LAW),
 		enacted: await ifLawPage(db, `if-${enact}`),
+		// 条文の JSON（/houan/kaku/joubun）は、この戻り値をそのまま返す
 		form: await draftArticles(db, 1, LAW),
 		imports: await importPage(db, LAW, 1),
 		stale: await staleArticles(db, law),
@@ -194,16 +196,25 @@ test('基準2・N・R：IF世界で法令を廃止した法案を隠すと、廃
 	expect(JSON.stringify(await ifLawPage(db, LAW))).not.toContain(SECRET);
 });
 
-test('基準2・Q：あとの法案が同じ条を変えていれば、いまの条文はその法案のものを出す。その法案の「いま」の側と、変えない条には、隠した本文を出さない', async () => {
+test('基準2・N・Q：あとの法案が同じ条を変えていれば、いまの条文はその法案のものを出す。その法案の「いま」の側、変えない条、修正案の見出しには、隠した文を出さない', async () => {
 	await close(S);
 	const seq = (await ifHeadOf(db, LAW)).seq;
 	const later = bill('あとの法案', [{ action: 'amend', baseIfSeq: seq, changes: [{ num: '1', op: 'amend', text: 'あとの第1条', caption: '（あと）' }] }], NEXT.startsAt + 1);
-	const proposal = await createAmendment(db, { userId: 'helper', registeredAt: 0, ipHash: 'x' }, { billId: later, sessionKey: NEXT.key, baseRev: 1, lawSeq: 0, num: '2', provisionId: provisionOf('2'), caption: '（見出し）', paragraphs: para('修正案の第2条'), reason: null }, NEXT.deliberationAt);
-	expect(proposal.ok).toBe(true);
+	// 本番（amendment-actions.ts）と同じく、選べる条の見出しを写して修正案を出す。第1条は本案が変えた条、第2条は隠す法案が変えた条、第3条はどちらでもない条
+	const choices = await amendableArticles(db, await load(later));
+	const proposals: number[] = [];
+	for (const num of ['1', '2', '3']) {
+		const a = choices.find((x) => x.num === num)!;
+		const made = await createAmendment(db, { userId: 'helper', registeredAt: 0, ipHash: 'x' }, { billId: later, sessionKey: NEXT.key, baseRev: 1, lawSeq: a.lawSeq, num, provisionId: a.provisionId, caption: a.caption, paragraphs: para(`修正案の第${num}条`), reason: null }, NEXT.deliberationAt);
+		if (!made.ok) throw new Error('修正案を出せなかった');
+		proposals.push(made.id);
+		run("INSERT INTO amendment_reports (amendment_id, user_id, reason, counted, revision, created_at) VALUES (?, 'author', 'none', 1, 1, 0)", made.id);
+	}
+	addUser('op');
 	vote(NEXT, later);
 	await close(NEXT);
 	const b = await load(later);
-	const read = async () => ({ changes: await billChangeViews(db, b), full: await billFullText(db, b, 0), amendments: await listAmendments(db, b, null, NEXT.key, null, 1), amendable: await amendableArticles(db, b) });
+	const read = async () => ({ changes: await billChangeViews(db, b), full: await billFullText(db, b, 0), amendments: (await listAmendments(db, b, null, NEXT.key, null, 1)).rows, reported: await reportedAmendments(db, { userId: 'op', role: 'operator' }, null), amendable: await amendableArticles(db, b) });
 	const before = await read();
 	for (const [name, value] of Object.entries(before)) expect(JSON.stringify(value), name).toContain(SECRET);
 
@@ -214,12 +225,27 @@ test('基準2・Q：あとの法案が同じ条を変えていれば、いまの
 	expect(JSON.stringify(now.changes)).toContain(MASK);
 	expect(JSON.stringify(now.changes)).toContain('あとの第1条');
 	expect(now.full!.articles.map((a) => a.num)).toEqual(before.full!.articles.map((a) => a.num));
+	// 修正案の見出しは、書いた人の文でなく基にした条から写したものなので、変えたあとの側でも出さない。本案の見出しと、隠れていない条の見出しは出す
+	const text = (parts: { value: string; removed?: boolean }[] | null) => (parts ?? []).filter((x) => !x.removed).map((x) => x.value).join('');
+	const old = (parts: { value: string; added?: boolean }[] | null) => (parts ?? []).filter((x) => !x.added).map((x) => x.value).join('');
+	expect(now.amendments.map((a) => a.location)).toEqual(['第1条', '第2条', '第3条']);
+	expect(now.amendments.map((a) => text(a.after))).toEqual(['（あと）\n修正案の第1条', '修正案の第2条', '（見出し）\n修正案の第3条']);
+	expect(now.amendments.map((a) => old(a.before))).toEqual(['（あと）\nあとの第1条', MASK, `（見出し）\n${textOf(3)}`]);
+	expect(now.reported.find((a) => a.location === '第2条')?.body).toBe('修正案の第2条');
+	expect(now.reported.find((a) => a.location === '第1条')?.body).toBe('（あと）\n修正案の第1条');
 	// 修正案で選べるのは、本案が変えた条と、隠れていない条だけ
 	expect(now.amendable.map((a) => a.num)).toEqual(['1', '3', '5']);
 	expect(JSON.stringify(await mirrored(NEXT))).not.toContain(SECRET);
 
 	for (const id of HIDDEN()) hide(id, 'restored');
 	expect(await read()).toEqual(before);
+
+	// 修正案そのものも非表示のとき、書いた本人に出す欄
+	run("UPDATE amendments SET moderation_status = 'hidden', moderation_actor = 'operator', moderation_changed_at = 0 WHERE id = ?", proposals[1]);
+	const mine = async () => (await hiddenAmendmentsFor(db, later, 'helper', false)).map((a) => a.body);
+	expect(await mine()).toEqual([`（${SECRET}）\n修正案の第2条`]);
+	for (const id of HIDDEN()) hide(id);
+	expect(await mine()).toEqual(['修正案の第2条']);
 });
 
 test('基準2・M：衝突の判定、取り込み、if_body の記録、反映、法令名の重なりの判定は、隠していても変わらない', async () => {
