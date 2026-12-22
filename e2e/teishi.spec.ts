@@ -33,6 +33,12 @@ function setup(browser: Browser, w: string, group: number) {
 }
 const post = (page: Page, url: string, form: Record<string, string>) => page.request.post(url, { form, headers: { origin: ORIGIN, accept: 'text/html' }, maxRedirects: 0 });
 const teishi = (issue: number | string) => `/kanri/teishi?kind=issue&id=${issue}`;
+/** その課題から止めている停止の番号（運営の画面の、解除の欄から） */
+async function activeId(op: Page, issue: number | string) {
+	await op.goto('/kanri');
+	const row = op.getByRole('region', { name: '止めているアカウント' }).locator('article').filter({ has: op.locator(`a[href="${teishi(issue)}"]`) });
+	return row.locator('input[name="suspension"]').inputValue();
+}
 const good = { reason: 'spam', days: '1', note: '宣伝が続いたため', staffNote: '' };
 
 test('基準3：運営が課題から書いた人を止め、本人は理由と期限を読める。書き込みは断られ、解除か期限で戻る。だれを止めたかは出ない', async ({ browser }, info) => {
@@ -75,11 +81,12 @@ test('基準3：運営が課題から書いた人を止め、本人は理由と�
 	// 書き込みと、writeGuard を通らない取り下げと取り消しを断る。窓口は使える
 	const refused = await postIssueRequest(bad.page, { title: `止まっているあいだの課題 ${s.label}` });
 	expect(refused.status()).toBe(403);
-	expect(await refused.text()).toContain('運営があなたのアカウントを止めています');
+	const refusal = '運営があなたのアカウントを止めています（理由：宣伝や無関係な投稿の繰り返し）。5月12日 9時00分まで書き込めません';
+	expect(await refused.text()).toContain(refusal);
 	for (const action of ['withdraw', 'cancelRecall', 'stand']) {
 		const res = await post(bad.page, `/iinkai?/${action}`, { 'cf-turnstile-response': 'test-pass' });
 		expect(res.status(), action).toBe(403);
-		expect(await res.text(), action).toContain('運営があなたのアカウントを止めています');
+		expect(await res.text(), action).toContain(refusal);
 	}
 	expect((await post(bad.page, '/toiawase', { kind: 'igi', email: 'hito@example.com', target: '', body: '異議です', 'cf-turnstile-response': 'test-pass' })).status()).toBe(200);
 
@@ -142,6 +149,14 @@ test('基準3：採決の途中で止められても、割り当てられた法�
 	const refused = await vote(late.page);
 	expect(refused.status()).toBe(403);
 	expect(await refused.text()).toContain('運営があなたのアカウントを止めています');
+	// 止まっているあいだに開いても、割り当ては作られていない：解除して止め直すと、「止める前の割り当て」になって投票できてしまうはず
+	await op.setNow(at(s.month, 25));
+	const active = await activeId(op.page, lateIssue);
+	expect((await post(op.page, '/kanri?/liftSuspension', { suspension: active, note: '確かめのため' })).status()).toBe(200);
+	await op.setNow(at(s.month, 26));
+	expect((await post(op.page, teishi(lateIssue), { ...good, reason: 'attack', days: '7' })).status()).toBe(303);
+	await late.setNow(at(s.month, 27));
+	expect((await vote(late.page)).status()).toBe(403);
 });
 
 test('信頼の境界：運営のほかは開けず、送っても 404。形の違う値、自分と役職のある人、二重の停止を断る', async ({ browser }, info) => {
@@ -171,8 +186,14 @@ test('信頼の境界：運営のほかは開けず、送っても 404。形の�
 	const staff = await post(op.page, teishi(mods), good);
 	expect(staff.status()).toBe(403);
 	expect(await staff.text()).toContain('先に役職を外してください');
+	const op2 = await s.person(now, 'operator');
+	expect((await post(op.page, teishi(await postIssue(op2.page, { title: `ほかの運営の課題 ${s.label}` })), good)).status()).toBe(403);
 
 	expect((await post(op.page, teishi(id), good)).status()).toBe(303);
 	expect((await post(op.page, teishi(id), good)).status()).toBe(409);
-	for (const form of [{}, { suspension: 'abc', note: 'x' }, { suspension: '99999999', note: 'x' }, { suspension: '1', note: '' }] as Record<string, string>[]) expect((await post(op.page, '/kanri?/liftSuspension', form)).status(), JSON.stringify(form)).toBe(400);
+	// 解除のメモの確かめは、いま続いている停止で見る
+	const active = await activeId(op.page, id);
+	for (const form of [{}, { suspension: 'abc', note: 'x' }, { suspension: '99999999', note: 'x' }, { suspension: active, note: '' }, { suspension: active, note: 'あ'.repeat(201) }] as Record<string, string>[]) expect((await post(op.page, '/kanri?/liftSuspension', form)).status(), JSON.stringify(form)).toBe(400);
+	// どれも通っていない
+	expect(await activeId(op.page, id)).toBe(active);
 });

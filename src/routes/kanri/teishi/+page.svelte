@@ -29,11 +29,10 @@
 		<p><a href={data.href}>{s.sources[data.kind]} #{data.id}</a></p>
 		{#if data.text}<p class="body">{data.text}</p>{/if}
 		<p>{s.hidden(data.hidden)}</p>
-		<h3>{s.history}</h3>
-		{#if data.history.length === 0}<p>{s.historyNone}</p>{/if}
+		<h3>{s.history(data.past.length)}</h3>
 		<ul>
-			{#each data.history as h, i (i)}
-				<li>{jaDateTimeFull(h.createdAt)} {ja.suspension.cases[h.reason]} {ja.suspension.days(h.days)}{#if h.liftedAt !== null}{s.lifted(jaDateTimeFull(h.liftedAt))}{/if}</li>
+			{#each data.past as h, i (i)}
+				<li>{s.period(jaDateTimeFull(h.createdAt), jaDateTimeFull(h.until), ja.suspension.days(h.days))}</li>
 			{/each}
 		</ul>
 		{#if data.repeat}<p class="repeat">{s.repeat}</p>{/if}

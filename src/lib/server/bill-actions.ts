@@ -5,6 +5,7 @@ import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '../copy/ja';
 import { proposalRequirement } from '../domain/bills';
+import { adjustableWhileSuspended } from '../domain/suspensions';
 import { billWaitUntil } from '../domain/limits';
 import { isHidden, validateSolutionReport } from '../domain/reports';
 import { parseIssueId } from '../domain/issues';
@@ -32,8 +33,7 @@ export async function submitBill(event: RequestEvent, user: { id: string; create
 	const values = readBillForm(form);
 	const refuse = (status: number, data: Omit<BillFormFailure, 'values'>) => fail(status, { values, ...data } satisfies BillFormFailure);
 
-	// 止められていても、提出者が要調整を直すことだけは通す（止めると期限切れで法案の進みが変わる。docs/spec/231-b.md の M）
-	const guard = await writeGuard(event, db, user, now, 'participate', Boolean(edit?.adjusting && edit.userId === user.id));
+	const guard = await writeGuard(event, db, user, now, 'participate', adjustableWhileSuspended(edit, user.id));
 	if (!guard.ok) return refuse(guard.failure.status, guard.failure.data);
 	const wait = billWaitUntil(guard.actor.registeredAt, now);
 	if (wait !== null) return refuse(403, { message: ja.bill.tooNew(wait) });

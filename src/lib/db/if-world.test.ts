@@ -6,6 +6,7 @@ import { openMemoryDb, type MemoryDb } from './memory';
 import { sessionAt, type Session } from '../domain/session';
 import { articlesOfRevision } from '../server/law';
 import { billById, supportRev } from '../server/bills';
+import { activeSuspension } from '../server/suspensions';
 import { ifArticles, ifHeadOf, ifLawPage, proposeBlock, saveAdjustedBill, staleArticles } from '../server/if-world';
 import { settleSession } from '../server/results';
 
@@ -344,6 +345,9 @@ describe('基準7：要調整を直す', () => {
 		expect(await saveAdjustedBill(db, actor(second.author), loaded, 2, input(loaded, h.seq, '遅い'), next.deliberationAt)).toEqual({ ok: true, saved: false });
 		expect(adjustment(second.id, s)).toMatchObject({ resolved_at: null });
 
+		// 提出者が運営に止められていても、直せる（Issue #231 基準3。docs/spec/231-b.md の M）
+		sqlite.prepare("INSERT INTO suspensions (user_id, reason, days, note, source_kind, source_id, created_at, until, actor_user_id) VALUES (?, 'spam', 90, 'x', 'issue', 1, ?, ?, 'op')").run(second.author, at - 1, at + 1_000_000);
+		expect(await activeSuspension(db, second.author, at)).not.toBeNull();
 		expect(await saveAdjustedBill(db, actor(second.author), loaded, 2, input(loaded, h.seq, '直した本文'), at)).toEqual({ ok: true, saved: true });
 		const fixed = await billById(db, second.id);
 		if (!fixed) throw new Error('法案がない');

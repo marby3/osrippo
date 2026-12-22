@@ -59,3 +59,6 @@ export function validateSuspension(
 	if (!staffNote && days !== suggestedDays(reason, history, now)) return { ok: false, error: 'staffNote' };
 	return { ok: true, value: { reason, days, note, staffNote: staffNote || null } };
 }
+
+/** 止まっていても通す法案の編集：要調整の法案を、提出者が直すことだけ（止めると期限切れで法案の進みが変わる。docs/spec/231-b.md の M） */
+export const adjustableWhileSuspended = (edit: { adjusting: boolean; userId: string } | null, userId: string) => edit !== null && edit.adjusting && edit.userId === userId;

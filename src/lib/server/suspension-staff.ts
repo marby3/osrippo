@@ -71,7 +71,7 @@ export async function suspensionAccess(db: Db, kind: SuspensionSource, id: numbe
 
 const HIDDEN = sql`('auto_hidden', 'hidden')`;
 
-/** 止める画面のデータ：もとの投稿、その人の非表示になっている投稿の数、過去の停止、いまの停止の期限。だれかは渡さない */
+/** 止める画面のデータ：もとの投稿、その人の非表示になっている投稿の数、過去の停止の期間。だれか、理由、メモ、解除のことは渡さない（決めたことK） */
 export async function suspensionSubject(db: Db, kind: SuspensionSource, id: number) {
 	const source = await sourceOf(db, kind, id);
 	if (!source) return null;
@@ -79,20 +79,23 @@ export async function suspensionSubject(db: Db, kind: SuspensionSource, id: numb
 	const hiddenIn = (table: SQL, status: SQL) => sql`(SELECT count(*) FROM ${table} t WHERE t.user_id = ${u} AND t.${status} IN ${HIDDEN})`;
 	const status = sql`status`;
 	const moderation = sql`moderation_status`;
-	const [[{ hidden }], history] = await Promise.all([
+	const [[{ hidden }], past] = await Promise.all([
 		db
 			.select({
 				hidden: sql<number>`${hiddenIn(sql`issues`, status)} + ${hiddenIn(sql`solutions`, status)} + ${hiddenIn(sql`posts`, status)} + ${hiddenIn(sql`bills`, moderation)} + ${hiddenIn(sql`amendments`, moderation)} + ${hiddenIn(sql`expert_commentaries`, moderation)} + ${hiddenIn(sql`toben_questions`, moderation)} + ${hiddenIn(sql`toben_answers`, moderation)}`
 			})
 			.from(user)
 			.where(eq(user.id, u)),
-		db
-			.select({ reason: suspensions.reason, days: suspensions.days, createdAt: suspensions.createdAt, until: suspensions.until, liftedAt: suspensions.liftedAt })
-			.from(suspensions)
-			.where(eq(suspensions.userId, u))
-			.orderBy(desc(suspensions.id))
+		db.select({ createdAt: suspensions.createdAt, until: suspensions.until, days: suspensions.days }).from(suspensions).where(eq(suspensions.userId, u)).orderBy(desc(suspensions.id))
 	]);
-	return { text: source.text, href: source.href, hidden, history };
+	return { text: source.text, href: source.href, hidden, past };
+}
+
+/** 繰り返しといまの停止の判定に使う期限と解除。サーバーの中だけで使い、画面に渡さない */
+export async function suspensionHistory(db: Db, kind: SuspensionSource, id: number): Promise<{ until: number; liftedAt: number | null }[]> {
+	const source = await sourceOf(db, kind, id);
+	if (!source) return [];
+	return db.select({ until: suspensions.until, liftedAt: suspensions.liftedAt }).from(suspensions).where(eq(suspensions.userId, source.userId));
 }
 
 /** 止める。止まっている人と役職のある人を重ねて止めないことは、同じ文で確かめる。本人に知らせる */

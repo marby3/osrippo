@@ -7,7 +7,7 @@ import { parseIssueId } from '#lib/domain/issues.ts';
 import { isRepeat, parseSuspensionSource, validateSuspension } from '#lib/domain/suspensions.ts';
 import { allowedCountry, clientOf, nowOf } from '#lib/server/client.ts';
 import { roleOf } from '#lib/server/reports.ts';
-import { suspend, suspensionAccess, suspensionSubject, type Operator } from '#lib/server/suspension-staff.ts';
+import { suspend, suspensionAccess, suspensionHistory, suspensionSubject, type Operator } from '#lib/server/suspension-staff.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** 役職 → もとの投稿の形 → 扱えるか の順に見る。扱えない投稿は、あるかどうかも漏らさない */
@@ -22,11 +22,12 @@ async function targetOf(event: Pick<RequestEvent, 'locals' | 'url' | 'request'>)
 	const access = await suspensionAccess(db, kind, id, staff);
 	const subject = access === 'ok' || access === 'staff' ? await suspensionSubject(db, kind, id) : null;
 	if (!subject) error(404);
-	return { db, staff, kind, id, subject, isStaff: access === 'staff' };
+	// 理由や解除のことは画面に渡さず、判定だけに使う
+	return { db, staff, kind, id, subject, history: await suspensionHistory(db, kind, id), isStaff: access === 'staff' };
 }
 
 export const load: PageServerLoad = async (event) => {
-	const { kind, id, subject, isStaff } = await targetOf(event);
+	const { kind, id, subject, history, isStaff } = await targetOf(event);
 	const now = nowOf(event);
 	return {
 		kind,
@@ -34,20 +35,20 @@ export const load: PageServerLoad = async (event) => {
 		...subject,
 		/** 書いた人に役職がある（先に役職を外す） */
 		isStaff,
-		repeat: isRepeat(subject.history, now),
-		activeUntil: subject.history.find((h) => h.liftedAt === null && h.until > now)?.until ?? null
+		repeat: isRepeat(history, now),
+		activeUntil: history.find((h) => h.liftedAt === null && h.until > now)?.until ?? null
 	};
 };
 
 export const actions: Actions = {
 	default: async (event) => {
-		const { db, staff, kind, id, subject } = await targetOf(event);
+		const { db, staff, kind, id, history } = await targetOf(event);
 		const form = await event.request.formData();
 		const field = (name: string) => (form.has(name) ? String(form.get(name)) : null);
 		const values = { reason: field('reason'), days: field('days'), note: field('note'), staffNote: field('staffNote') };
 		if (!allowedCountry(clientOf(event).country)) return fail(403, { message: ja.guard.outsideJapan, values });
 		const now = nowOf(event);
-		const checked = validateSuspension(values, subject.history, now);
+		const checked = validateSuspension(values, history, now);
 		if (!checked.ok) return fail(400, { message: ja.suspension.staff.errors[checked.error], values });
 		const result = await suspend(db, staff, kind, id, checked.value, now);
 		if (!result.ok) {

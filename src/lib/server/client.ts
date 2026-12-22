@@ -128,7 +128,8 @@ export async function writeGuard(
 	if (!allowedCountry(country) || !ip) return { ok: false, failure: fail(403, { message: ja.guard.outsideJapan }) };
 	await requireAgreement(event, db, user.id);
 	const suspension = await activeSuspension(db, user.id, now);
-	if (suspension && !allowSuspended) return { ok: false, failure: suspendedFail(suspension) };
+	// 「読んだ」の記録は止めない（読むことは続けられ、投稿の評価の計算も変えない。docs/spec/231-b.md の L）
+	if (suspension && use !== 'read' && !allowSuspended) return { ok: false, failure: suspendedFail(suspension) };
 	const until = await activeBan(db, user.id, now);
 	if (until !== null) return { ok: false, failure: fail(429, { message: ja.guard.banned(until) }) };
 	if (use === 'participate' && (await legislatorAt(db, user.id, now))) return { ok: false, failure: fail(403, { message: ja.guard.legislator }) };

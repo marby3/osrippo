@@ -5,7 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { ja } from '../copy/ja';
 import { appealable } from '../domain/notifications';
 import { sessionAt } from '../domain/session';
-import { SUSPENSION_CASES, SUSPENSION_DAYS, suggestedDays, SUSPENSION_SOURCES, validateSuspension, type SuspensionCase, type SuspensionSource } from '../domain/suspensions';
+import { adjustableWhileSuspended, SUSPENSION_CASES, SUSPENSION_DAYS, suggestedDays, SUSPENSION_SOURCES, validateSuspension, type SuspensionCase, type SuspensionSource } from '../domain/suspensions';
 import { chairPowerOf } from '../server/chairs';
 import { activeBan, refuse, type Actor } from '../server/issues';
 import { notificationPage } from '../server/notification-page';
@@ -121,6 +121,18 @@ describe('だれを止められるか', () => {
 		expect(rows('SELECT * FROM suspensions')).toEqual([]);
 	});
 
+	test('ほかの運営が書いたものからも、自分が書いたどの種類のものからも止められない', async () => {
+		const b = bill();
+		const question = (who: string) => run("INSERT INTO posts (bill_id, session_key, kind, user_id, body, created_at) VALUES (?, 's', 'question', ?, 'x', 0)", b, who);
+		const solution = (who: string) => run("INSERT INTO solutions (issue_id, user_id, body, created_at) VALUES (?, ?, 'x', 0)", issue('other'), who);
+		for (const [who, reason] of [['op2', 'staff'], ['op', 'own']] as const) {
+			for (const [kind, id] of [['issue', issue(who)], ['post', question(who)], ['solution', solution(who)], ['bill', bill(who)]] as const) {
+				expect(await suspend(db, OP, kind, id, value(), NOW), `${who} ${kind}`).toEqual({ ok: false, reason });
+			}
+		}
+		expect(rows('SELECT * FROM suspensions')).toEqual([]);
+	});
+
 	test('どの種類の投稿からも、書いた人にたどれる。画面に渡すものに、名前と内部の番号を入れない', async () => {
 		const b = bill();
 		const i = issue();
@@ -143,8 +155,10 @@ describe('だれを止められるか', () => {
 		for (const kind of SUSPENSION_SOURCES) {
 			expect(await suspensionAccess(db, kind, ids[kind], OP), kind).toBe('ok');
 			const subject = await suspensionSubject(db, kind, ids[kind]);
-			expect(subject, kind).toMatchObject({ text: expect.stringContaining('荒らしの'), hidden: 1, history: expect.arrayContaining([expect.objectContaining({ reason: 'spam', days: 1, liftedAt: null })]) });
-			expect(JSON.stringify(subject)).not.toMatch(/bad|名前|"op"/);
+			expect(subject, kind).toMatchObject({ text: expect.stringContaining('荒らしの'), hidden: 1 });
+			// 過去の停止は、件数と期間だけ（理由、メモ、解除のことは渡さない）
+			expect(subject!.past.at(-1), kind).toEqual({ createdAt: NOW - 3 * DAY, until: NOW - 2 * DAY, days: 1 });
+			expect(JSON.stringify(subject)).not.toMatch(/bad|名前|"op"|spam|宣伝が|lifted|reason|note/i);
 			const id = await suspend(db, OP, kind, ids[kind], value(), NOW);
 			expect(id, kind).toMatchObject({ ok: true });
 			if (id.ok) await liftSuspension(db, id.id, OP, 'x', NOW);
@@ -179,6 +193,8 @@ describe('採決', () => {
 		expect(await cast(assigned[0], VOTE)).toBe(true);
 		await stop({ reason: 'threat', days: 90 }, VOTE + 1);
 		expect(await cast(outside, VOTE + 2)).toBe(false);
+		// 前からの割り当ては、停止中も読める
+		expect(await assignedBills(db, 'bad', S, P, VOTE + 2, () => 0)).toEqual(assigned);
 		// 割り当ての残りに入れると、前に入れた票も数えた票のまま
 		expect(await cast(assigned[1], VOTE + 2)).toBe(true);
 		expect((await tallyVotes(db, S, assigned[0])).counted.yes).toBe(0);
@@ -203,6 +219,15 @@ describe('採決', () => {
 		await stop({}, VOTE);
 		expect(await cast(first, VOTE + 1)).toBe(false);
 	});
+});
+
+test('止まっていても直せるのは、要調整の法案の提出者だけ', () => {
+	const edit = { adjusting: true, userId: 'bad' };
+	expect(adjustableWhileSuspended(edit, 'bad')).toBe(true);
+	expect(adjustableWhileSuspended(edit, 'other')).toBe(false);
+	// 下書きの編集と、新しい法案は通さない
+	expect(adjustableWhileSuspended({ ...edit, adjusting: false }, 'bad')).toBe(false);
+	expect(adjustableWhileSuspended(null, 'bad')).toBe(false);
 });
 
 test('委員長が止まると権限がなくなり、理事が代行できる。止まった理事は代行できない', async () => {
