@@ -4,6 +4,7 @@ import { bills, elections, issues, tobenEvents, user } from '../db/schema';
 import { LISTED } from '../domain/reports';
 import { tobenState, type TobenState, type TobenTargetKind } from '../domain/toben';
 import type { Person } from '../domain/verification';
+import { billShown, billTitleOf } from './bill-visibility';
 import type { Db } from './law';
 import { personOf, verifiedColumns, verifiedJoin, verifiedTable } from './verifications';
 
@@ -16,7 +17,7 @@ const stoppedSql = sql<number>`EXISTS (SELECT 1 FROM ${elections} e WHERE e.star
 /** 対象の題名（課題は表示中のもの、法案は発議されたもの）。なければ null */
 const targetTitleSql = sql<string | null>`CASE ${tobenEvents.targetKind}
 	WHEN 'issue' THEN (SELECT i.title FROM ${issues} i WHERE i.id = ${tobenEvents.targetId} AND i.status IN ('visible', 'restored'))
-	ELSE (SELECT b.title FROM ${bills} b WHERE b.id = ${tobenEvents.targetId}) END`;
+	ELSE (SELECT ${billTitleOf(sql`b`)} FROM ${bills} b WHERE b.id = ${tobenEvents.targetId}) END`;
 
 export type TobenView = {
 	id: number;
@@ -73,10 +74,10 @@ function view(r: Row, now: number, viewerId: string | null): TobenView {
 	};
 }
 
-/** 対象があるか：課題は表示中、法案は発議されたもの */
+/** 対象があるか：課題は表示中、法案は発議された表示中のもの */
 export async function tobenTargetExists(db: Db, kind: TobenTargetKind, id: number): Promise<boolean> {
 	if (kind === 'issue') return (await db.select({ id: issues.id }).from(issues).where(and(eq(issues.id, id), inArray(issues.status, [...LISTED])))).length > 0;
-	const [bill] = await db.select({ status: bills.status, proposedAt: bills.proposedAt }).from(bills).where(eq(bills.id, id));
+	const [bill] = await db.select({ status: bills.status, proposedAt: bills.proposedAt }).from(bills).where(and(eq(bills.id, id), billShown));
 	return Boolean(bill && bill.status !== 'draft' && bill.proposedAt !== null);
 }
 

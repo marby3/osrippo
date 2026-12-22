@@ -5,6 +5,7 @@ import { ACTING_AFTER } from '../domain/chairs';
 import { PAGE_SIZE } from '../domain/issues';
 import { hrefOf, targetOf, type NoticeKind, type NotificationKind, type TimedKind } from '../domain/notifications';
 import { sessionAt } from '../domain/session';
+import { shownBillTitle } from './bill-visibility';
 import { lastChairAction } from './chairs';
 import { activeBan } from './issues';
 import type { Db } from './law';
@@ -25,7 +26,7 @@ export async function timedNotices(db: Db, userId: string, now: number, minutes:
 	}
 	if (now >= session.deliberationAt) {
 		const mine = await db
-			.select({ id: bills.id, title: bills.title })
+			.select({ id: bills.id, title: shownBillTitle })
 			.from(bills)
 			.where(and(inVote(session, previous), sql`(${bills}.user_id = ${userId} OR EXISTS (SELECT 1 FROM bill_cosponsors c WHERE c.bill_id = ${bills}.id AND c.user_id = ${userId} AND c.status = 'accepted'))`))
 			.orderBy(bills.id);
@@ -36,7 +37,7 @@ export async function timedNotices(db: Db, userId: string, now: number, minutes:
 	}
 	// 期限までに直されなかった要調整の法案（いまの会期に期限が来たもの）。法令が廃止された法案は直せないので入らない
 	const expired = await db
-		.select({ id: bills.id, title: bills.title, dueAt: billAdjustments.dueAt })
+		.select({ id: bills.id, title: shownBillTitle, dueAt: billAdjustments.dueAt })
 		.from(billAdjustments)
 		.innerJoin(bills, eq(bills.id, billAdjustments.billId))
 		.where(
@@ -100,13 +101,13 @@ async function resolveTargets(db: Db, rows: Row[]) {
 	const amendmentIds = idsOf('amendment');
 	const tobenIds = idsOf('toben');
 	const [billRows, issueRows, solutionRows, postRows, amendmentRows, tobenRows] = await Promise.all([
-		billIds.length ? db.select({ id: bills.id, title: bills.title }).from(bills).where(inArray(bills.id, billIds)) : [],
+		billIds.length ? db.select({ id: bills.id, title: shownBillTitle }).from(bills).where(inArray(bills.id, billIds)) : [],
 		issueIds.length ? db.select({ id: issues.id, title: issues.title }).from(issues).where(inArray(issues.id, issueIds)) : [],
 		solutionIds.length
 			? db.select({ id: solutions.id, issueId: solutions.issueId, title: issues.title }).from(solutions).innerJoin(issues, eq(issues.id, solutions.issueId)).where(inArray(solutions.id, solutionIds))
 			: [],
-		postIds.length ? db.select({ id: posts.id, billId: posts.billId, title: bills.title }).from(posts).innerJoin(bills, eq(bills.id, posts.billId)).where(inArray(posts.id, postIds)) : [],
-		amendmentIds.length ? db.select({ id: amendments.id, billId: amendments.billId, title: bills.title }).from(amendments).innerJoin(bills, eq(bills.id, amendments.billId)).where(inArray(amendments.id, amendmentIds)) : [],
+		postIds.length ? db.select({ id: posts.id, billId: posts.billId, title: shownBillTitle }).from(posts).innerJoin(bills, eq(bills.id, posts.billId)).where(inArray(posts.id, postIds)) : [],
+		amendmentIds.length ? db.select({ id: amendments.id, billId: amendments.billId, title: shownBillTitle }).from(amendments).innerJoin(bills, eq(bills.id, amendments.billId)).where(inArray(amendments.id, amendmentIds)) : [],
 		// 答弁イベント（Issue #181）
 		tobenIds.length ? db.select({ id: tobenEvents.id, title: tobenEvents.title }).from(tobenEvents).where(inArray(tobenEvents.id, tobenIds)) : []
 	]);

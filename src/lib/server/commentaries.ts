@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, inArray, isNotNull, or, sql, type SQL } from
 import { billModerationLogs, bills, commentaryReports, expertCommentaries, user } from '../db/schema';
 import { LIMITS } from '../domain/limits';
 import { countsTowardHide, HIDE_THRESHOLD, isHidden, type HideReason, type IssueStatus, type SolutionReportReason } from '../domain/reports';
+import { billIdShown, shownBillTitle } from './bill-visibility';
 import { refuse, type Actor } from './issues';
 import type { BatchDb, Db } from './law';
 import { notify } from './notifications';
@@ -33,13 +34,14 @@ function logFrom(db: Db, id: number, action: SQL, actor: SQL, actorUserId: strin
 }
 
 /**
- * 書く・直す。1つの法案に1人1件。見えなくなっている解説は直せない（書いた人にも直させず、運営の判断を待つ）。
+ * 書く・直す。1つの法案に1人1件。見えなくなっている解説は直せない（書いた人にも直させず、運営の判断を待つ）。非表示の法案にも書けない（docs/spec/231.md の G）。
  * 書いた（直した）解説の番号を返す。直せなければ null
  */
 export async function writeCommentary(db: Db, input: { billId: number; userId: string; body: string }, now: number): Promise<number | null> {
 	const rows = await db
 		.insert(expertCommentaries)
-		.values({ billId: input.billId, userId: input.userId, body: input.body, createdAt: now })
+		// 全列を schema.ts の順に並べる（列を足すとここも直す）
+		.select(sql`SELECT NULL, ${input.billId}, ${input.userId}, ${input.body}, ${now}, NULL, 'visible', NULL WHERE ${billIdShown(input.billId)}`)
 		.onConflictDoUpdate({
 			target: [expertCommentaries.billId, expertCommentaries.userId],
 			set: { body: input.body, editedAt: now },
@@ -158,7 +160,7 @@ export async function reportedCommentaries(db: Db, staff: Staff) {
 			body: expertCommentaries.body,
 			status: expertCommentaries.moderationStatus,
 			billId: expertCommentaries.billId,
-			billTitle: bills.title,
+			billTitle: shownBillTitle,
 			total: count(commentaryReports.id),
 			counted: countedReports(sql`${expertCommentaries}.id`),
 			attack: reasonCount('attack'),

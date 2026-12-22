@@ -8,6 +8,7 @@ import { checkAmendment, checkAmendmentSupport, DAY, LIMITS } from '../domain/li
 import { isHidden } from '../domain/reports';
 import type { Session } from '../domain/session';
 import { billOutcome, quorumRequirement, type VoteChoice, type VoteCounts } from '../domain/votes';
+import { billIdShown, billShown, billShownIn } from './bill-visibility';
 import { billById, draftInputOf, insertContent, lawTitlesOf, textOf, type Bill } from './bills';
 import { refuse, type Actor } from './issues';
 import { baseArticlesOf } from './if-world';
@@ -89,11 +90,15 @@ export async function createAmendment(
 ) {
 	const refusal = await postRefusal(db, actor, now);
 	if (refusal) return refuse(db, actor, refusal, now);
-	const { paragraphs, ...rest } = input;
+	// 確かめたあとに法案が非表示になったら書かない（docs/spec/231.md の G）
 	const [row] = await db
 		.insert(amendments)
-		.values({ ...rest, caption: input.caption ?? null, userId: actor.userId, body: JSON.stringify(paragraphs), createdAt: now, updatedAt: now })
+		// 全列を schema.ts の順に並べる（列を足すとここも直す）。末尾の6つは moderation_*
+		.select(
+			sql`SELECT NULL, ${input.billId}, ${input.sessionKey}, ${actor.userId}, ${input.baseRev}, 1, ${input.lawSeq}, ${input.num}, ${input.provisionId}, ${input.caption ?? null}, ${JSON.stringify(input.paragraphs)}, ${input.reason}, 'open', NULL, ${now}, ${now}, 'visible', NULL, NULL, NULL, NULL, NULL WHERE ${billIdShown(input.billId)}`
+		)
 		.returning({ id: amendments.id });
+	if (!row) return { ok: false as const, reason: 'closed' as const };
 	await db.insert(actions).values({ kind: 'amendment_post', userId: actor.userId, ipHash: actor.ipHash, targetId: input.billId, createdAt: now });
 	return { ok: true as const, id: row.id };
 }
@@ -127,7 +132,7 @@ export async function updateAmendment(db: Db, actor: Actor, bill: { id: number; 
 			updatedAt: now,
 			revision: bodyChanged || articleChanged ? sql`${amendments.revision} + 1` : amendments.revision
 		})
-		.where(and(eq(amendments.id, amendment.id), eq(amendments.userId, actor.userId), eq(amendments.status, 'open'), ne(amendments.baseRev, bill.rev), shownOnly))
+		.where(and(eq(amendments.id, amendment.id), eq(amendments.userId, actor.userId), eq(amendments.status, 'open'), ne(amendments.baseRev, bill.rev), shownOnly, billIdShown(bill.id)))
 		.returning({ id: amendments.id });
 	if (done.length === 0) return closed;
 	await db.insert(actions).values({ kind: 'amendment_post', userId: actor.userId, ipHash: actor.ipHash, targetId: bill.id, createdAt: now });
@@ -156,12 +161,12 @@ async function advanceBill(db: BatchDb, billId: number, expected: number, target
 		db
 			.update(bills)
 			.set({ rev, updatedAt: now })
-			.where(and(eq(bills.id, billId), eq(bills.rev, expected), status ? sql`EXISTS (SELECT 1 FROM ${amendments} a WHERE a.id = ${targets[0].id} AND a.status = 'open' AND a.moderation_status IN (${SHOWN_SQL}))` : undefined)),
+			.where(and(eq(bills.id, billId), eq(bills.rev, expected), status ? sql`EXISTS (SELECT 1 FROM ${amendments} a WHERE a.id = ${targets[0].id} AND a.status = 'open' AND a.moderation_status IN (${SHOWN_SQL})) AND ${billShown}` : undefined)),
 		...chunks(targets.map((t) => t.id)).map((ids) =>
 			db
 				.update(amendments)
 				.set({ ...(status ? { status } : {}), appliedRev: rev, updatedAt: now })
-				.where(and(inArray(amendments.id, ids), status ? eq(amendments.status, 'open') : undefined, status ? shownOnly : undefined, sql`(SELECT b.rev FROM ${bills} b WHERE b.id = ${billId}) = ${rev}`))
+				.where(and(inArray(amendments.id, ids), status ? eq(amendments.status, 'open') : undefined, status ? and(shownOnly, billIdShown(billId)) : undefined, sql`(SELECT b.rev FROM ${bills} b WHERE b.id = ${billId}) = ${rev}`))
 		)
 	]);
 	const [row] = await db.select({ rev: bills.rev }).from(bills).where(eq(bills.id, billId));
@@ -171,7 +176,7 @@ async function advanceBill(db: BatchDb, billId: number, expected: number, target
 /** 取り込む。読んだ本文（revision）と本案の版が合っているときだけ。取り込めたかを返す */
 export async function acceptAmendment(db: BatchDb, actor: Actor, billId: number, amendmentId: number, revision: number, now: number) {
 	const [amendment, bill] = await Promise.all([amendmentOf(db, amendmentId, billId), billById(db, billId)]);
-	if (!amendment || !bill || isHidden(amendment.moderationStatus) || amendment.status !== 'open' || amendment.revision !== revision || amendment.baseRev !== bill.rev) return false;
+	if (!amendment || !bill || isHidden(bill.moderationStatus) || isHidden(amendment.moderationStatus) || amendment.status !== 'open' || amendment.revision !== revision || amendment.baseRev !== bill.rev) return false;
 	const rev = await advanceBill(db, billId, amendment.baseRev, [amendment], 'accepted', now);
 	if (rev === null) return false;
 	await db.insert(actions).values({ kind: 'amendment_accept', userId: actor.userId, ipHash: actor.ipHash, targetId: billId, createdAt: now });
@@ -209,11 +214,11 @@ export async function setAmendmentSupport(db: Db, actor: Actor, amendment: Amend
 			? await db.all(sql`
 				INSERT INTO ${amendmentSupports} (amendment_id, revision, user_id, created_at)
 				SELECT a.id, a.revision, ${actor.userId}, ${now} FROM ${amendments} a JOIN ${bills} b ON b.id = a.bill_id
-				WHERE a.id = ${amendment.id} AND a.status = 'open' AND a.moderation_status IN (${SHOWN_SQL}) AND a.revision = ${revision} AND a.base_rev = b.rev
+				WHERE a.id = ${amendment.id} AND a.status = 'open' AND a.moderation_status IN (${SHOWN_SQL}) AND a.revision = ${revision} AND a.base_rev = b.rev AND ${billShownIn(sql`b`)}
 				ON CONFLICT DO NOTHING RETURNING amendment_id`)
 			: await db
 					.delete(amendmentSupports)
-					.where(and(eq(amendmentSupports.amendmentId, amendment.id), eq(amendmentSupports.userId, actor.userId), eq(amendmentSupports.revision, sql`(SELECT a.revision FROM ${amendments} a WHERE a.id = ${amendment.id} AND a.moderation_status IN (${SHOWN_SQL}))`)))
+					.where(and(eq(amendmentSupports.amendmentId, amendment.id), eq(amendmentSupports.userId, actor.userId), eq(amendmentSupports.revision, sql`(SELECT a.revision FROM ${amendments} a WHERE a.id = ${amendment.id} AND a.moderation_status IN (${SHOWN_SQL}))`), billIdShown(amendment.billId)))
 					.returning({ id: amendmentSupports.amendmentId });
 	if (changed.length === 0) return { ok: true as const, changed: false };
 	await db.insert(actions).values({ kind: op === 'add' ? 'amendment_support_add' : 'amendment_support_remove', userId: actor.userId, ipHash: actor.ipHash, targetId: amendment.id, createdAt: now });
@@ -241,7 +246,7 @@ export async function castAmendmentVote(db: Db, actor: Actor, session: Session, 
 	const changed = await db.all(sql`
 		INSERT INTO ${amendmentVotes} (session_key, amendment_id, user_id, choice, created_at, updated_at)
 		SELECT a.session_key, a.id, ${actor.userId}, ${choice}, ${now}, ${now} FROM ${amendments} a JOIN ${bills} b ON b.id = a.bill_id
-		WHERE a.id = ${amendmentId} AND a.session_key = ${session.key} AND a.status = 'open' AND a.moderation_status IN (${SHOWN_SQL}) AND a.base_rev = b.rev
+		WHERE a.id = ${amendmentId} AND a.session_key = ${session.key} AND a.status = 'open' AND a.moderation_status IN (${SHOWN_SQL}) AND a.base_rev = b.rev AND ${billShownIn(sql`b`)}
 			AND (SELECT count(*) FROM ${amendmentSupports} s WHERE s.amendment_id = a.id AND s.revision = a.revision) >= ${required}
 		ON CONFLICT (session_key, amendment_id, user_id) DO UPDATE SET choice = excluded.choice, updated_at = excluded.updated_at
 		WHERE amendment_votes.choice <> excluded.choice

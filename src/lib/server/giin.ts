@@ -2,6 +2,7 @@
 import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { billLaws, billResults, billSolutions, bills, ifLaws, issues, laws, solutionReactions, solutions } from '../db/schema';
 import { LISTED, SOLUTION_SHOWN as SHOWN } from '../domain/reports';
+import { billIdShown, shownBillTitle } from './bill-visibility';
 import type { Db } from './law';
 
 /** 一覧の1ページの件数（SpMember の「もっと見る」） */
@@ -45,18 +46,19 @@ export async function originIssues(db: Db, billIds: number[]): Promise<Map<numbe
 
 /**
  * 可決して IF世界の法律になった法案の条件：結果が可決で、確認中・無効にしていない。
- * その会期にぶつかって要調整になった結果は、IF世界に入っていないので出さない（直して次の会期に可決すれば、その結果が出る。1つの法案は1行）
+ * その会期にぶつかって要調整になった結果は、IF世界に入っていないので出さない（直して次の会期に可決すれば、その結果が出る。1つの法案は1行）。非表示の法案も出さない（docs/spec/231.md の K）
  */
 const passed = and(
 	eq(billResults.outcome, 'passed'),
 	sql`NOT EXISTS (SELECT 1 FROM vote_reviews v WHERE v.session_key = ${billResults.sessionKey} AND v.bill_id = ${billResults.billId} AND v.status IN ('open', 'voided'))`,
-	sql`NOT EXISTS (SELECT 1 FROM bill_adjustments a WHERE a.session_key = ${billResults.sessionKey} AND a.bill_id = ${billResults.billId})`
+	sql`NOT EXISTS (SELECT 1 FROM bill_adjustments a WHERE a.session_key = ${billResults.sessionKey} AND a.bill_id = ${billResults.billId})`,
+	billIdShown(sql`${billResults}.bill_id`)
 );
 
 /** IF世界で可決のタブ：新しい会期の順（同じ会期は新しい法案から）。対象の法令は IF世界の法令へのリンク */
 export async function passedBills(db: Db, page: number) {
 	const rows = await db
-		.select({ id: bills.id, title: bills.title, sessionKey: billResults.sessionKey, rev: billResults.rev })
+		.select({ id: bills.id, title: shownBillTitle, sessionKey: billResults.sessionKey, rev: billResults.rev })
 		.from(billResults)
 		.innerJoin(bills, eq(bills.id, billResults.billId))
 		.where(passed)

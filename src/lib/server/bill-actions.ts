@@ -6,7 +6,9 @@ import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '../copy/ja';
 import { proposalRequirement } from '../domain/bills';
 import { billWaitUntil } from '../domain/limits';
+import { isHidden } from '../domain/reports';
 import { parseIssueId } from '../domain/issues';
+import { hiddenBillRefusal } from './bill-access';
 import { checkBillForm, FIRST_COMMITTEE, readBillForm, type BillFormErrors, type BillFormValues } from './bill-form';
 import { billById, createDraftLimited, lawTitlesOf, proposeBill, saveDraftLimited, sessionParticipants, setBillSupport, type Bill } from './bills';
 import { checkTurnstile, nowOf, refusalMessage, sessionsAt, writeGuard, type WriteUse } from './client';
@@ -33,6 +35,8 @@ export async function submitBill(event: RequestEvent, user: { id: string; create
 	if (!guard.ok) return refuse(guard.failure.status, guard.failure.data);
 	const wait = billWaitUntil(guard.actor.registeredAt, now);
 	if (wait !== null) return refuse(403, { message: ja.bill.tooNew(wait) });
+	// 要調整を直すことだけは、非表示でも提出者ができる（止めると期限切れで法案の進みが変わる。docs/spec/231.md の G）
+	if (edit && !edit.adjusting && isHidden(edit.moderationStatus)) return refuse(403, { message: ja.bill.hidden.op });
 	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) {
 		return refuse(400, { message: ja.guard.turnstileFailed });
 	}
@@ -79,13 +83,15 @@ async function billOf(event: RequestEvent) {
 	return { db, bill };
 }
 
-/** 確かめる順：ログイン → 日本から → 締め出し → 登録から7日 */
-async function billGuard(event: RequestEvent, db: Db, now: number, checkAge: boolean, use: WriteUse) {
+/** 確かめる順：ログイン → 日本から → 締め出し → 登録から7日 → 法案が非表示でない（docs/spec/231.md の G） */
+async function billGuard(event: RequestEvent, db: Db, bill: NonNullable<Bill>, now: number, checkAge: boolean, use: WriteUse) {
 	const user = requireUser(event);
 	const guard = await writeGuard(event, db, user, now, use);
 	if (!guard.ok) return { failure: fail(guard.failure.status, guard.failure.data) };
 	const wait = checkAge ? billWaitUntil(guard.actor.registeredAt, now) : null;
 	if (wait !== null) return { failure: fail(403, { message: ja.bill.support.tooNew(wait) }) };
+	const hidden = hiddenBillRefusal(bill);
+	if (hidden) return { failure: hidden };
 	return { actor: guard.actor };
 }
 
@@ -94,7 +100,7 @@ export async function supportAction(event: RequestEvent) {
 	const now = nowOf(event);
 	const form = await event.request.formData();
 	const op = form.get('op');
-	const checked = await billGuard(event, db, now, op !== 'remove', op === 'remove' ? 'settle' : 'participate');
+	const checked = await billGuard(event, db, bill, now, op !== 'remove', op === 'remove' ? 'settle' : 'participate');
 	if (checked.failure) return checked.failure;
 	const rev = parseIssueId(String(form.get('rev') ?? ''));
 	if ((op !== 'add' && op !== 'remove') || rev === null) return fail(400, { message: ja.bill.formInvalid });
@@ -117,7 +123,7 @@ export async function cosponsorAction(event: RequestEvent) {
 	const form = await event.request.formData();
 	const op = String(form.get('op') ?? '');
 	// 申し出だけが新しい参加。取り消し・承認・辞退・離脱・外すは、すでにある関係の後始末
-	const checked = await billGuard(event, db, now, op === 'request', op === 'request' ? 'participate' : 'settle');
+	const checked = await billGuard(event, db, bill, now, op === 'request', op === 'request' ? 'participate' : 'settle');
 	if (checked.failure) return checked.failure;
 	if (!(COSPONSOR_OPS as readonly string[]).includes(op)) return fail(400, { message: ja.bill.formInvalid });
 	const id = parseIssueId(String(form.get('id') ?? ''));
@@ -154,7 +160,7 @@ export async function withdrawAction(event: RequestEvent) {
 	const now = nowOf(event);
 	const form = await event.request.formData();
 	// 撤回の同意は、提出者と共同提出者の務め（議員になっても果たせるように）
-	const checked = await billGuard(event, db, now, false, 'settle');
+	const checked = await billGuard(event, db, bill, now, false, 'settle');
 	if (checked.failure) return checked.failure;
 	const op = form.get('op');
 	if ((op !== 'consent' && op !== 'cancel') || (op === 'consent' && form.get('confirm') !== 'on')) return fail(400, { message: ja.bill.formInvalid });
@@ -173,7 +179,7 @@ export async function mergeAction(event: RequestEvent) {
 	const now = nowOf(event);
 	const form = await event.request.formData();
 	const op = form.get('op');
-	const checked = await billGuard(event, db, now, op === 'create', op === 'create' ? 'participate' : 'settle');
+	const checked = await billGuard(event, db, bill, now, op === 'create', op === 'create' ? 'participate' : 'settle');
 	if (checked.failure) return checked.failure;
 	const refused = (reason: 'forbidden' | 'closed' | 'stale' | 'full') => fail(reason === 'forbidden' ? 403 : 409, { message: ja.bill.merge.refused[reason] });
 	if (op === 'create') {
@@ -198,7 +204,7 @@ export async function mergeAction(event: RequestEvent) {
 export async function resubmitAction(event: RequestEvent) {
 	const { db, bill } = await billOf(event);
 	const now = nowOf(event);
-	const checked = await billGuard(event, db, now, true, 'participate');
+	const checked = await billGuard(event, db, bill, now, true, 'participate');
 	if (checked.failure) return checked.failure;
 	if (bill.userId !== checked.actor.userId) return fail(403, { message: ja.bill.resubmit.notAuthor });
 	// 受け付けが最初の読み手でも、結果を確定して修正案を当てたあとの中身を複製する
@@ -206,6 +212,7 @@ export async function resubmitAction(event: RequestEvent) {
 	const { can } = await resubmitStateOf(db, view.bill, view.stage);
 	if (!can) return fail(409, { message: ja.bill.resubmit.closed });
 	const result = await resubmitBill(db, checked.actor, view.bill, now);
+	if (!result.ok && 'reason' in result) return fail(403, { message: ja.bill.hidden.op });
 	if (!result.ok) return fail(429, { message: refusalMessage(result.refusal) });
 	redirect(303, `/houan/${result.id}`);
 }
@@ -213,7 +220,7 @@ export async function resubmitAction(event: RequestEvent) {
 export async function proposeAction(event: RequestEvent) {
 	const { db, bill } = await billOf(event);
 	const now = nowOf(event);
-	const checked = await billGuard(event, db, now, true, 'participate');
+	const checked = await billGuard(event, db, bill, now, true, 'participate');
 	if (checked.failure) return checked.failure;
 	// 読んだ版（docs/spec/76.md 決めたこと9）。編集する人が複数なので、提出者が読んでいない版を発議しない
 	const rev = parseIssueId(String((await event.request.formData()).get('rev') ?? ''));

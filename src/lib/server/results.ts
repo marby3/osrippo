@@ -9,6 +9,7 @@ import { PAGE_SIZE } from '../domain/issues';
 import { sessionAt, type Session } from '../domain/session';
 import { billOutcome, billStage, quorumRequirement, SETTLE_GRACE } from '../domain/votes';
 import { amendmentLawTitleSql, settleAmendments } from './amendments';
+import { shownBillTitle } from './bill-visibility';
 import { billById, sessionParticipants, type Bill } from './bills';
 import { settleElection } from './chairs';
 import { adjustmentOf, adjustmentRowOf, applySession, ifPlacesOf, importReal, notifyConflicts } from './if-world';
@@ -303,7 +304,7 @@ export async function pendingReviews(db: Db, staffUserId: string, role: StaffRol
 			sessionKey: voteReviews.sessionKey,
 			signals: voteReviews.signals,
 			detail: voteReviews.detail,
-			title: bills.title,
+			title: shownBillTitle,
 			yes: billResults.yes,
 			no: billResults.no,
 			abstain: billResults.abstain,
@@ -352,7 +353,7 @@ export async function reviewLogPage(db: Db, page: number) {
 	const rows = await db
 		.select({
 			billId: voteReviews.billId,
-			title: bills.title,
+			title: shownBillTitle,
 			signals: voteReviews.signals,
 			status: voteReviews.status,
 			role: voteReviews.decidedRole,

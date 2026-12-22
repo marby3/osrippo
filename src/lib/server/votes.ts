@@ -7,6 +7,7 @@ import { voterCutoff } from '../domain/launch';
 import { checkVote, DAY, LIMITS } from '../domain/limits';
 import type { Session } from '../domain/session';
 import { ASSIGNMENT_COUNT, drawAssignments, VOTE_PAGE_SIZE, type VoteChoice, type VoteCounts } from '../domain/votes';
+import { shownBillTitle } from './bill-visibility';
 import { savedBill } from './bills';
 import { refuse, type Actor } from './issues';
 import type { Db } from './law';
@@ -82,7 +83,7 @@ export async function assignedBills(db: Db, userId: string, session: Session, pr
 export async function assignmentRows(db: Db, userId: string, session: Session, previous: Session, now: number, random: () => number) {
 	await assignedBills(db, userId, session, previous, now, random);
 	return db
-		.select({ id: bills.id, title: bills.title, choice: votes.choice })
+		.select({ id: bills.id, title: shownBillTitle, choice: votes.choice })
 		.from(voteAssignments)
 		.innerJoin(bills, eq(bills.id, voteAssignments.billId))
 		.leftJoin(votes, and(eq(votes.sessionKey, voteAssignments.sessionKey), eq(votes.billId, voteAssignments.billId), eq(votes.userId, voteAssignments.userId)))
@@ -93,7 +94,7 @@ export async function assignmentRows(db: Db, userId: string, session: Session, p
 /** この会期に採決する法案のうち、割り当てのほかの法案と、それぞれに入れた票 */
 export async function otherBillsInVote(db: Db, userId: string, session: Session, previous: Session, page: number) {
 	const rows = await db
-		.select({ id: bills.id, title: bills.title, choice: votes.choice })
+		.select({ id: bills.id, title: shownBillTitle, choice: votes.choice })
 		.from(bills)
 		.leftJoin(votes, and(eq(votes.sessionKey, session.key), eq(votes.billId, bills.id), eq(votes.userId, userId)))
 		.where(

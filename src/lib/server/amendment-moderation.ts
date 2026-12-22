@@ -7,6 +7,7 @@ import { articleLabel, type Paragraph } from '../domain/law';
 import { LIMITS } from '../domain/limits';
 import { countsTowardHide, HIDE_THRESHOLD, isHidden, POST_HIDDEN, type HideReason, type IssueStatus, type SolutionReportReason } from '../domain/reports';
 import { amendmentLawTitleSql } from './amendments';
+import { shownBillTitle } from './bill-visibility';
 import { textOf } from './bills';
 import { staffRoleOf } from './chairs';
 import { refuse, type Actor } from './issues';
@@ -130,7 +131,7 @@ export async function reportedAmendments(db: Db, staff: Staff, focus: number | n
 			moderationStatus: amendments.moderationStatus,
 			status: amendments.status,
 			billId: amendments.billId,
-			billTitle: bills.title,
+			billTitle: shownBillTitle,
 			total: count(amendmentReports.id),
 			counted: countedReports(sql`${amendments}.id`),
 			attack: reasonCount('attack'),

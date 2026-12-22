@@ -6,6 +6,7 @@ import { EVALUATION_KINDS, type EvaluationKind } from '../domain/evaluations';
 import { QUESTION_PAGE_SIZE, STANCE_CHANGES, type PostKind, type BillRole, type PostRole, type Stance } from '../domain/posts';
 import { POST_SHOWN } from '../domain/reports';
 import type { Session } from '../domain/session';
+import { billIdShown } from './bill-visibility';
 import { supportRev } from './bills';
 import { pressedOnBill, stanceNow } from './evaluations';
 import { POST_SHOWN_SQL } from './post-status';
@@ -43,7 +44,7 @@ export async function questionOf(db: Db, questionId: number, billId: number, ses
 
 /**
  * 上限を確かめて書く。writerRole は書く人の役割（posts.role は答弁だけに入れるので別に受け取る）。書いた時点の立場を残す（docs/spec/67.md 決めたこと6）。
- * 答弁と補足は親の質疑が表示中のときだけ入る1文で書く（確かめたあとに非表示になっても、隠れた質疑の下に増えない。docs/spec/80.md）。入らなければ id は null で、記録を足さない
+ * 法案が表示中で（docs/spec/231.md の G）、答弁と補足は親の質疑も表示中のときだけ入る1文で書く（確かめたあとに非表示になっても、隠れた質疑の下に増えない。docs/spec/80.md）。入らなければ id は null で、記録を足さない
  */
 export async function createPost(
 	db: Db,
@@ -63,17 +64,12 @@ export async function createPost(
 	const stance = stanceNow(post.sessionKey, post.billId, actor.userId, writerRole);
 	// 本文が触れている条（条のリンク元。Issue #166）。引くのは書く前、入れるのは書いたあと
 	const touched = await articlesTouchedBy(db, [post.body]);
-	const [row] =
-		post.parentId === null
-			? await db
-					.insert(posts)
-					.values({ ...post, userId: actor.userId, createdAt: now, stance })
-					.returning({ id: posts.id })
-			: await db
-					.insert(posts)
-					// 全列を schema.ts の順に並べる（列を足すとここも直す）。末尾の6つは status_* と merged_into
-					.select(sql`SELECT NULL, ${post.billId}, ${post.sessionKey}, ${post.kind}, ${post.parentId}, ${actor.userId}, ${post.role}, ${post.body}, 'visible', ${now}, ${stance}, NULL, NULL, NULL, NULL, NULL, NULL WHERE EXISTS (SELECT 1 FROM posts q WHERE q.id = ${post.parentId} AND q.status IN (${POST_SHOWN_SQL}))`)
-					.returning({ id: posts.id });
+	const parentShown = post.parentId === null ? undefined : sql` AND EXISTS (SELECT 1 FROM posts q WHERE q.id = ${post.parentId} AND q.status IN (${POST_SHOWN_SQL}))`;
+	const [row] = await db
+		.insert(posts)
+		// 全列を schema.ts の順に並べる（列を足すとここも直す）。末尾の6つは status_* と merged_into
+		.select(sql`SELECT NULL, ${post.billId}, ${post.sessionKey}, ${post.kind}, ${post.parentId}, ${actor.userId}, ${post.role}, ${post.body}, 'visible', ${now}, ${stance}, NULL, NULL, NULL, NULL, NULL, NULL WHERE ${billIdShown(post.billId)}${parentShown}`)
+		.returning({ id: posts.id });
 	if (!row) return { ok: true as const, id: null };
 	await db.insert(actions).values({ kind: POST_ACTION[post.kind], userId: actor.userId, ipHash: actor.ipHash, targetId: post.billId, createdAt: now });
 	await saveLawRefs(db, 'post', row.id, touched);
@@ -183,10 +179,10 @@ export async function setStance(db: Db, actor: Actor, bill: { id: number }, sess
 		stance === 'undecided'
 			? await db.all(sql`
 				UPDATE ${stances} SET stance = 'undecided', changes = changes + 1, updated_at = ${now}
-				WHERE session_key = ${session.key} AND bill_id = ${bill.id} AND user_id = ${actor.userId} AND stance <> 'undecided' AND changes < ${STANCE_CHANGES}
+				WHERE session_key = ${session.key} AND bill_id = ${bill.id} AND user_id = ${actor.userId} AND stance <> 'undecided' AND changes < ${STANCE_CHANGES} AND ${billIdShown(bill.id)}
 				RETURNING changes`)
 			: await db.all(sql`
-				INSERT INTO ${stances} (session_key, bill_id, user_id, stance, changes, updated_at) VALUES (${session.key}, ${bill.id}, ${actor.userId}, ${stance}, 0, ${now})
+				INSERT INTO ${stances} (session_key, bill_id, user_id, stance, changes, updated_at) SELECT ${session.key}, ${bill.id}, ${actor.userId}, ${stance}, 0, ${now} WHERE ${billIdShown(bill.id)}
 				ON CONFLICT (session_key, bill_id, user_id) DO UPDATE SET stance = excluded.stance, changes = stances.changes + 1, updated_at = excluded.updated_at
 				WHERE stances.stance <> excluded.stance AND stances.changes < ${STANCE_CHANGES}
 				RETURNING changes`);

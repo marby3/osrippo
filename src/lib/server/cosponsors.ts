@@ -4,6 +4,7 @@ import { actions, billCosponsors, billSupports, user } from '../db/schema';
 import { COSPONSOR_MAX } from '../domain/bills';
 import { checkBillCosponsor, DAY } from '../domain/limits';
 import { answererRole, type BillRole } from '../domain/posts';
+import { billShown, billShownIn } from './bill-visibility';
 import type { Bill } from './bills';
 import { refuse, type Actor } from './issues';
 import type { BatchDb, Db } from './law';
@@ -94,7 +95,7 @@ export async function requestCosponsor(db: Db, actor: Actor, bill: BillLike, now
 	if (refusal) return refuse(db, actor, refusal, now);
 	const added = await db
 		.insert(billCosponsors)
-		.select(sql`SELECT NULL, id, ${actor.userId}, 'requested', ${now}, NULL FROM bills WHERE id = ${bill.id} AND status = 'draft' AND rev > 0 AND user_id <> ${actor.userId}`)
+		.select(sql`SELECT NULL, id, ${actor.userId}, 'requested', ${now}, NULL FROM bills WHERE id = ${bill.id} AND status = 'draft' AND rev > 0 AND user_id <> ${actor.userId} AND ${billShown}`)
 		.onConflictDoNothing()
 		.returning({ id: billCosponsors.id });
 	if (added.length === 0) return closed('closed');
@@ -106,7 +107,8 @@ export async function requestCosponsor(db: Db, actor: Actor, bill: BillLike, now
 /** 申し出の行の人 */
 const seatUser = (rowId: number) => sql`SELECT user_id FROM bill_cosponsors WHERE id = ${rowId}`;
 
-const stillDraft = (billId: number) => sql`EXISTS (SELECT 1 FROM bills b WHERE b.id = ${billId} AND b.status = 'draft')`;
+/** 下書きのままで、非表示でない（docs/spec/231.md の G） */
+const stillDraft = (billId: number) => sql`EXISTS (SELECT 1 FROM bills b WHERE b.id = ${billId} AND b.status = 'draft' AND ${billShownIn(sql`b`)})`;
 
 /** 本人が申し出を取り下げる（行を消すので、また申し出られる） */
 export async function cancelCosponsorRequest(db: Db, actor: Actor, bill: BillLike) {
@@ -144,7 +146,7 @@ export async function decideCosponsor(db: BatchDb, actor: Actor, bill: BillLike,
 		return { ok: true };
 	}
 	if (row?.status !== 'requested') return { ok: false, reason: 'closed' };
-	const [draft] = await db.all<unknown[]>(sql`SELECT 1 FROM bills WHERE id = ${bill.id} AND status = 'draft'`);
+	const [draft] = await db.all<unknown[]>(sql`SELECT 1 FROM bills WHERE id = ${bill.id} AND status = 'draft' AND ${billShown}`);
 	return { ok: false, reason: draft ? 'full' : 'closed' };
 }
 

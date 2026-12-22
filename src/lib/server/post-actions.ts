@@ -9,7 +9,7 @@ import { parseIssueId } from '../domain/issues';
 import { billWaitUntil } from '../domain/limits';
 import { isHidden, validateSolutionReport } from '../domain/reports';
 import { parseStance, postRoleOf, postWindowOpen, stanceOpen, validatePost, type PostKind } from '../domain/posts';
-import { billById } from './bills';
+import { billById, type Bill } from './bills';
 import { checkTurnstile, nowOf, refusalMessage, sessionsAt, writeGuard } from './client';
 import { evaluationTarget, recordViews, setEvaluation } from './evaluations';
 import { billRoleOf } from './cosponsors';
@@ -35,14 +35,15 @@ export function progressOf(bill: { status: 'draft' | 'proposed' | 'withdrawn'; p
 	return { progress: billProgress(bill, now, minutes), session: referralSession(bill.proposedAt ?? now, minutes) };
 }
 
-/** 書く人の確かめ：ログイン → 国 → 締め出し → 登録から7日 → Turnstile */
-async function writer(event: RequestEvent, db: Parameters<typeof writeGuard>[1], billId: number, now: number, form: FormData, keep: Record<string, unknown>) {
+/** 書く人の確かめ：ログイン → 国 → 締め出し → 登録から7日 → 法案が非表示でない（docs/spec/231.md の G） → Turnstile */
+async function writer(event: RequestEvent, db: Parameters<typeof writeGuard>[1], bill: NonNullable<Bill>, now: number, form: FormData, keep: Record<string, unknown>) {
 	const user = event.locals.user;
-	if (!user) redirect(303, `/login?next=${encodeURIComponent(questionsPath(billId))}`);
+	if (!user) redirect(303, `/login?next=${encodeURIComponent(questionsPath(bill.id))}`);
 	const guard = await writeGuard(event, db, user, now, 'speak');
 	if (!guard.ok) return { failure: fail(guard.failure.status, { ...guard.failure.data, ...keep }) };
 	const wait = billWaitUntil(guard.actor.registeredAt, now);
 	if (wait !== null) return { failure: fail(403, { message: ja.post.tooNew(wait), ...keep }) };
+	if (isHidden(bill.moderationStatus)) return { failure: fail(403, { message: ja.bill.hidden.op, ...keep }) };
 	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) {
 		return { failure: fail(400, { message: ja.guard.turnstileFailed, ...keep }) };
 	}
@@ -55,7 +56,7 @@ export async function questionAction(event: RequestEvent) {
 	const now = nowOf(event);
 	const form = await event.request.formData();
 	const body = String(form.get('body') ?? '');
-	const checked = await writer(event, db, bill.id, now, form, { body });
+	const checked = await writer(event, db, bill, now, form, { body });
 	if (checked.failure) return checked.failure;
 	const input = validatePost('question', body);
 	if (!input.ok) return fail(400, { error: input.error, body });
@@ -65,6 +66,8 @@ export async function questionAction(event: RequestEvent) {
 	const writerRole = await billRoleOf(db, bill, userId);
 	const result = await createPost(db, checked.actor, { billId: bill.id, sessionKey: session.key, kind: 'question', parentId: null, role: null, body: input.body }, now, writerRole);
 	if (!result.ok) return fail(429, { message: refusalMessage(result.refusal), body });
+	// 確かめたあとに法案が隠れた
+	if (result.id === null) return fail(403, { message: ja.bill.hidden.op, body });
 	redirect(303, questionsPath(bill.id));
 }
 
@@ -76,7 +79,7 @@ async function replyAction(event: RequestEvent, kind: Extract<PostKind, 'answer'
 	const body = String(form.get('body') ?? '');
 	const questionId = parseIssueId(String(form.get('question') ?? ''));
 	const keep = { question: questionId, body };
-	const checked = await writer(event, db, bill.id, now, form, keep);
+	const checked = await writer(event, db, bill, now, form, keep);
 	if (checked.failure) return checked.failure;
 	if (questionId === null) error(400);
 	const input = validatePost(kind, body);
@@ -113,6 +116,7 @@ export async function stanceAction(event: RequestEvent) {
 	const form = await event.request.formData();
 	const guard = await writeGuard(event, db, user, now, 'participate');
 	if (!guard.ok) return fail(guard.failure.status, { stanceMessage: guard.failure.data.message });
+	if (isHidden(bill.moderationStatus)) return fail(403, { stanceMessage: ja.bill.hidden.op });
 	const stance = parseStance(form.has('stance') ? String(form.get('stance')) : null);
 	if (!stance) error(400);
 	const { progress, session } = progressOf(bill, now);
@@ -134,6 +138,7 @@ export async function evaluationAction(event: RequestEvent) {
 	if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, ...keep });
 	const wait = billWaitUntil(guard.actor.registeredAt, now);
 	if (wait !== null) return fail(403, { message: ja.post.tooNew(wait), ...keep });
+	if (isHidden(bill.moderationStatus)) return fail(403, { message: ja.bill.hidden.op, ...keep });
 	const kind = parseEvaluationKind(form.has('kind') ? String(form.get('kind')) : null);
 	const op = parseEvaluationOp(form.has('op') ? String(form.get('op')) : null);
 	if (postId === null || kind === null || op === null) error(400);
@@ -184,7 +189,7 @@ export async function readAction(event: RequestEvent) {
 	const form = await event.request.formData();
 	const guard = await writeGuard(event, db, user, now, 'read');
 	if (!guard.ok) return fail(guard.failure.status);
-	if (billWaitUntil(guard.actor.registeredAt, now) !== null) return fail(403);
+	if (billWaitUntil(guard.actor.registeredAt, now) !== null || isHidden(bill.moderationStatus)) return fail(403);
 	const raw = form.getAll('post');
 	if (raw.length === 0 || raw.length > READ_BATCH) error(400);
 	const ids = raw.map((v) => parseIssueId(String(v)));
