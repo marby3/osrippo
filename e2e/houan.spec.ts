@@ -1,6 +1,6 @@
 // Issue #46 法案を書く画面と法案のページ（改正・廃止）。表とルールは docs/spec/45.md
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { billPath, billRequest, issueWithSolutions as solutions, newUser, solutionStaffRequest, staffRequest, stubTurnstile, type BillForm as Form } from './helpers';
+import { accountAgeApplies, type BillForm as Form, billPath, billRequest, issueWithSolutions as solutions, newUser, solutionStaffRequest, staffRequest, stubTurnstile } from './helpers';
 import { readFileSync } from 'node:fs';
 
 const contexts: BrowserContext[] = [];
@@ -105,6 +105,7 @@ test('基準1：解決策から書き始める。同じ課題の解決策を足�
 });
 
 test('基準2：登録から7日たっていないアカウントには、いつから書けるかを出し、送っても保存しない', async ({ browser }, info) => {
+	test.skip(!accountAgeApplies(info), '公開月は、登録から7日の待ちがない');
 	const p = info.project.name;
 	const s = stamp();
 	const a = await user(browser, `h2-a-${p}-${s}`, ip(p, 2, 1));

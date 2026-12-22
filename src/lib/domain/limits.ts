@@ -1,4 +1,5 @@
 // レート制限と締め出しの判定（設計書 docs/spec/25.md 決めたこと10・11）。時刻は引数で受け取る
+import { isLaunchAt, LAUNCH_START } from './launch';
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
@@ -9,6 +10,8 @@ export const LIMITS = {
 	postPerAccount: 5,
 	/** 登録から24時間のアカウント（Tailnet Lock の考え方） */
 	postPerNewAccount: 1,
+	/** 同じく、公開月だけ（docs/spec/228.md 決めたこと4） */
+	postPerNewAccountAtLaunch: 3,
 	/** 課題の投稿：1回線24時間 */
 	postPerIp: 20,
 	/** 「わかる」：1アカウント24時間（付けるのも外すのも1回） */
@@ -101,7 +104,8 @@ export type RefusalKind =
 	| 'want-day'
 	| 'want-burst'
 	| 'want-ip';
-export type Refusal = { kind: RefusalKind; retryAt?: number };
+/** max は、時期で変わる上限の数（登録したばかりの課題の上限） */
+export type Refusal = { kind: RefusalKind; retryAt?: number; max?: number };
 
 /** 違反に数えるか。回線ごとの上限は同じ回線の別の人のせいで当たることがあり、登録したばかりの上限は試しているうちに締め出されないよう、数えない */
 export const COUNTS_AS_VIOLATION: Record<RefusalKind, boolean> = {
@@ -159,19 +163,22 @@ function checkPosting(
 		// 次に書けるのは、上限を超えないところまで古い投稿が24時間より前になるときか、登録から24時間たつときの早いほう
 		const sorted = [...c.accountPostTimes].sort((a, b) => a - b);
 		const retryAt = Math.min(sorted[sorted.length - limits.perNew] + DAY, c.registeredAt + DAY);
-		return { kind: kinds.new, retryAt };
+		return { kind: kinds.new, retryAt, max: limits.perNew };
 	}
 	if (c.accountPostTimes.length >= limits.perAccount) return { kind: kinds.account };
 	if (c.ipPosts >= limits.perIp) return { kind: kinds.ip };
 	return null;
 }
 
+/** 登録から24時間のアカウントが、24時間に書ける課題の数 */
+export const newAccountPosts = (now: number) => (isLaunchAt(now) ? LIMITS.postPerNewAccountAtLaunch : LIMITS.postPerNewAccount);
+
 /** 課題の投稿。accountPostTimes はそのアカウントの直近24時間の投稿の時刻 */
 export const checkPost = (c: PostCounts, now: number) =>
 	checkPosting(
 		c,
 		now,
-		{ perNew: LIMITS.postPerNewAccount, perAccount: LIMITS.postPerAccount, perIp: LIMITS.postPerIp },
+		{ perNew: newAccountPosts(now), perAccount: LIMITS.postPerAccount, perIp: LIMITS.postPerIp },
 		{ new: 'post-new', account: 'post-account', ip: 'post-ip' }
 	);
 
@@ -230,10 +237,13 @@ export const checkBillCosponsor = (c: { accountDay: number }): Refusal | null =>
 export const checkBillSave = (c: { accountSaves: number }): Refusal | null =>
 	c.accountSaves >= LIMITS.billSavePerAccount ? { kind: 'bill-save-account' } : null;
 
-/** 登録から7日たっていなければ、法案を書けるようになる時刻。たっていれば null */
+/** 登録から7日たっていなければ、法案を書けるようになる時刻。たっていれば null。公開月は待たない（docs/spec/228.md 決めたこと3） */
 export function billWaitUntil(registeredAt: number, now: number): number | null {
+	if (isLaunchAt(now)) return null;
 	const at = registeredAt + LIMITS.billAccountAge;
-	return now < at ? at : null;
+	if (now >= at) return null;
+	// 7日たつ前に公開月が始まるなら、その始まりから
+	return now < LAUNCH_START ? Math.min(at, LAUNCH_START) : at;
 }
 
 /** 賛同。selfAddedRecently は、そのアカウントが24時間のうちにこの法案へ賛同したことがあるか（どの回線からでも。保存のあとに賛同し直せるように） */

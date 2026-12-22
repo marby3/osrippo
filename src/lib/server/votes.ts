@@ -3,6 +3,7 @@
 import { and, asc, count, eq, gt, gte, lt, ne, sql } from 'drizzle-orm';
 import { actions, amendmentVotes, bills, user, voteAssignments, votes } from '../db/schema';
 import { PARTICIPANT_KINDS } from '../domain/bills';
+import { voterCutoff } from '../domain/launch';
 import { checkVote, DAY, LIMITS } from '../domain/limits';
 import type { Session } from '../domain/session';
 import { ASSIGNMENT_COUNT, drawAssignments, VOTE_PAGE_SIZE, type VoteChoice, type VoteCounts } from '../domain/votes';
@@ -12,14 +13,14 @@ import type { Db } from './law';
 import { legislatorAt } from './verifications';
 
 /**
- * 投票資格の条件：会期の始まりより前に登録し、その前に今月の参加者に数える行動がある。user の行を読む問い合わせの中で使う（isEligibleVoter と tallyVotes で共通）。
+ * 投票資格の条件：会期の始まり（公開月だけは採決の始まり。docs/spec/228.md）より前に登録し、その前に今月の参加者に数える行動がある。user の行を読む問い合わせの中で使う（isEligibleVoter と tallyVotes で共通）。
  * 副問い合わせの中の列と混ざらないよう、列は別名か表の名前を付けて書く（drizzle の ${table.col} は表名なしの列名になる）
  */
 const eligible = (session: Session) =>
-	sql`(${user}.created_at < ${session.startsAt} AND EXISTS (SELECT 1 FROM ${actions} a WHERE a.user_id = ${user}.id AND a.kind IN (${sql.join(
+	sql`(${user}.created_at < ${voterCutoff(session)} AND EXISTS (SELECT 1 FROM ${actions} a WHERE a.user_id = ${user}.id AND a.kind IN (${sql.join(
 		PARTICIPANT_KINDS.map((k) => sql`${k}`),
 		sql`, `
-	)}) AND a.created_at < ${session.startsAt}))`;
+	)}) AND a.created_at < ${voterCutoff(session)}))`;
 
 /** 投票資格があるか。session は付託先の会期 */
 export async function isEligibleVoter(db: Db, userId: string, session: Session): Promise<boolean> {

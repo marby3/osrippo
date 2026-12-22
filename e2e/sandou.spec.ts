@@ -1,6 +1,6 @@
 // Issue #49 賛同と発議（設計書 docs/spec/49.md）。人数と会期の組み合わせは src/lib/db/bill-supports.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
+import { accountAgeApplies, billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -58,6 +58,7 @@ test('基準1：ほかの人は賛同して取り消せる。ログインして�
 });
 
 test('基準2：登録から7日たっていなければ、いつから賛同できるかを出し、送っても賛同にも発議にもならない', async ({ browser }, info) => {
+	test.skip(!accountAgeApplies(info), '公開月は、登録から7日の待ちがない');
 	const p = info.project.name;
 	const s = stamp();
 	const { bill } = await draftBy(browser, `s2-a-${p}-${s}`, ip(p, 2, 1), `s2-${p}-${s}`);

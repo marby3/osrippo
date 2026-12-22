@@ -1,6 +1,6 @@
 // Issue #66 質疑・答弁・補足と自分の考え（設計書 docs/spec/66.md）。回数の上限の DB の側は src/lib/db/posts.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
+import { accountAgeApplies, billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -118,12 +118,14 @@ test('基準2：登録から7日たった人が3週目に質疑を書ける。�
 	await expect(q.page.getByRole('link', { name: '質疑を書く' })).toHaveCount(0);
 	expect((await questionRequest(q.page, bill, '遅すぎる質疑')).status()).toBe(409);
 
-	const fresh = await user(browser, ip(w, 2, 6), at(month, 15), `n-${label}`, 6);
-	// x-test-now の月では登録から7日を過ぎるので、本当の時刻で確かめる
-	await fresh.page.context().setExtraHTTPHeaders({ 'x-test-ip': ip(w, 2, 6) });
-	await fresh.page.goto(`${qa(bill)}/kaku`);
-	await expect(fresh.page.getByLabel('質疑の内容')).toHaveCount(0);
-	expect((await questionRequest(fresh.page, bill, '新しいアカウントの質疑')).status()).toBe(403);
+	if (accountAgeApplies(info)) {
+		const fresh = await user(browser, ip(w, 2, 6), at(month, 15), `n-${label}`, 6);
+		// x-test-now の月では登録から7日を過ぎるので、本当の時刻で確かめる
+		await fresh.page.context().setExtraHTTPHeaders({ 'x-test-ip': ip(w, 2, 6) });
+		await fresh.page.goto(`${qa(bill)}/kaku`);
+		await expect(fresh.page.getByLabel('質疑の内容')).toHaveCount(0);
+		expect((await questionRequest(fresh.page, bill, '新しいアカウントの質疑')).status()).toBe(403);
+	}
 });
 
 test('基準3：提出者と賛同者が答弁でき、役割だけが出て「答弁待ち」が消える。ほかの人と自分の質疑は断る。書いた人の番号はデータにない', async ({ browser }, info) => {

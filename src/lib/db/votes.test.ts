@@ -7,7 +7,7 @@ import type { Db } from '../server/law';
 import { sessionParticipants } from '../server/bills';
 import { assignedBills, billsInVote, castVote, isEligibleVoter, tallyVotes, voteLimit } from '../server/votes';
 import { referralSession } from '../domain/bills';
-import { drawAssignments } from '../domain/votes';
+import { billOutcome, drawAssignments, quorumRequirement } from '../domain/votes';
 import { sessionAt, type Session } from '../domain/session';
 
 let sqlite: DatabaseSync;
@@ -287,4 +287,33 @@ test('Issue #70 基準9：票の上限。1アカウント24時間に100回と5�
 	add(neighbor, line.ipHash, now - HOUR_AGO, 1);
 	expect(await voteLimit(db, line, now)).toEqual({ ok: false, refusal: { kind: 'vote-ip' } });
 	expect(violations(line.userId)).toBe(0);
+});
+
+test('Issue #228 基準2・4：公開月は、1月22日 0:00 より前に登録と行動をした人の票を数える。2月に数え直しても変わらない', async () => {
+	clearVotes();
+	const [january, february] = [monthOf('2027-01'), monthOf('2027-02')];
+	const cutoff = jst('2027-01-22T00:00:00');
+	const author = addUser();
+	const bill = addBill(author, jst('2027-01-10T00:00:00'));
+	const joined = (registeredAt: number, actedAt: number) => {
+		const id = addUser(registeredAt);
+		action('support_add', id, actedAt);
+		return id;
+	};
+	const counted = Array.from({ length: 10 }, () => joined(cutoff - 1, cutoff - 1));
+	const reference = [joined(cutoff, cutoff), joined(cutoff - 1, cutoff)];
+	for (const userId of [...counted, ...reference]) {
+		expect(await castVote(db, { userId, registeredAt: 0, ipHash: 'x' }, january, previousOf(january), bill, 'yes', inVote(january), first)).toBe(true);
+	}
+	const expected = { counted: { yes: 10, no: 0, abstain: 0 }, reference: { yes: 2, no: 0, abstain: 0 } };
+	expect(await tallyVotes(db, january, bill)).toEqual(expected);
+	expect(billOutcome(expected.counted, quorumRequirement(0))).toBe('passed');
+
+	// 2月の資格は、ふだんどおり会期の始まりが区切り
+	const late = joined(february.startsAt, february.startsAt);
+	expect(await isEligibleVoter(db, counted[0], february)).toBe(true);
+	expect(await isEligibleVoter(db, late, february)).toBe(false);
+	// 2月の行動が増えても、1月の票の数え方は同じ
+	for (const userId of reference) action('issue_post', userId, february.startsAt + 1);
+	expect(await tallyVotes(db, january, bill)).toEqual(expected);
 });

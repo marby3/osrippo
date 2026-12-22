@@ -1,6 +1,6 @@
 // Issue #67 評価のボタンと読んだ記録（設計書 docs/spec/67.md）。立場・スコア・上限は src/lib/db/evaluations.test.ts と src/lib/domain/evaluations.test.ts
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
+import { accountAgeApplies, billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -268,6 +268,7 @@ test('基準3：登録から7日未満の人にはボタンも説明文も出ず
 	const daysSince = (day: number) => Math.ceil((Date.now() - Date.parse(at(month, day))) / 86_400_000);
 	const { bill, label } = await proposed(browser, w, 4, month, daysSince(5) + 8);
 	const now = at(month, 15);
+	test.skip(!accountAgeApplies(info, Date.parse(now)), '公開月は、登録から7日の待ちがない');
 	const q = await user(browser, ip(w, 4, 5), now, `q-${label}`, daysSince(5) + 8);
 	const text = `新しい人が見る質疑 ${label}`;
 	const id = await writeQuestion(q.page, bill, text);

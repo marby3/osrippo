@@ -1,6 +1,6 @@
 // Issue #181：答弁イベントの質問と答弁。告知と一覧は e2e/toben.spec.ts（#153）
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { ORIGIN, issueWithSolutions, loginAs, stubTurnstile } from './helpers';
+import { accountAgeApplies, issueWithSolutions, loginAs, ORIGIN, stubTurnstile } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -140,11 +140,13 @@ test('基準1：告知から開始までは参加者が質問を書ける。1人
 	const path = await announce(p.page, { id: issueId, title: `質問を受ける回 ${tag}`, starts: day(5, '14:00').local, ends: day(5, '15:00').local });
 
 	// 登録から7日たっていない人は書けない（いつから書けるかを出す）
-	const fresh = await user(browser, w, 'f', day(1).at, { days: 0 });
-	await fresh.page.goto(path);
-	await expect(questions(fresh.page)).toContainText(/登録から7日たつと、答弁イベントに質問を書けます。\d+月\d+日 \d+時\d{2}分から書けます。/);
-	await expect(questions(fresh.page).getByRole('button', { name: '質問を送る' })).toHaveCount(0);
-	expect((await post(fresh.page, `${path}?/ask`, { body: `新しい人の質問 ${tag}`, 'cf-turnstile-response': 'test-pass' })).status()).toBe(403);
+	if (accountAgeApplies(info)) {
+		const fresh = await user(browser, w, 'f', day(1).at, { days: 0 });
+		await fresh.page.goto(path);
+		await expect(questions(fresh.page)).toContainText(/登録から7日たつと、答弁イベントに質問を書けます。\d+月\d+日 \d+時\d{2}分から書けます。/);
+		await expect(questions(fresh.page).getByRole('button', { name: '質問を送る' })).toHaveCount(0);
+		expect((await post(fresh.page, `${path}?/ask`, { body: `新しい人の質問 ${tag}`, 'cf-turnstile-response': 'test-pass' })).status()).toBe(403);
+	}
 
 	// 400字を超えると断る。Turnstile がなければ断る
 	await a.setNow(day(1).at);

@@ -578,3 +578,21 @@ test('基準7：代行の7日、操作で止まる、解任と締め出しはす
 	expect(await staffRoleOf(w.db, w.addUser(), t9, null)).toBe(null);
 	expect(await chairPanelOf(w.db, COMMITTEE, alone, t9)).toMatchObject({ directors: [], acting: false, recalled: true });
 });
+
+test('Issue #228 基準3：公開月に登録した人も委員長選挙に投票でき、2月の委員長が決まる', async () => {
+	const w = world();
+	const january = monthOf('2027-01');
+	const cutoff = jst('2027-01-22T00:00:00');
+	const joined = (at: number) => {
+		const id = w.addUser();
+		w.sqlite.prepare('UPDATE user SET created_at = ? WHERE id = ?').run(at, id);
+		w.sqlite.prepare("INSERT INTO actions (kind, user_id, ip_hash, created_at) VALUES ('issue_post', ?, 'x', ?)").run(id, at);
+		return id;
+	};
+	const candidate = await w.stand(january, joined(jst('2027-01-05T00:00:00')));
+	const cast = (userId: string) => castChairVote(w.db, w.actorOf(userId), COMMITTEE, january, w.candidateId(january, candidate), january.voteAt + 1);
+	expect(await cast(joined(cutoff - 1))).toEqual({ ok: true });
+	expect(await cast(joined(cutoff))).toEqual({ ok: false, reason: 'ineligible' });
+	await settleElection(w.db, COMMITTEE, january, january.endsAt + 120_000, first, null);
+	expect(w.terms(nextOf(january))).toEqual([{ userId: candidate, role: 'chair', rank: 0 }]);
+});
