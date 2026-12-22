@@ -17,14 +17,18 @@ test('基準5：1月は、待たずに書けることと、1月21日までの登
 		]) {
 			await setNow(now);
 			await u.page.goto('/houan/kakikata');
-			await expect(main.getByText('登録から7日たってから')).toBeVisible();
 			await expect(main.getByText(NOTE)).toHaveCount(january ? 1 : 0);
+			await expect(main.getByText('法案を書けるのは、登録から7日たってからです')).toHaveCount(january ? 0 : 1);
 
 			await u.page.goto('/saiketsu');
-			await expect(main.getByText('このアカウントの票は参考の票として数えます')).toContainText(january ? '1月21日までに登録し' : '会期が始まる前日までに登録し');
+			const standing = main.getByText('このアカウントの票は参考の票として数えます');
+			await expect(standing).toContainText(january ? '1月21日までに登録し' : '会期が始まる前日までに登録し');
+			await expect(standing).not.toContainText(january ? '会期が始まる前日' : '1月21日');
 
 			const res = await billRequest(u.page, '/iinkai?/vote', { candidate: '1', 'cf-turnstile-response': 'test-pass' });
-			expect(await res.text()).toContain(january ? '1月21日までに登録し' : '会期が始まる前に登録し');
+			const body = await res.text();
+			expect(body).toContain(january ? '1月21日までに登録し' : '会期が始まる前に登録し');
+			expect(body).not.toContain(january ? '会期が始まる前に登録し' : '1月21日までに登録し');
 		}
 	} finally {
 		await u.context.close();

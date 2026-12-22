@@ -583,16 +583,17 @@ test('Issue #228 基準3：公開月に登録した人も委員長選挙に投�
 	const w = world();
 	const january = monthOf('2027-01');
 	const cutoff = jst('2027-01-22T00:00:00');
-	const joined = (at: number) => {
+	const joined = (at: number, actedAt = at) => {
 		const id = w.addUser();
 		w.sqlite.prepare('UPDATE user SET created_at = ? WHERE id = ?').run(at, id);
-		w.sqlite.prepare("INSERT INTO actions (kind, user_id, ip_hash, created_at) VALUES ('issue_post', ?, 'x', ?)").run(id, at);
+		w.sqlite.prepare("INSERT INTO actions (kind, user_id, ip_hash, created_at) VALUES ('issue_post', ?, 'x', ?)").run(id, actedAt);
 		return id;
 	};
 	const candidate = await w.stand(january, joined(jst('2027-01-05T00:00:00')));
 	const cast = (userId: string) => castChairVote(w.db, w.actorOf(userId), COMMITTEE, january, w.candidateId(january, candidate), january.voteAt + 1);
 	expect(await cast(joined(cutoff - 1))).toEqual({ ok: true });
 	expect(await cast(joined(cutoff))).toEqual({ ok: false, reason: 'ineligible' });
+	expect(await cast(joined(cutoff - 1, cutoff))).toEqual({ ok: false, reason: 'ineligible' });
 	await settleElection(w.db, COMMITTEE, january, january.endsAt + 120_000, first, null);
 	expect(w.terms(nextOf(january))).toEqual([{ userId: candidate, role: 'chair', rank: 0 }]);
 });
