@@ -4,7 +4,6 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
 import { ja } from '#lib/copy/ja.ts';
 import { parseVoteChoice } from '#lib/domain/votes.ts';
-import { isHidden } from '#lib/domain/reports.ts';
 import { priorRequirementAt } from '#lib/server/amendment-actions.ts';
 import { priorVoteCount } from '#lib/server/amendments.ts';
 import { canViewBill } from '#lib/server/bill-access.ts';
@@ -43,7 +42,7 @@ export const load: PageServerLoad = async (event) => {
 		changes,
 		mine,
 		eligible,
-		hasPriorAmendment: !isHidden(bill.moderationStatus) && prior > 0,
+		hasPriorAmendment: !masked && prior > 0,
 		position: position < 0 ? null : position + 1,
 		total: rows.length,
 		done: rows.filter((r) => r.choice !== null).length,
