@@ -290,13 +290,14 @@ export async function hiddenPostsFor(db: Db, billId: number, userId: string | nu
 	}));
 }
 
-/** 公開の記録：投稿と修正案の対応と、論点を立てた・閉じた。新しい順に50件ごと。本文、書いた人、対応した人の ID、番号は返さない */
+/** 公開の記録：法案、投稿、修正案、解説への対応と、論点を立てた・閉じた。新しい順に50件ごと。本文、書いた人、対応した人の ID、番号は返さない */
 export async function billModerationLogPage(db: Db, page: number) {
 	const rows = await db
 		.select({
 			id: billModerationLogs.id,
 			billId: billModerationLogs.billId,
 			title: shownBillTitle,
+			subject: billModerationLogs.subject,
 			billStatus: bills.moderationStatus,
 			kind: posts.kind,
 			amendmentId: billModerationLogs.amendmentId,
@@ -314,19 +315,23 @@ export async function billModerationLogPage(db: Db, page: number) {
 		.limit(PAGE_SIZE + 1)
 		.offset((page - 1) * PAGE_SIZE);
 	return {
-		rows: rows.slice(0, PAGE_SIZE).map(({ amendmentId, commentaryId, kind, billStatus, ...r }) => ({
+		rows: rows.slice(0, PAGE_SIZE).map(({ amendmentId, commentaryId, kind, billStatus, subject, title, ...r }) => ({
 			...r,
+			// 法案そのものへの対応の行は、題名を出さず番号だけにする（docs/spec/231.md の T）
+			title: subject === 'bill' ? null : title,
 			// 非表示の法案の論点の見出しは出さない（docs/spec/231.md の L）
 			note: isHidden(billStatus) && (r.action === 'point_open' || r.action === 'point_close') ? null : r.note,
 			// 専門家の解説への対応（Issue #152）、論点を立てた・閉じた（Issue #168。note は論点の見出し）
 			kind:
-				r.action === 'point_open' || r.action === 'point_close'
-					? ('point' as const)
-					: commentaryId !== null
-						? ('commentary' as const)
-						: amendmentId !== null || kind === null
-							? ('amendment' as const)
-							: kind
+				subject === 'bill'
+					? ('bill' as const)
+					: r.action === 'point_open' || r.action === 'point_close'
+						? ('point' as const)
+						: commentaryId !== null
+							? ('commentary' as const)
+							: amendmentId !== null || kind === null
+								? ('amendment' as const)
+								: kind
 		})),
 		hasNext: rows.length > PAGE_SIZE
 	};

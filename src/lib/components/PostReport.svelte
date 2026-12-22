@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 投稿か修正案1件の通報（設計書 docs/spec/80.md 決めたこと8、docs/spec/103.md 決めたこと7）。カードの件数に上限がないので、水和でレイアウトがずれないよう details で開く（JS がなくても開ける）
+	// 投稿、修正案、法案1件の通報（設計書 docs/spec/80.md 決めたこと8、docs/spec/103.md 決めたこと7、docs/spec/231.md の D）。カードの件数に上限がないので、水和でレイアウトがずれないよう details で開く（JS がなくても開ける）
 	import { enhance } from '$app/forms';
 	import { onMount } from 'svelte';
 	import { ja } from '../copy/ja';
@@ -17,7 +17,7 @@
 		field = 'post',
 		criteria = ja.report.postCriteria
 	}: {
-		/** 投稿か修正案の番号 */
+		/** 投稿、修正案、法案の番号 */
 		target: number;
 		/** 開くボタンの名前（この質疑を通報する、など） */
 		label: string;
@@ -30,9 +30,9 @@
 		done?: string;
 		/** 断った理由 */
 		message?: string;
-		/** 送り先（修正案は reportAmendment） */
+		/** 送り先（修正案は reportAmendment、法案は reportBill） */
 		action?: string;
-		/** 番号の欄の名前（修正案は amendment） */
+		/** 番号の欄の名前（修正案は amendment、法案は bill） */
 		field?: string;
 		/** 非表示の基準の文 */
 		criteria?: string;

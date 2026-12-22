@@ -1,7 +1,8 @@
 // 賛同と発議（Issue #49）、出し直し（Issue #75）、共同提出者と撤回と統合案（Issue #76）、専門家の解説（Issue #152）の受け付け
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
-import { cosponsorAction, mergeAction, proposeAction, resubmitAction, supportAction, withdrawAction } from '#lib/server/bill-actions.ts';
+import { cosponsorAction, mergeAction, proposeAction, reportBillAction, resubmitAction, supportAction, withdrawAction } from '#lib/server/bill-actions.ts';
+import { billStaffHere, hasReportedBill } from '#lib/server/bill-moderation.ts';
 import { nowOf } from '#lib/server/client.ts';
 import { commentariesOf, myCommentary, reportedCommentaryIds } from '#lib/server/commentaries.ts';
 import { COMMENTARY_MAX, commentaryAction, commentaryOpen, reportCommentaryAction } from '#lib/server/commentary-actions.ts';
@@ -17,6 +18,8 @@ export const load: PageServerLoad = async (event) => {
 	const userId = event.locals.user?.id ?? null;
 	const expert = userId === null ? null : await expertStateAt(db, userId, now);
 	return {
+		// 通報と運営の入口（docs/spec/231.md の C・D）
+		report: { reported: await hasReportedBill(db, bill.id, userId), staffHere: await billStaffHere(db, bill.id, userId) },
 		// これからと開催中の答弁イベント（Issue #153）
 		toben: await tobenFor(db, 'bill', bill.id, now),
 		commentary: {
@@ -38,6 +41,7 @@ export const actions: Actions = {
 	cosponsor: cosponsorAction,
 	withdraw: withdrawAction,
 	merge: mergeAction,
+	reportBill: reportBillAction,
 	commentary: commentaryAction,
 	reportCommentary: reportCommentaryAction
 };

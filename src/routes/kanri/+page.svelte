@@ -19,6 +19,7 @@
 	const reasons = [...REPORT_REASONS, 'none'] as const;
 	const solutionReasons = [...SOLUTION_REPORT_REASONS, 'none'] as const;
 	const amendmentAlert = (id: number) => (form && 'message' in form && 'amendmentId' in form && form.amendmentId === id ? form.message : undefined);
+	const billAlert = (id: number) => (form && 'message' in form && 'billId' in form && form.billId === id ? form.message : undefined);
 	const postAlert = (id: number) => (form && 'message' in form && 'postId' in form && form.postId === id ? form.message : undefined);
 	/** 解決策の操作を断った理由は、その解決策のところに出す */
 	const solutionAlert = (id: number) =>
@@ -32,8 +33,8 @@
 
 <main>
 	<h1>{ja.kanri.heading}</h1>
-	<!-- 断った文言は、その課題・解決策のところに出す（どれか分からないときだけ上に） -->
-	{#if form && 'message' in form && !('verification' in form) && !('election' in form) && !('invite' in form) && !('commentaryId' in form && form.commentaryId) && !('tobenId' in form && form.tobenId) && !('issueId' in form && form.issueId) && !('solutionId' in form && form.solutionId) && !('postId' in form && form.postId) && !('amendmentId' in form && form.amendmentId) && !('reviewBill' in form && form.reviewBill && data.reviews.some((r) => r.billId === form.reviewBill))}
+	<!-- 断った文言は、その課題・解決策のところに出す（どれか分からないときと、扱えなくて一覧にない法案のときだけ上に） -->
+	{#if form && 'message' in form && !('verification' in form) && !('election' in form) && !('invite' in form) && !('commentaryId' in form && form.commentaryId) && !('tobenId' in form && form.tobenId) && !('issueId' in form && form.issueId) && !('solutionId' in form && form.solutionId) && !('postId' in form && form.postId) && !('amendmentId' in form && form.amendmentId) && !('billId' in form && form.billId && data.bills?.some((b) => b.id === form.billId)) && !('reviewBill' in form && form.reviewBill && data.reviews.some((r) => r.billId === form.reviewBill))}
 		<p role="alert">{form.message}</p>
 	{/if}
 	{#if data.rows.length === 0}
@@ -147,6 +148,66 @@
 			</article>
 		{/each}
 	</section>
+
+	<!-- 通報を受けた法案（docs/spec/231.md の C・Q）。運営と運営協力者にだけ出す。扱えないもの（自分のもの、関わったもの）は出さない -->
+	{#if data.bills}
+		<section aria-labelledby="bills-heading">
+			<h2 id="bills-heading" class="section">{ja.kanri.billsHeading}</h2>
+			{#if data.bills.length === 0}<p>{ja.kanri.billsEmpty}</p>{/if}
+			{#each data.bills as row (row.id)}
+				<article>
+					<h3><a href="/houan/{row.id}">#{row.id} {row.title}</a></h3>
+					{#if row.summary}<p class="body">{row.summary}</p>{/if}
+					<p class="status">{ja.kanri.statuses[row.status]}</p>
+					<p>{ja.kanri.billStages[row.proposed ? 'proposed' : 'draft']}</p>
+					{#if billAlert(row.id)}<p role="alert">{billAlert(row.id)}</p>{/if}
+					<p>{ja.kanri.reportCount(row.total, row.counted)}</p>
+					<ul class="reasons">
+						{#each solutionReasons as reason (reason)}
+							{#if row[reason] > 0}<li>{ja.report.reasons[reason]} {row[reason]}</li>{/if}
+						{/each}
+					</ul>
+					{#if row.status === 'restored'}<p>{ja.kanri.afterRestore(row.afterRestore)}</p>{/if}
+					{#if row.notes.length}
+						<h4>{ja.kanri.notes}</h4>
+						<ul class="notes">
+							{#each row.notes as note, i (i)}<li>{note}</li>{/each}
+						</ul>
+					{/if}
+					{#each [{ heading: ja.kanri.billLater, list: row.later }, { heading: ja.kanri.billCopies, list: row.copies }] as group (group.heading)}
+						{#if group.list.length}
+							<h4>{group.heading}</h4>
+							<ul class="notes">
+								{#each group.list as linked (linked.id)}<li><a href="/houan/{linked.id}">#{linked.id} {linked.title}</a></li>{/each}
+							</ul>
+						{/if}
+					{/each}
+					{#if HIDEABLE.includes(row.status)}
+						<form method="post" action="?bill={row.id}&/hideBill" use:enhance>
+							<input type="hidden" name="bill" value={row.id} />
+							<label for="bill-hide-reason-{row.id}">{ja.kanri.hideReason}</label>
+							<select id="bill-hide-reason-{row.id}" name="reason" required>
+								{#each HIDE_REASONS as reason (reason)}
+									<option value={reason}>{ja.hideReasons[reason]}</option>
+								{/each}
+							</select>
+							<label for="bill-hide-note-{row.id}">{ja.kanri.hideNote}</label>
+							<textarea id="bill-hide-note-{row.id}" name="note" required maxlength="200" rows="2"></textarea>
+							<button>{ja.kanri.hide}</button>
+						</form>
+					{/if}
+					{#if RESTORABLE.includes(row.status)}
+						<form method="post" action="?bill={row.id}&/restoreBill" use:enhance>
+							<input type="hidden" name="bill" value={row.id} />
+							<label for="bill-restore-note-{row.id}">{ja.kanri.restoreNote}</label>
+							<textarea id="bill-restore-note-{row.id}" name="note" required maxlength="200" rows="2"></textarea>
+							<button>{ja.kanri.restore}</button>
+						</form>
+					{/if}
+				</article>
+			{/each}
+		</section>
+	{/if}
 
 	<section aria-labelledby="solutions-heading">
 		<h2 id="solutions-heading" class="section">{ja.kanri.solutionsHeading}</h2>

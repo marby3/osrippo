@@ -500,7 +500,10 @@ export const bills = sqliteTable(
 		resubmittedFrom: integer('resubmitted_from').references((): AnySQLiteColumn => bills.id),
 		/** 撤回した時刻（設計書 docs/spec/76.md）。統合案で取り下げられたかは bill_relations で分かる */
 		withdrawnAt: integer('withdrawn_at'),
-		// 運営の非表示（設計書 docs/spec/231.md の A）。進み（status）とは別に持ち、互いに変えない。採決と会期の処理の条件には入れない
+		// 運営の非表示（設計書 docs/spec/231.md の A）。進み（status）とは別に持ち、互いに変えない。採決と会期の処理の条件には入れない。
+		// moderation_status を変えると、トリガー（bills_moderation_log）が下の moderation_* の値で bill_moderation_logs に記録を書く。変える文は moderation_* を全部書くこと
+		// （visible に戻す操作は作らない。トリガーの action が NULL になって失敗する）。
+		// トリガーは drizzle/0041_bill_reports.sql に手で書いたもので、drizzle のスナップショットにない。この表を作り直すマイグレーションでは、トリガーも消えるので書き直すこと
 		moderationStatus: text('moderation_status', { enum: ['visible', 'auto_hidden', 'hidden', 'restored'] }).notNull().default('visible'),
 		moderationActor: text('moderation_actor', { enum: MODERATION_ACTORS }),
 		/** 対応した人。公開しない */
@@ -516,6 +519,26 @@ export const bills = sqliteTable(
 		index('bills_resubmitted_from').on(t.resubmittedFrom),
 		check('bills_kind', sql`${t.kind} IN (${inList(BILL_KINDS)})`)
 	]
+);
+
+/** 法案の通報（設計書 docs/spec/231.md の D・E）。counted は登録から24時間たっているかだけ（関わりは数えるときに判定する）。rev は通報したときの版 */
+export const billReports = sqliteTable(
+	'bill_reports',
+	{
+		id: integer('id').primaryKey(),
+		billId: integer('bill_id')
+			.notNull()
+			.references(() => bills.id),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id),
+		reason: text('reason', { enum: SOLUTION_REPORT_REASONS_DB }).notNull(),
+		note: text('note'),
+		counted: integer('counted', { mode: 'boolean' }).notNull(),
+		rev: integer('rev').notNull(),
+		createdAt: integer('created_at').notNull()
+	},
+	(t) => [unique().on(t.billId, t.userId), index('bill_reports_user').on(t.userId, t.createdAt), check('bill_reports_reason', sql`${t.reason} IN (${inList(SOLUTION_REPORT_REASONS_DB)})`)]
 );
 
 /**
@@ -846,7 +869,9 @@ export const billModerationLogs = sqliteTable(
 		/** 統合したときの統合先（当時のまま。設計書 docs/spec/104.md）。公開しない */
 		mergedInto: integer('merged_into'),
 		/** 専門家の解説への対応のとき（Issue #152）。外部キーは付けない（付けると drizzle-kit が表を作り直すおそれがある） */
-		commentaryId: integer('commentary_id')
+		commentaryId: integer('commentary_id'),
+		/** 法案そのものへの対応なら bill（設計書 docs/spec/231.md の A）。ほかの行は NULL。CHECK は付けない（付けると表を作り直すおそれがある） */
+		subject: text('subject', { enum: ['bill'] })
 	},
 	(t) => [index('bill_moderation_logs_actor_user').on(t.actorUserId, t.createdAt)]
 );

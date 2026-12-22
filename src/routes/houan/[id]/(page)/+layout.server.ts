@@ -53,6 +53,7 @@ export const load: LayoutServerLoad = async (event) => {
 	const links = await mergeLinksOf(db, bill, user?.id ?? null);
 	const merge = hidden ? { ...links, consent: null } : links;
 	return {
+		isAuthor,
 		// 提出者と運営に、非表示になっていることと理由を出す
 		hidden: hidden ? { status: bill.moderationStatus, reason: bill.moderationReason } : null,
 		bill: await billView(db, bill, now),

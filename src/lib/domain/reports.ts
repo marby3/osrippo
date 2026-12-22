@@ -109,6 +109,17 @@ export function validateAmendmentAction(
 	return { ok: true, value: { amendmentId, reason, note } };
 }
 
+/** 法案への運営の操作（docs/spec/231.md の C）：法案の番号、非表示の理由（非表示にするときだけ）、メモ */
+export function validateBillAction(
+	raw: { bill: string | null; reason?: string | null; note: string | null },
+	action: 'hide' | 'restore'
+): { ok: true; value: { billId: number; reason: HideReason | null; note: string } } | { ok: false } {
+	const checked = validateStaffAction({ issue: raw.bill, reason: raw.reason, note: raw.note }, action);
+	if (!checked.ok) return { ok: false };
+	const { issueId: billId, reason, note } = checked.value;
+	return { ok: true, value: { billId, reason, note } };
+}
+
 /** 投稿への運営の操作：投稿の番号、非表示の理由（非表示にするときだけ）、メモ */
 export function validatePostAction(
 	raw: { post: string | null; reason?: string | null; note: string | null },

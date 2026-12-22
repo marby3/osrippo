@@ -6,10 +6,11 @@ import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '../copy/ja';
 import { proposalRequirement } from '../domain/bills';
 import { billWaitUntil } from '../domain/limits';
-import { isHidden } from '../domain/reports';
+import { isHidden, validateSolutionReport } from '../domain/reports';
 import { parseIssueId } from '../domain/issues';
 import { hiddenBillRefusal } from './bill-access';
 import { checkBillForm, FIRST_COMMITTEE, readBillForm, type BillFormErrors, type BillFormValues } from './bill-form';
+import { reportBill } from './bill-moderation';
 import { billById, createDraftLimited, lawTitlesOf, proposeBill, saveDraftLimited, sessionParticipants, setBillSupport, type Bill } from './bills';
 import { checkTurnstile, nowOf, refusalMessage, sessionsAt, writeGuard, type WriteUse } from './client';
 import { proposeBlock, saveAdjustedBill, staleArticlesOfBill } from './if-world';
@@ -218,6 +219,31 @@ export async function resubmitAction(event: RequestEvent) {
 	if (!result.ok && 'reason' in result) return fail(403, { message: ja.bill.hidden.op });
 	if (!result.ok) return fail(429, { message: refusalMessage(result.refusal) });
 	redirect(303, `/houan/${result.id}`);
+}
+
+/**
+ * 法案の通報（docs/spec/231.md の D）。法案の番号と存在 → ログイン → 国 → 締め出し → 入力 → 自分のもの → 状態 → 2回目 → 上限 → 保存。
+ * 登録からの日数と Turnstile は使わない（ほかの通報と同じ）
+ */
+export async function reportBillAction(event: RequestEvent) {
+	const { db, bill } = await billOf(event);
+	const user = event.locals.user;
+	if (!user) redirect(303, `/login?next=${encodeURIComponent(`/houan/${bill.id}`)}`);
+	const now = nowOf(event);
+	const form = await event.request.formData();
+	const field = (name: string) => (form.has(name) ? String(form.get(name)) : null);
+	const guard = await writeGuard(event, db, user, now, 'report');
+	if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, reportBill: true as const });
+	const checked = validateSolutionReport({ reason: field('reason'), note: field('note') });
+	if (!checked.ok) error(400);
+	const result = await reportBill(db, guard.actor, bill.id, checked.value, now, sessionsAt(now).minutes);
+	if (!result.ok) {
+		if (result.reason === 'missing') error(404);
+		if (result.reason === 'own') error(400);
+		if (result.reason === 'hidden') return fail(403, { message: ja.bill.hidden.op, reportBill: true as const });
+		return fail(429, { message: refusalMessage(result.refusal), reportBill: true as const });
+	}
+	return { reportMessage: result.already ? ja.post.reportAlready : ja.post.reportDone, reportBill: true as const };
 }
 
 export async function proposeAction(event: RequestEvent) {
