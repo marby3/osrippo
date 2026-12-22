@@ -62,7 +62,8 @@ test('基準4：「法令名 第N条」は、法令のページのその条へ�
 	const label = (await lawLink(page).innerText()).match(/第\d+条(の\d+)*/)![0];
 	await lawLink(page).click();
 	await expect(page).toHaveURL(new RegExp(`${href.replace(/[#]/g, '\\#')}$`));
-	await expect((await target(page, href)).getByRole('heading', { level: 3 })).toContainText(label);
+	// 長い法令のページは、混んだ PC では描き終わるまでに5秒（ふだんの制限時間）を超えることがある（Issue #231 の E の12）
+	await expect((await target(page, href)).getByRole('heading', { level: 3 })).toContainText(label, { timeout: 15_000 });
 	await expect(await target(page, href)).toBeInViewport();
 });
 
