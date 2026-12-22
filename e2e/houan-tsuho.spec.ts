@@ -12,8 +12,11 @@ test.beforeEach(() => test.setTimeout(420_000));
 
 const stamp = () => Date.now() % 1e8;
 const hydrated = (page: Page) => page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
-/** 基準ごと・幅ごとに別の年を使う（2901年まではほかのテストが使っている） */
-const monthOf = (w: string, group: number) => `${2950 + group * 2 + (w === 'sp' ? 0 : 1)}-05`;
+/**
+ * 基準ごと・幅ごとに別の年を使う（2901年まではほかのテストが使っている）。
+ * 基準2（group 1）は、Cron の試験用の入口が2189年までしか受け付けないので、空いている2152年と2153年
+ */
+const monthOf = (w: string, group: number) => `${(group === 1 ? 2152 : 2950 + group * 2) + (w === 'sp' ? 0 : 1)}-05`;
 const shift = (month: string, n: number) => month.replace(/-05$/, `-${String(5 + n).padStart(2, '0')}`);
 const at = (month: string, day: number) => `${month}-${String(day).padStart(2, '0')}T09:00:00+09:00`;
 /** IF_LAW の条の位置（if-sekai.spec.ts が空けている所） */
@@ -59,6 +62,9 @@ function setup(browser: Browser, w: string, group: number) {
 }
 
 const report = (u: User, path: string, form: Record<string, string> = {}) => billRequest(u.page, `${path}?/reportBill`, form);
+/** 画面（JS あり）から送ったときの返事 */
+const actionResult = async (u: User, url: string, form: Record<string, string>) =>
+	(await (await u.page.request.post(url, { form, headers: { origin: ORIGIN, accept: 'application/json', 'x-sveltekit-action': 'true' } })).json()) as { type: string; status: number };
 const staffRequest = (u: User, action: 'hideBill' | 'restoreBill', form: Record<string, string>) =>
 	u.page.request.post(`/kanri?/${action}`, { form, headers: { origin: ORIGIN, accept: 'text/html' }, maxRedirects: 0 });
 const HIDDEN = '運営が非表示にした法案';
@@ -90,18 +96,31 @@ test('基準1・3：法案のページから通報でき、3人で下書きが�
 	await expect(guest.page).toHaveURL(new RegExp(`/login\\?next=${encodeURIComponent(path)}`));
 
 	// 登録から24時間たっていない人の通報は数えない。別々の3人目で隠れる
-	expect((await report(await s.person(now, { days: 0 }), path, { reason: 'spam' })).status()).toBe(200);
+	// （登録した日は本物の時計で決まるので、この人だけ本物の時刻で送る）
+	expect((await report(await s.person(new Date().toISOString(), { days: 0 }), path, { reason: 'spam' })).status()).toBe(200);
 	expect((await report(await s.person(now), path, { reason: 'attack' })).status()).toBe(200);
 	const viewer = await s.person(now);
 	await viewer.page.goto(path);
 	await expect(viewer.page.getByRole('heading', { level: 1, name: title })).toBeVisible();
-	expect((await report(await s.person(now), path, { reason: 'attack' })).status()).toBe(200);
+	// 3人目：通報したことで隠れるので、JS がないときは、代わりのページへ送られる。そこでも受け付けたことが分かる
+	const third = await s.person(now);
+	const sent = await report(third, path, { reason: 'attack' });
+	expect(sent.status()).toBe(303);
+	expect(sent.headers()['location']).toBe(`${path}/hihyoji`);
+	await third.page.goto(path);
+	await expect(third.page.getByRole('heading', { level: 1, name: HIDDEN })).toBeVisible();
+	await expect(third.page.getByText('通報済みです')).toBeVisible();
 	await viewer.page.goto(path);
 	await expect(viewer.page.getByRole('heading', { level: 1, name: HIDDEN })).toBeVisible();
+	await expect(viewer.page.getByText('通報済みです')).toHaveCount(0);
 	await expect(viewer.page.getByText('この法案は通報により非表示になっています')).toBeVisible();
 	await expect(viewer.page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
-	expect((await billSupportRequest(viewer.page, path, { op: 'add', rev: '1' })).status()).toBe(403);
-	expect((await report(viewer, path, { reason: 'attack' })).status()).toBe(403);
+	// 隠れたあとの操作は断る（画面から送ったときの返事。JS がないときは、代わりのページへ送られる）
+	for (const [action, form] of [['support', { op: 'add', rev: '1' }], ['reportBill', { reason: 'attack' }]] as const) {
+		expect(await actionResult(viewer, `${path}?/${action}`, form), action).toMatchObject({ type: 'failure', status: 403 });
+		const plain = await billRequest(viewer.page, `${path}?/${action}`, form);
+		expect([plain.status(), plain.headers()['location']], action).toEqual([303, `${path}/hihyoji`]);
+	}
 
 	// 提出者：通知から法案のページへ。中身と理由を読める
 	await a.page.goto('/tsuchi');
@@ -186,8 +205,13 @@ test('基準2：非表示の法案の題名と中身は、採決の間も、IF�
 		newTitle: `${secret}保護法`,
 		'op.0': 'add',
 		'num.0': '1',
-		'caption.0': `（${secret}）`,
+		// 第1条の見出しは「（目的）」と決まっているので、見出しの漏れは第2条で見る
+		'caption.0': '（目的）',
 		'body.0': `この法律は、${secret}を守ることを目的とする。`,
+		'op.1': 'add',
+		'num.1': '2',
+		'caption.1': `（${secret}）`,
+		'body.1': `${secret}は、大切にする。`,
 		affected: `${secret} の影響`,
 		sideEffects: `${secret} の副作用`,
 		solution: base.ids[0],
@@ -256,7 +280,7 @@ test('基準2：非表示の法案の題名と中身は、採決の間も、IF�
 
 	// 採決の間に隠す。割り当てられた人にも題名と中身を出さず、投票は続けられる
 	const guest = await s.guest(day22);
-	expect(await leaks(guest)).toEqual(expect.arrayContaining([amend.path, enactPath, dataOf(amend.path), `/kadai/${amend.issueId}`]));
+	expect(await leaks(guest)).toEqual(expect.arrayContaining([amend.path, enactPath, dataOf(amend.path), `/kadai/${amend.issueId}/houan`]));
 	await setHidden(true, day22);
 	expect(await leaks(guest)).toEqual([]);
 	await expectNoSearchHit(guest);
@@ -313,9 +337,26 @@ test('基準2：非表示の法案の題名と中身は、採決の間も、IF�
 	// 戻すと出る（探し方が正しいことの確かめも兼ねる）
 	await setHidden(false, later);
 	expect(await leaks(guest)).toEqual(
-		expect.arrayContaining([amend.path, enactPath, `/saiketsu/${amend.id}/kekka`, `/kadai/${amend.issueId}`, `/kaiki/${s.month}`, `/if/hourei/${IF_LAW}`, `/if/hourei/${IF_LAW}/${target.num}`, `/if/hourei/if-${enactId}`, `/houan/kaku/joubun?law=${IF_LAW}`])
+		expect.arrayContaining([amend.path, enactPath, `/saiketsu/${amend.id}/kekka`, `/kadai/${amend.issueId}/houan`, `/kaiki/${s.month}`, `/if/hourei/${IF_LAW}`, `/if/hourei/${IF_LAW}/${target.num}`, `/if/hourei/if-${enactId}`, `/houan/kaku/joubun?law=${IF_LAW}`])
 	);
 	if (hiddenMirror.status() === 200) expect(await (await mirror()).text()).toContain(secret);
+});
+
+test('基準3：画面から送った3人目の通報で隠れても、送った人には受け付けたことがその場で出る', async ({ browser }, info) => {
+	const s = setup(browser, info.project.name, 3);
+	const now = at(s.month, 5);
+	const { path } = await s.draft(`3人目の法案 ${s.label}`, now);
+	for (let i = 0; i < 2; i++) expect((await report(await s.person(now), path, { reason: 'attack' })).status()).toBe(200);
+	const { page } = await s.person(now);
+	await page.goto(path);
+	await hydrated(page);
+	await page.getByText('この法案を通報する', { exact: true }).click();
+	await page.getByRole('radio', { name: '宣伝・荒らし' }).check();
+	await page.getByRole('button', { name: '通報する', exact: true }).click();
+	await expect(page.getByText('通報を受け付けました')).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole('heading', { level: 1, name: HIDDEN })).toBeVisible();
+	await expect(page.getByText('通報済みです')).toBeVisible();
 });
 
 test('信頼の境界：法案の通報と運営の操作の入力、/kanri の ?bill=', async ({ browser }, info) => {

@@ -254,8 +254,8 @@ test('基準2：論点を立てる・閉じるのは委員長、代行中の理�
 	expect((await closeRequest(director.page, bill, '1')).status()).toBe(403);
 	await director.setNow(at(next, 10));
 	await closeByButton(director.page, bill, 1);
-	await expectNoBillModeration(director.page, billNo);
 	await expect(scene(director.page).getByRole('heading', { name: /論点は2つ$/ })).toBeVisible();
+	await expectNoBillModeration(director.page, billNo);
 
 	// 公開の記録には役職が出る
 	await stranger.page.goto('/unei');

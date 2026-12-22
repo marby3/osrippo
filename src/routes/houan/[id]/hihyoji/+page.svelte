@@ -16,6 +16,7 @@
 	<Crumbs current={ja.bill.hidden.title} />
 	<h1>{ja.bill.hidden.title}</h1>
 	<p>{hiddenBillMessage(data.hidden)}</p>
+	{#if data.reported}<p>{ja.post.reportAlready}</p>{/if}
 	<p><a href="/unei">{ja.hidden.toLog}</a></p>
 </main>
 
