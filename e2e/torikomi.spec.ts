@@ -128,7 +128,7 @@ test('基準3：取り込みの一覧のページに、変わった条とぶつ�
 
 test('信頼の境界：取り込みの一覧の番号と ?page= の形が違えば 404', async ({ request }, info) => {
 	const lawId = `T95b${info.project.name}${stamp()}`;
-	await send(request, { op: 'create', lawId, title: `境界のテストの法律${lawId}`, revision: { id: `${lawId}_base`, date: '2017-01-01', articles: [{ num: '1', text: textOf(1) }] } });
+	await send(request, { op: 'create', lawId, title: `境界のテスト${lawId}`, revision: { id: `${lawId}_base`, date: '2017-01-01', articles: [{ num: '1', text: textOf(1) }] } });
 	expect((await request.get(`/if/hourei/${lawId}/torikomi`)).status()).toBe(200);
 	for (const bad of ['nosuch', 'if-1', '%00', "x'--", 'a'.repeat(300)]) expect((await request.get(`/if/hourei/${bad}/torikomi`)).status(), bad).toBe(404);
 	for (const page of ['0', '1', '-1', 'abc', '1e3', '2', '99999']) expect((await request.get(`/if/hourei/${lawId}/torikomi?page=${page}`)).status(), page).toBe(404);

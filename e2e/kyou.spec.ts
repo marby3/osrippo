@@ -28,7 +28,15 @@ test('基準2：どれだけ変わっていないかは、法令のページの�
 	const href = (await lawLink(page).getAttribute('href'))!;
 	await lawLink(page).click();
 	const article = await target(page, href);
-	await expect(article).toContainText(text);
+	await expect(article).toBeVisible();
+	// 用語の説明の枠は条文ではないので、除いてから比べる（説明の付く条が選ばれる日がある）
+	const body = await article.evaluate((el) => {
+		const copy = el.cloneNode(true) as HTMLElement;
+		copy.querySelectorAll('.note').forEach((note) => note.remove());
+		return copy.textContent ?? '';
+	});
+	const flat = (s: string) => s.replace(/\s+/g, '');
+	expect(flat(body)).toContain(flat(text));
 	await expect(article.locator('p.amended')).toHaveText(age);
 });
 
