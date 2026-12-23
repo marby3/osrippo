@@ -34,6 +34,8 @@ const LAST_TABLE = 'committee_laws';
 const LAW_TABLES = ['laws', 'law_revisions', 'provisions', 'provision_versions', 'readable_laws', 'readable_law_names', 'readable_articles', LAST_TABLE];
 /** マイグレーションが行を入れる表。写さない */
 const MIGRATED = ['committees', 'topics'];
+/** sync:laws が作る行の表。写さない：IF世界の分かれた所は、本番で初めて使うときに、そのときのいまの版で決まる（ifBranchOf） */
+const BRANCHES = 'if_branches';
 /** 条を読めていなくてもよい法律の数。これより多ければ、取り込みの途中と見る（少しなら、毎週の同期が拾う） */
 const MAX_UNREAD = 20;
 
@@ -43,7 +45,7 @@ export async function launchAllSql(local: DatabaseSync): Promise<{ sql: string; 
 	const tables = (local.prepare("SELECT name, sql FROM sqlite_schema WHERE type = 'table'").all() as { name: string; sql: string | null }[]).filter((t) => !/^(sqlite_|d1_|_cf_)/.test(t.name));
 	const virtual = tables.filter((t) => /^CREATE VIRTUAL TABLE/i.test(t.sql ?? '')).map((t) => t.name);
 	const ofIndex = (name: string) => virtual.some((v) => name === v || name.startsWith(`${v}_`));
-	const others = tables.map((t) => t.name).filter((n) => !LAW_TABLES.includes(n) && !MIGRATED.includes(n) && !ofIndex(n) && count(`"${n}"`) > 0);
+	const others = tables.map((t) => t.name).filter((n) => !LAW_TABLES.includes(n) && !MIGRATED.includes(n) && n !== BRANCHES && !ofIndex(n) && count(`"${n}"`) > 0);
 	if (others.length) throw new ToolError(`法律のほかの行が入っています（${others.join('、')}）。取り込みだけをした D1 を使ってください`);
 	const [laws, readable] = [count('laws'), count('readable_laws')];
 	if (laws !== TARGET_LAWS.length) throw new ToolError(`対象3法が入っていません（${laws}本）。先に seed.sql を流してください`);
