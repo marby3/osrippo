@@ -173,9 +173,18 @@ type TouchedArticle = { id: number | null; num: string; removed: boolean };
  * 取り込みの行は、内部IDで比べる（番号は現実の番号なので）。足す条だけ番号で比べる（docs/spec/95.md 決めたこと3）
  */
 function touching(rows: Awaited<ReturnType<typeof overlayRows>>, imported: Awaited<ReturnType<typeof importedRows>>, law: LawContent, self: number | null): TouchedArticle[] {
+	// 下書きの条と、その内部IDが変わった先 → 下書きの内部ID。変わったのが基にした版より前でも当たるように、全部の取り込みをたどる（Issue #231）
+	const draftId = new Map<number, number>();
+	if (law.action !== 'repeal') {
+		for (const c of law.changes) if (c.provisionId !== null) draftId.set(c.provisionId, c.provisionId);
+		for (const r of imported) {
+			const from = r.closedProvisionId === null ? undefined : draftId.get(r.closedProvisionId);
+			if (from !== undefined && !draftId.has(r.provisionId)) draftId.set(r.provisionId, from);
+		}
+	}
 	const later = rows.filter((r) => r.seq > law.baseIfSeq && r.billId !== self && r.num !== null);
 	const laterImports = imported.filter((r) => r.seq > law.baseIfSeq);
-	const fromImport = (r: (typeof imported)[number]): TouchedArticle => ({ id: r.provisionId, num: r.num, removed: r.change === 'removed' });
+	const fromImport = (r: (typeof imported)[number]): TouchedArticle => ({ id: draftId.get(r.provisionId) ?? r.provisionId, num: r.num, removed: r.change === 'removed' });
 	const fromBill = (r: (typeof rows)[number]): TouchedArticle => ({ id: articleId(r), num: r.num as string, removed: false });
 	if (law.action === 'repeal') return [...later.map(fromBill), ...laterImports.map(fromImport)];
 	const ids = new Set(law.changes.map((c) => c.provisionId).filter((id) => id !== null));
@@ -188,7 +197,7 @@ function touching(rows: Awaited<ReturnType<typeof overlayRows>>, imported: Await
 				return (id !== null && ids.has(id)) || nums.has(r.num as string);
 			})
 			.map(fromBill),
-		...laterImports.filter((r) => ids.has(r.provisionId) || (r.closedProvisionId !== null && ids.has(r.closedProvisionId)) || addedNums.has(r.num)).map(fromImport)
+		...laterImports.filter((r) => draftId.has(r.provisionId) || addedNums.has(r.num)).map(fromImport)
 	];
 }
 
@@ -425,7 +434,8 @@ async function importLaw(db: BatchDb, session: Session, lawId: string, lastDay: 
 		if (revision.status !== 'enforced' || revision.date > lastDay) break;
 		const [before, after, head] = await Promise.all([articlesOfRevision(db, base), articlesOfRevision(db, revision.id), ifHeadOf(db, lawId)]);
 		const changedInIf = (await ifArticles(db, lawId, branchRevisionId, head.seq)).filter((a): a is typeof a & IfArticle => a.changedBy !== null);
-		const closedOf = new Map((await importedRows(db, lawId)).map((r) => [r.provisionId, r.closedProvisionId]));
+		// 内部IDが変わった行だけを見る。そのあとの変更の行（閉じた内部IDなし）で上書きすると、さかのぼれなくなる（Issue #231）
+		const closedOf = new Map((await importedRows(db, lawId)).filter((r) => r.closedProvisionId !== null).map((r) => [r.provisionId, r.closedProvisionId]));
 		const earlierIds = (id: number | null) => {
 			const ids: number[] = [];
 			for (let at = id === null ? null : (closedOf.get(id) ?? null); at !== null; at = closedOf.get(at) ?? null) ids.push(at);
