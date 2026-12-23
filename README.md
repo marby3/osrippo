@@ -24,6 +24,22 @@ pnpm dev
   - `GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET`、または `LINE_CLIENT_ID` と `LINE_CLIENT_SECRET`：自分で取ったログイン用の鍵
 - `.dev.vars` はコミットしないでください
 
+### 法律の全文（約2,100本）を取り込む
+
+`pnpm db:reset` で入るのは、テスト用の一部の法律だけです。ほかの法律も読みたいときは、`pnpm dev` を止めてから、次を流します。
+
+```sh
+pnpm sync:readable
+```
+
+- [e-Gov法令検索](https://laws.e-gov.go.jp/)につなぎ、いまの版の法律を1本ずつ読んで、手元のデータベースに入れます
+- 相手に負担をかけないよう、1件ごとに1秒あけるので、時間がかかります。2026年12月に全部を取り込んだときは、2,106本で約41分、データベースは約270MBでした
+- 途中で止めても、もう一度流せば続きから進みます。2回目からは、変わった法律だけを読みます
+- 「取り込みが終わりました」と出れば終わりです。「取り込みに失敗した法令」が出たら、もう一度流してください
+- `pnpm db:reset` を流すと、取り込んだ法律も消えます
+
+くわしい数字は [docs/readable-laws.md](docs/readable-laws.md) にあります。
+
 ほかのコマンドとフォルダの役割は [CLAUDE.md](CLAUDE.md)、仕様は [docs/spec.md](docs/spec.md)、進め方は [ROADMAP.md](ROADMAP.md) にあります。
 
 ## ライセンス
