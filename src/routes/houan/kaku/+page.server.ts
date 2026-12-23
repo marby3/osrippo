@@ -5,9 +5,10 @@ import { billWaitUntil } from '#lib/domain/limits.ts';
 import { parseIssueId } from '#lib/domain/issues.ts';
 import { requireAgreement } from '#lib/server/agreements.ts';
 import { submitBill } from '#lib/server/bill-actions.ts';
-import { FIRST_COMMITTEE, type BillFormValues } from '#lib/server/bill-form.ts';
+import type { BillFormValues } from '#lib/server/bill-form.ts';
 import { candidateSolutions, citableSolution, committeeLawList } from '#lib/server/bills.ts';
 import { nowOf } from '#lib/server/client.ts';
+import { dividedCommittees } from '#lib/server/committees.ts';
 import { requireUser } from '#lib/server/require-user.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -39,7 +40,8 @@ export const load: PageServerLoad = async (event) => {
 	};
 	return {
 		view: 'form' as const,
-		laws: await committeeLawList(db, FIRST_COMMITTEE),
+		laws: await committeeLawList(db),
+		committees: await dividedCommittees(db),
 		candidates: await candidateSolutions(db, start.issueId),
 		back: `/kadai/${start.issueId}`,
 		initial,

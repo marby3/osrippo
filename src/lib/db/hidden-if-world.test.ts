@@ -147,7 +147,7 @@ test('基準2・M・N・R・S：隠した法案の条文、見出し、題名、
 		page: await ifLawPage(db, LAW),
 		enacted: await ifLawPage(db, `if-${enact}`),
 		// 条文の JSON（/houan/kaku/joubun）は、この戻り値をそのまま返す
-		form: await draftArticles(db, 1, LAW),
+		form: await draftArticles(db, LAW),
 		imports: await importPage(db, LAW, 1),
 		stale: await staleArticles(db, law),
 		places: await ifPlacesOf(db, enact, 1),

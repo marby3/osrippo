@@ -8,9 +8,10 @@ import { billStage } from '#lib/domain/votes.ts';
 import type { BatchDb } from '#lib/server/law.ts';
 import { adjustmentsFor } from '#lib/server/if-world.ts';
 import { resultsFor, reviewsFor, settleOnRead } from '#lib/server/results.ts';
-import { parsePage } from '#lib/domain/issues.ts';
+import { PAGE_SIZE, parsePage } from '#lib/domain/issues.ts';
 import { billTabCounts, listBills } from '#lib/server/bills.ts';
 import { nowOf, sessionsAt } from '#lib/server/client.ts';
+import { dividedCommittees } from '#lib/server/committees.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -20,11 +21,16 @@ export const load: PageServerLoad = async (event) => {
 	if (tab === null || page === null) error(404);
 	const db = drizzle(env.DB);
 	const now = nowOf(event);
+	// 委員会の絞り込みは、2つ以上あるときだけ受ける（1つのあいだは、知らない値と同じく見ない）
+	const committees = await dividedCommittees(db);
+	const picked = committees.length ? url.searchParams.get('iinkai') : null;
+	const committee = picked === null ? null : committees.find((c) => String(c.id) === picked)?.id;
+	if (committee === undefined) error(404);
 	const { previous, minutes } = sessionsAt(now);
 	const before = lapsedBefore(previous);
 	// 「終わった」のタブだけ結果を出す。1つ前の会期がまだなら、ここで確定する（docs/spec/71.md 決めたこと5）
 	if (tab === 'owari') await settleOnRead(db as unknown as BatchDb, previous, sessionAt(previous.startsAt - 1, minutes), now, minutes);
-	const { rows, hasNext } = await listBills(db, tab, page, before);
+	const { rows, hasNext } = await listBills(db, tab, page, before, PAGE_SIZE, committee);
 	// 2ページ目以降で法案がなければ 404（課題の一覧と同じ）
 	if (page > 1 && rows.length === 0) error(404);
 	const ids = rows.map((r) => r.id);
@@ -38,12 +44,14 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		tab,
 		page,
-		rows: rows.map(({ id, kind, title, supports, status, proposedAt }) => {
+		committee,
+		committees: committees.map(({ id, name }) => ({ id, name })),
+		rows: rows.map(({ id, kind, title, supports, status, proposedAt, committeeId }) => {
 			const progress = billProgress({ status, proposedAt }, now, minutes);
 			const ended = progress === 'lapsed';
-			return { id, kind, title, supports, stage: billStage(progress, ended ? outcomeOf(id, proposedAt as number) : null, ended ? adjustmentOf(id, proposedAt as number) : null, now, ended ? reviewOf(id, proposedAt as number) : null) };
+			return { id, kind, title, supports, committee: committees.find((c) => c.id === committeeId)?.name ?? null, stage: billStage(progress, ended ? outcomeOf(id, proposedAt as number) : null, ended ? adjustmentOf(id, proposedAt as number) : null, now, ended ? reviewOf(id, proposedAt as number) : null) };
 		}),
 		hasNext,
-		counts: await billTabCounts(db, before)
+		counts: await billTabCounts(db, before, committee)
 	};
 };

@@ -8,7 +8,7 @@ import { candidacyEnd, candidacyOpen, electionOpen } from '#lib/domain/chairs.ts
 import { parseIssueId } from '#lib/domain/issues.ts';
 import { isLaunchAt } from '#lib/domain/launch.ts';
 import { billWaitUntil } from '#lib/domain/limits.ts';
-import { FIRST_COMMITTEE } from '#lib/server/bill-form.ts';
+import { dividedCommittees, WHOLE_COMMITTEE } from '#lib/server/committees.ts';
 import {
 	cancelRecallSignature,
 	castChairVote,
@@ -37,27 +37,28 @@ export const load: PageServerLoad = async (event) => {
 	const { session, previous, minutes } = sessionsAt(now);
 	// 前の会期の選挙を確定する。失敗してもページは出し、次に読まれたときか次の Cron でやり直す
 	try {
-		await settleElection(db as unknown as BatchDb, FIRST_COMMITTEE, previous, now, Math.random, minutes);
+		await settleElection(db as unknown as BatchDb, WHOLE_COMMITTEE, previous, now, Math.random, minutes);
 	} catch (e) {
 		logFailure('委員長選挙を確定できませんでした', e);
 	}
 	const userId = event.locals.user?.id ?? null;
-	const panel = await chairPanelOf(db, FIRST_COMMITTEE, session, now);
+	const panel = await chairPanelOf(db, WHOLE_COMMITTEE, session, now);
 	const [name, election, recall] = await Promise.all([
-		committeeNameOf(db, FIRST_COMMITTEE),
-		electionPage(db, FIRST_COMMITTEE, session, userId, Math.random, now),
-		panel.chair ? recallStateOf(db, FIRST_COMMITTEE, session, previous, userId, now) : null
+		committeeNameOf(db, WHOLE_COMMITTEE),
+		electionPage(db, WHOLE_COMMITTEE, session, userId, Math.random, now),
+		panel.chair ? recallStateOf(db, WHOLE_COMMITTEE, session, previous, userId, now) : null
 	]);
 	const blocks =
 		userId === null
 			? null
 			: {
-					stand: candidacyOpen(session, now) ? await standBlock(db, userId, FIRST_COMMITTEE, session, previous) : null,
+					stand: candidacyOpen(session, now) ? await standBlock(db, userId, WHOLE_COMMITTEE, session, previous) : null,
 					vote: electionOpen(session, now) ? await voteBlock(db, userId, session) : null,
-					recall: recall?.open ? await recallBlock(db, userId, FIRST_COMMITTEE, session) : null
+					recall: recall?.open ? await recallBlock(db, userId, WHOLE_COMMITTEE, session) : null
 				};
 	return {
 		name,
+		committees: await dividedCommittees(db),
 		panel,
 		election: {
 			...election,
@@ -114,14 +115,14 @@ export const actions: Actions = {
 		const checked = await writer(event, await event.request.formData(), now);
 		if (checked.failure) return checked.failure;
 		const { session, previous } = sessionsAt(now);
-		const result = await standForChair(checked.db, checked.actor, FIRST_COMMITTEE, session, previous, now);
+		const result = await standForChair(checked.db, checked.actor, WHOLE_COMMITTEE, session, previous, now);
 		return result.ok ? { stood: true } : refused(result.reason);
 	},
 	withdraw: async (event) => {
 		const now = nowOf(event);
 		const checked = await undoer(event);
 		if (checked.failure) return checked.failure;
-		const done = await withdrawCandidacy(checked.db as unknown as BatchDb, checked.actor, FIRST_COMMITTEE, sessionsAt(now).session, now);
+		const done = await withdrawCandidacy(checked.db as unknown as BatchDb, checked.actor, WHOLE_COMMITTEE, sessionsAt(now).session, now);
 		return done ? { withdrawn: true } : refused('closed');
 	},
 	vote: async (event) => {
@@ -131,7 +132,7 @@ export const actions: Actions = {
 		if (checked.failure) return checked.failure;
 		const candidate = parseIssueId(String(form.get('candidate') ?? ''));
 		if (candidate === null) return fail(400, { message: ja.chair.invalid });
-		const result = await castChairVote(checked.db, checked.actor, FIRST_COMMITTEE, sessionsAt(now).session, candidate, now);
+		const result = await castChairVote(checked.db, checked.actor, WHOLE_COMMITTEE, sessionsAt(now).session, candidate, now);
 		if (result.ok) return { voted: true };
 		if ('refusal' in result) return fail(429, { message: refusalMessage(result.refusal) });
 		return result.reason === 'ineligible' && isLaunchAt(now) ? fail(403, { message: ja.chair.blocks.launchIneligible }) : refused(result.reason);
@@ -141,7 +142,7 @@ export const actions: Actions = {
 		const checked = await writer(event, await event.request.formData(), now);
 		if (checked.failure) return checked.failure;
 		const { session, previous } = sessionsAt(now);
-		const result = await signRecall(checked.db as unknown as BatchDb, checked.actor, FIRST_COMMITTEE, session, previous, now);
+		const result = await signRecall(checked.db as unknown as BatchDb, checked.actor, WHOLE_COMMITTEE, session, previous, now);
 		if (result.ok) return { signed: true };
 		if ('refusal' in result) return fail(429, { message: refusalMessage(result.refusal) });
 		return result.reason === 'ineligible' ? fail(403, { message: ja.chair.blocks.recallIneligible }) : refused(result.reason);
@@ -150,7 +151,7 @@ export const actions: Actions = {
 		const now = nowOf(event);
 		const checked = await undoer(event);
 		if (checked.failure) return checked.failure;
-		const done = await cancelRecallSignature(checked.db, checked.actor, FIRST_COMMITTEE, sessionsAt(now).session);
+		const done = await cancelRecallSignature(checked.db, checked.actor, WHOLE_COMMITTEE, sessionsAt(now).session);
 		return done ? { canceled: true } : refused('closed');
 	}
 };

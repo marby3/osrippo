@@ -436,10 +436,11 @@ export function parseBillTab(raw: string | null): BillTab | null {
 	return raw !== 'shingi' && (BILL_TABS as readonly string[]).includes(raw) ? (raw as BillTab) : null;
 }
 
-/** 一覧のページの URL。審議中と1ページ目は省く */
-export function billListHref(tab: BillTab, page: number): string {
+/** 一覧のページの URL。審議中と1ページ目は省く。committee は絞り込む委員会の番号 */
+export function billListHref(tab: BillTab, page: number, committee: number | null = null): string {
 	const params = new URLSearchParams();
 	if (tab !== 'shingi') params.set('tab', tab);
+	if (committee !== null) params.set('iinkai', String(committee));
 	if (page > 1) params.set('page', String(page));
 	const query = params.toString();
 	return query ? `/houan?${query}` : '/houan';

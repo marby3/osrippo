@@ -3,6 +3,7 @@ import { asc, eq, sql, type SQL } from 'drizzle-orm';
 import { billModerationLogs, billPoints } from '../db/schema';
 import { billIdShown, isBillHidden } from './bill-visibility';
 import { chairPowerOf, type StaffRole } from './chairs';
+import { WHOLE_COMMITTEE } from './committees';
 import type { BatchDb, Db } from './law';
 import { roleOf } from './reports';
 import { involvedInBill } from './results';
@@ -10,11 +11,11 @@ import { involvedInBill } from './results';
 type Staff = { userId: string; role: StaffRole };
 
 /**
- * 論点を扱える役職。運営と運営協力者が先（運営の役職の操作は委員長の操作に数えない）。委員長と代行中の理事は、その法案の委員会のものだけ。
+ * 論点を扱える役職。運営と運営協力者が先（運営の役職の操作は委員長の操作に数えない）。委員長と代行中の理事は全体で1組で、どの委員会の法案も扱う（docs/spec/251.md）。
  * 関わった法案（提出者・賛同者・共同提出者。委員長と理事は投票も）では null
  */
-export async function pointStaffOf(db: Db, bill: { id: number; committeeId: number }, userId: string, now: number, minutes: number | null): Promise<StaffRole | null> {
-	const role = (await roleOf(db, userId)) ?? (await chairPowerOf(db, userId, now, minutes, bill.committeeId));
+export async function pointStaffOf(db: Db, bill: { id: number }, userId: string, now: number, minutes: number | null): Promise<StaffRole | null> {
+	const role = (await roleOf(db, userId)) ?? (await chairPowerOf(db, userId, now, minutes, WHOLE_COMMITTEE));
 	if (role === null) return null;
 	return (await involvedInBill(db, bill.id, userId, role)) ? null : role;
 }

@@ -35,7 +35,7 @@
 		<p class="name">{data.name}</p>
 		<dl>
 			<dt>{ja.watashi.membership}</dt>
-			<dd class="strong" data-membership>{data.committee === null ? ja.watashi.notMember : ja.watashi.committee(data.committee)}</dd>
+			<dd class="strong" data-membership>{data.committee === null ? ja.watashi.notMember : data.divided ? ja.watashi.allCommittees : ja.watashi.committee(data.committee)}</dd>
 			<dt>{ja.watashi.role}</dt>
 			<dd class="strong" data-role>
 				{data.role ? ja.watashi.roleIn(ja.watashi.roles[data.role.role], data.role.sessionKey, data.role.recalled) : ja.watashi.noRole}

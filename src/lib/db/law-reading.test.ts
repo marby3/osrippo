@@ -99,7 +99,7 @@ test('範囲の条：書く画面でも修正案でも選べない。表のあ�
 	for (const statement of seedStatements([RODO], (name) => data[name])) sqlite.exec(statement);
 	sqlite.prepare('INSERT INTO committee_laws (committee_id, law_id) VALUES (1, ?)').run(RODO);
 
-	const draft = await draftArticles(db, 1, RODO);
+	const draft = await draftArticles(db, RODO);
 	expect(draft?.articles.map((a) => a.num)).toEqual(['28', '32', '39', '56']);
 	expect(draft?.articles[2].body).toContain('\n｜一年｜一労働日\n');
 

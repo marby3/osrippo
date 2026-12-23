@@ -21,9 +21,18 @@
 
 	<nav class="tabs" aria-label={ja.bill.list.tabs}>
 		{#each tabs as t (t.tab)}
-			<a href={billListHref(t.tab, 1)} aria-current={data.tab === t.tab ? 'page' : undefined}>{t.label}</a>
+			<a href={billListHref(t.tab, 1, data.committee)} aria-current={data.tab === t.tab ? 'page' : undefined}>{t.label}</a>
 		{/each}
 	</nav>
+
+	{#if data.committees.length}
+		<nav class="committees" aria-label={ja.bill.list.committees}>
+			<a href={billListHref(data.tab, 1)} aria-current={data.committee === null ? 'page' : undefined}>{ja.bill.list.allCommittees}</a>
+			{#each data.committees as c (c.id)}
+				<a href={billListHref(data.tab, 1, c.id)} aria-current={data.committee === c.id ? 'page' : undefined}>{ja.bill.list.committee(c.name)}</a>
+			{/each}
+		</nav>
+	{/if}
 
 	{#if data.rows.length}
 		<!-- スマホは CSS で display を変えるので、表として読めるように role を明示する（冗長ではない） -->
@@ -45,7 +54,7 @@
 					<!-- svelte-ignore a11y_no_redundant_roles -->
 					<tr role="row">
 						<td role="cell" class="kind"><span class="badge">{ja.bill.kinds[row.kind]}</span></td>
-						<td role="cell" class="title"><a href="/houan/{row.id}">{row.title}</a></td>
+						<td role="cell" class="title"><a href="/houan/{row.id}">{row.title}</a>{#if row.committee}<span class="committee">{ja.bill.list.committee(row.committee)}</span>{/if}</td>
 						<td role="cell" class="stage">{ja.bill.list.stages[row.stage]}</td>
 						<td role="cell" class="support"><span class="sp-label">{ja.bill.list.supportPrefix}</span>{ja.bill.list.supportCell(row.supports)}</td>
 					</tr>
@@ -58,8 +67,8 @@
 
 	{#if data.page > 1 || data.hasNext}
 		<nav class="pages" aria-label={ja.bill.list.pages}>
-			{#if data.page > 1}<a href={billListHref(data.tab, data.page - 1)}>{ja.bill.list.prevPage}</a>{/if}
-			{#if data.hasNext}<a href={billListHref(data.tab, data.page + 1)}>{ja.bill.list.nextPage}</a>{/if}
+			{#if data.page > 1}<a href={billListHref(data.tab, data.page - 1, data.committee)}>{ja.bill.list.prevPage}</a>{/if}
+			{#if data.hasNext}<a href={billListHref(data.tab, data.page + 1, data.committee)}>{ja.bill.list.nextPage}</a>{/if}
 		</nav>
 	{/if}
 
@@ -174,6 +183,37 @@
 	td.stage,
 	td.support {
 		display: inline;
+		color: var(--color-text-sub);
+		font-size: var(--font-size-sub);
+	}
+
+	.committees {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-top: 1rem;
+		grid-column: 1 / -1;
+	}
+
+	.committees a {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--tap-min);
+		padding: 0 0.75rem;
+		border: 1px solid var(--color-divider);
+		border-radius: var(--radius-m);
+		color: var(--color-text);
+		font-size: var(--font-size-sub);
+		text-decoration: none;
+	}
+
+	.committees a[aria-current='page'] {
+		border-color: var(--color-base);
+		font-weight: bold;
+	}
+
+	.committee {
+		display: block;
 		color: var(--color-text-sub);
 		font-size: var(--font-size-sub);
 	}

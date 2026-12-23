@@ -14,7 +14,7 @@ export const candidacyEnd = (session: Session) => session.voteAt + Math.floor((s
 export const candidacyOpen = (session: Session, now: number) => session.voteAt <= now && now < candidacyEnd(session);
 export const electionOpen = (session: Session, now: number) => session.voteAt <= now && now < session.endsAt;
 
-/** 立候補の条件の判定（わたしの記録。Issue #171）。運営か、この会期にこの委員会の法案へ質疑か答弁を書いたか、委員長を2会期続けているか */
+/** 立候補の条件の判定（わたしの記録。Issue #171）。運営か、この会期に法案へ（どの委員会でも。docs/spec/251.md）質疑か答弁を書いたか、委員長を2会期続けているか */
 export type CandidacyChecks = { staff: boolean; posted: boolean; chairedTwice: boolean };
 export type CandidacyStep = { key: 'registered' | 'post' | 'consecutive' | 'period'; done: boolean };
 

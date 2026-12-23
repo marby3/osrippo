@@ -24,7 +24,7 @@ export const load: PageServerLoad = async (event) => {
 	const user = requireUser(event);
 	const { previous } = sessionsAt(now);
 	const rows = await assignmentRows(db, user.id, session, previous, now, Math.random);
-	const required = await priorRequirementAt(db, bill.committeeId, now);
+	const required = await priorRequirementAt(db, now);
 	// 非表示でも投票はできる。中身を見られない人には、題名も変更点も渡さない（docs/spec/231.md の H）
 	const masked = !(await canViewBill(db, bill, user.id));
 	const [view, changes, mine, eligible, prior] = await Promise.all([

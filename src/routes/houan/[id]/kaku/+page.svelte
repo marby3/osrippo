@@ -25,6 +25,7 @@
 	{:else}
 		<BillForm
 			laws={data.laws}
+			committees={data.committees}
 			candidates={data.candidates}
 			initial={data.initial}
 			articles={data.articles}

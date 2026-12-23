@@ -125,7 +125,7 @@ test('基準2：立候補の時期、資格、連続の制限、運営、取り�
 	expect(await stand(a, s.voteAt + 1)).toEqual({ ok: true });
 	expect((w.sqlite.prepare('SELECT count(*) AS n FROM chair_candidates').get() as { n: number }).n).toBe(1);
 
-	// 資格：その会期の、その委員会の質疑か答弁。非表示と補足と別の会期と別の委員会は数えない
+	// 資格：その会期の質疑か答弁。委員長は全体で1人なので、どの委員会の法案でもよい（docs/spec/251.md）。非表示と補足と別の会期は数えない
 	const none = w.addUser();
 	expect(await stand(none, s.voteAt)).toEqual({ ok: false, reason: 'noPost' });
 	const hidden = w.addUser();
@@ -136,7 +136,7 @@ test('基準2：立候補の時期、資格、連続の制限、運営、取り�
 	expect(await stand(lastMonth, s.voteAt)).toEqual({ ok: false, reason: 'noPost' });
 	const otherCommittee = w.addUser();
 	w.addPost(otherCommittee, s, { committee: 2 });
-	expect(await stand(otherCommittee, s.voteAt)).toEqual({ ok: false, reason: 'noPost' });
+	expect(await stand(otherCommittee, s.voteAt)).toEqual({ ok: true });
 	const supplement = w.addUser();
 	w.addPost(supplement, s, { kind: 'supplement' });
 	expect(await stand(supplement, s.voteAt)).toEqual({ ok: false, reason: 'noPost' });

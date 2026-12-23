@@ -8,9 +8,10 @@ import { parseIssueId } from '#lib/domain/issues.ts';
 import { isHidden } from '#lib/domain/reports.ts';
 import { requireAgreement } from '#lib/server/agreements.ts';
 import { submitBill } from '#lib/server/bill-actions.ts';
-import { FIRST_COMMITTEE, type BillFormValues } from '#lib/server/bill-form.ts';
+import type { BillFormValues } from '#lib/server/bill-form.ts';
 import { billById, billSupportState, citedCandidates, committeeLawList, draftArticles, lawTitlesOf } from '#lib/server/bills.ts';
 import { nowOf, sessionsAt } from '#lib/server/client.ts';
+import { dividedCommittees } from '#lib/server/committees.ts';
 import { adjustmentOf, currentNumsOf, staleArticlesOfBill } from '#lib/server/if-world.ts';
 import { requireUser } from '#lib/server/require-user.ts';
 import { canEditDraft } from '#lib/server/cosponsors.ts';
@@ -46,7 +47,7 @@ export const load: PageServerLoad = async (event) => {
 	// 法令ごとに、条文は IF世界の最新を出し、それを基にした版として送る（docs/spec/72.md 決めたこと4、docs/spec/53.md 決めたこと5）
 	const slots = await Promise.all(
 		bill.laws.map(async (law) => {
-			const articles = law.lawId ? await draftArticles(db, FIRST_COMMITTEE, law.lawId) : undefined;
+			const articles = law.lawId ? await draftArticles(db, law.lawId) : undefined;
 			// 番号が変わった条の行は、同じ内部IDの条のいまの番号で出す。なくなった条の行は選び直してもらう（docs/spec/95.md 決めたこと4）
 			const nums = law.lawId ? await currentNumsOf(db, law.lawId, law.changes.flatMap((c) => (c.provisionId === null ? [] : [c.provisionId]))) : new Map<number, string | null>();
 			return { law, articles, nums };
@@ -75,6 +76,7 @@ export const load: PageServerLoad = async (event) => {
 		kind: bill.kind,
 		title: bill.title,
 		newTitle: main?.law.newTitle ?? '',
+		committee: String(bill.committeeId),
 		law: main?.law.lawId ?? '',
 		base: main?.articles?.revisionId ?? '',
 		extras: extras.map((x) => ({ law: x.law.lawId ?? '', base: x.articles?.revisionId ?? '', action: x.law.action })),
@@ -87,7 +89,8 @@ export const load: PageServerLoad = async (event) => {
 	};
 	return {
 		edit: { id: bill.id, rev: bill.rev, title: bill.title },
-		laws: await committeeLawList(db, FIRST_COMMITTEE),
+		laws: await committeeLawList(db),
+		committees: await dividedCommittees(db),
 		candidates,
 		dropped: bill.solutionIds.length - solutionIds.length,
 		supports: (await billSupportState(db, bill.id, bill.rev, null)).supports,

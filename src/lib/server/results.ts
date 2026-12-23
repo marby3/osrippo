@@ -12,6 +12,7 @@ import { amendmentLawTitleSql, settleAmendments } from './amendments';
 import { shownBillTitle } from './bill-visibility';
 import { billById, sessionParticipants, type Bill } from './bills';
 import { settleElection } from './chairs';
+import { WHOLE_COMMITTEE } from './committees';
 import { adjustmentOf, adjustmentRowOf, applySession, ifPlacesOf, importReal, notifyConflicts } from './if-world';
 import type { BatchDb, Db } from './law';
 import { notifyBillOutcomes } from './notifications';
@@ -107,12 +108,13 @@ export async function settleSession(db: BatchDb, session: Session, previous: Ses
 	if (now < session.endsAt + SETTLE_GRACE) return false;
 	const unsettled = () =>
 		db
-			.select({ id: bills.id, committeeId: bills.committeeId })
+			.select({ id: bills.id })
 			.from(bills)
 			.where(and(inVote(session, previous), sql`NOT EXISTS (SELECT 1 FROM ${billResults} r WHERE r.session_key = ${session.key} AND r.bill_id = ${bills}.id)`))
 			.orderBy(asc(bills.proposedAt), asc(bills.id));
 	const pending = await unsettled();
-	const participants = new Map<number, number>();
+	// 定足数の母数は、どの委員会の法案でも全体の今月の参加者（設計書 docs/spec/251.md）
+	let participants: number | undefined;
 	// 前の会期の基準は、結果のない法案があるときだけ、1回だけ求める
 	let baselineRow: { total: number; newVotes: number } | undefined;
 	const baseline = async () => (baselineRow ??= await baselineOf(db, previous));
@@ -120,9 +122,8 @@ export async function settleSession(db: BatchDb, session: Session, previous: Ses
 	const causes: unknown[] = [];
 	for (const bill of pending) {
 		try {
-			const n = participants.get(bill.committeeId) ?? (await sessionParticipants(db, bill.committeeId, session, previous, now));
-			participants.set(bill.committeeId, n);
-			await settleBill(db, session, bill.id, n, baseline, now);
+			participants ??= await sessionParticipants(db, WHOLE_COMMITTEE, session, previous, now);
+			await settleBill(db, session, bill.id, participants, baseline, now);
 		} catch (e) {
 			logFailure(`法案 ${bill.id} の結果を出せませんでした（会期 ${session.key}）`, e);
 			failed.push(bill.id);
