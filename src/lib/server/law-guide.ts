@@ -9,7 +9,7 @@ type Page = NonNullable<Awaited<ReturnType<typeof lawPage>>>;
 
 /**
  * 書いた版よりあとの版で変わった条。まだいまの版になっていない版で書いた文なら null。
- * 書いた版が DB にないとき（取り込みの起点より前など）は、施行日で比べる。
+ * 書いた版が DB にないとき（取り込みの起点より前など）は、施行日で比べる。同じ施行日の版は、前か後か分からないので、後とみなす。
  * ふだんは、書いた版がいまの版なので、1つ目の問い合わせだけで終わる
  */
 async function changesSince(db: Db, lawId: string, guide: LawGuide): Promise<GuideChanges | null> {
@@ -20,7 +20,7 @@ async function changesSince(db: Db, lawId: string, guide: LawGuide): Promise<Gui
 		.orderBy(asc(lawRevisions.seq));
 	if (!revisions.length) return null;
 	const written = revisions.find((r) => r.id === guide.revision);
-	const later = revisions.filter((r) => (written ? r.seq > written.seq : r.date > guide.checkedOn));
+	const later = revisions.filter((r) => (written ? r.seq > written.seq : r.date >= guide.checkedOn));
 	const changes: GuideChanges = { changed: new Map(), removed: [] };
 	if (!later.length) return changes;
 
@@ -38,11 +38,10 @@ async function changesSince(db: Db, lawId: string, guide: LawGuide): Promise<Gui
 		const date = dates.get(v.from);
 		if (date && date > (changes.changed.get(v.num) ?? '')) changes.changed.set(v.num, date);
 	}
-	// 次の版に続きがない条が、なくなった条。同じ番号に別の条が入ったときは、変わった条として数えてある
-	const continued = new Set(started.map((v) => `${v.id} ${v.from}`));
+	// 終わったあとに、同じ番号で始まった条がなければ、その番号は空いた（なくなったか、別の番号へ移った。移った先は変わった条に数えてある）
 	for (const v of ended) {
 		const date = v.to === null ? undefined : dates.get(v.to);
-		if (date && !continued.has(`${v.id} ${v.to}`) && !changes.changed.has(v.num)) changes.removed.push({ num: v.num, date });
+		if (date && !changes.changed.has(v.num)) changes.removed.push({ num: v.num, date });
 	}
 	return changes;
 }

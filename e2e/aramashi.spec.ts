@@ -36,6 +36,24 @@ test('あらましは初めから見え、疑問を押すと答えと条への�
 	await expect.poll(async () => Math.abs((await linkTop()) - before)).toBeLessThanOrEqual(2);
 });
 
+test('別のページへ移って「戻る」と、開いた形のまま、同じ位置に戻る', async ({ page }) => {
+	await page.goto(TOKUSHO);
+	await hydrated(page);
+	await openList(page);
+	await guide(page).getByText('訪問販売で、売る側は何をする？').click();
+	const link = guide(page).getByRole('link', { name: /^第3条/ });
+	await link.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+	const top = () => link.evaluate((e) => Math.round(e.getBoundingClientRect().top));
+	const before = await top();
+	// 画面が動かないように、いま見えていないリンクは押さずに移る
+	await page.evaluate(() => document.querySelector<HTMLAnchorElement>('header a[href="/kadai"]')!.click());
+	await expect(page).toHaveURL(/\/kadai$/);
+	await page.goBack();
+	await expect(link).toBeVisible();
+	await expect(guide(page).getByRole('link', { name: '第三章　連鎖販売取引' })).toBeHidden();
+	await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThanOrEqual(2);
+});
+
 test('閉じた形は、スマホの画面1つに十分おさまる。疑問の数が見出しに出る', async ({ page }) => {
 	await page.goto(TOKUSHO);
 	await expect(guide(page).getByText('疑問から探す（8つ）')).toBeVisible();

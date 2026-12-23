@@ -37,7 +37,7 @@ const lawOf = (articles: [num: string, text: number, tail?: string][]) => ({
 
 type Revision = [id: string, date: string, articles: [num: string, text: number, tail?: string][]];
 /** 版を古い順に入れた DB。最後の版が「いまの版」 */
-function lawWith(revisions: Revision[]) {
+function lawWith(revisions: Revision[], data: Record<string, unknown> = {}) {
 	const { sqlite, db } = openMemoryDb();
 	const last = revisions.at(-1)![0];
 	const texts: Record<string, unknown> = {
@@ -45,7 +45,8 @@ function lawWith(revisions: Revision[]) {
 			law_info: { law_num: '番号' },
 			revisions: revisions.map(([id, date]) => ({ law_revision_id: id, law_title: '試験法', law_title_kana: null, amendment_enforcement_date: date, amendment_law_title: '改正法', amendment_law_num: null, amendment_promulgate_date: date, current_revision_status: id === last ? 'CurrentEnforced' : 'PreviousEnforced', repeal_status: 'None' })).reverse()
 		},
-		...Object.fromEntries(revisions.map(([id, , articles]) => [`law_data_${id}`, lawOf(articles)]))
+		...Object.fromEntries(revisions.map(([id, , articles]) => [`law_data_${id}`, lawOf(articles)])),
+		...data
 	};
 	for (const sql of seedStatements(['L'], (name) => texts[name])) sqlite.exec(sql);
 	return { sqlite, db };
@@ -75,6 +76,30 @@ test('書いた版と同じ施行日で、あとから入った版の変更も�
 	expect(await staleOf(db, guideAt('r2', '2027-01-01', ['1', '2', '3']))).toEqual({ '1': false, '2': false, '3': false });
 	// 書いた版が DB にないときは、施行日で比べる
 	expect(await staleOf(db, guideAt('ない版', '2026-12-31', ['1', '2', '3']))).toEqual({ '1': false, '2': true, '3': true });
+	// 同じ施行日の版は、書いた版より前か後か分からないので、見落とさない側に倒して印を付ける
+	expect(await staleOf(db, guideAt('ない版', '2027-01-01', ['1', '2', '3']))).toEqual({ '1': false, '2': true, '3': true });
+});
+
+test('条が番号を変えて別の章へ移り、元の番号が空いたら、元の章にも印が付く', async () => {
+	const chapters = (first: [string, number][], second: [string, number][]) => {
+		const law = lawOf([]);
+		const main = law.law_full_text.children[0].children[0] as { children: unknown[] };
+		main.children = [first, second].map((articles, i) => ({
+			tag: 'Chapter',
+			attr: { Num: String(i + 1) },
+			children: [{ tag: 'ChapterTitle', children: [`第${'一二'[i]}章　章${i + 1}`] }, ...lawOf(articles).law_full_text.children[0].children[0].children]
+		}));
+		return law;
+	};
+	const { db } = lawWith([['old', '2017-01-01', []], ['new', '2027-04-01', []]], {
+		law_data_old: chapters([['1', 1], ['2', 2], ['3', 3]], [['10', 10]]),
+		// 第3条が、中身のまま第11条へ移る。第3条は空く
+		law_data_new: chapters([['1', 1], ['2', 2]], [['10', 10], ['11', 3]])
+	});
+	const guide = { ...guideAt('old', '2017-01-01', ['1']), chapters: [{ title: '第一章　章1', text: '一' }, { title: '第二章　章2', text: '二' }] };
+	const view = await guideOf(db, (await lawPage(db, 'L'))!, guide);
+	expect(view?.chapters.map((c) => [c.title, c.stale])).toEqual([['第一章　章1', true], ['第二章　章2', true]]);
+	expect((await guideWarnings(db, { L: guide })).join('\n')).toContain('章「第一章　章1」：第3条がなくなりました（2027-04-01）');
 });
 
 test('まだいまの版になっていない版で書いた文は出さない', async () => {

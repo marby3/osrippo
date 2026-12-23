@@ -17,7 +17,7 @@ export type LawGuide = {
 	questions: { q: string; a: string; refs: string[] }[];
 };
 
-/** 書いた版よりあとに、変わったか、増えたか、番号が動いた条（番号 → 施行日）と、なくなった条 */
+/** 書いた版よりあとに、変わったか、増えたか、番号が動いた条（いまの番号 → 施行日）と、空いた番号（なくなった条と、動いた条の元の番号） */
 export type GuideChanges = { changed: Map<string, string>; removed: { num: string; date: string }[] };
 
 type Page = {

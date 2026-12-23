@@ -1,13 +1,28 @@
 <script lang="ts">
 	// 法律のあらましと、疑問から条へ（Issue #256。設計書 docs/spec/256.md）。スマホは目次と条の上、PC は目次の右の、条と同じ列に置く。
 	// 開け閉めは details なので、スクリプトがなくても開き、読み上げにも伝わる。条へのリンクは目次と同じ形（#jo-N）
+	import { snapshot } from '$app/navigation';
 	import { ja } from '#lib/copy/ja.ts';
 	import type { GuideView } from '#lib/domain/law/guide.ts';
 
 	let { guide }: { guide: GuideView } = $props();
+
+	/** 別のページから戻ったとき、開いた形を戻す（閉じると、下の条が上がって、読んでいた所がずれる） */
+	let root: HTMLElement;
+	const toggles = () => [...root.querySelectorAll('details')];
+	snapshot({
+		id: 'law-guide',
+		capture: () => toggles().map((d) => d.open),
+		restore: (open) => {
+			const y = scrollY;
+			toggles().forEach((d, i) => (d.open = open[i] ?? false));
+			// 開いて下の条が下がった分を、ブラウザが自分で送って打ち消すので、元に戻す
+			scrollTo({ top: y, behavior: 'instant' });
+		}
+	});
 </script>
 
-<section class="guide" aria-labelledby="aramashi">
+<section bind:this={root} class="guide" aria-labelledby="aramashi">
 	<h2 id="aramashi">{ja.lawGuide.heading}</h2>
 	{#if guide.about.length}
 		<dl>
