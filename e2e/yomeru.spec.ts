@@ -34,7 +34,7 @@ test('#229：長い法律は残りをあとから描く。条へのリンクの�
 	const top = () => target.evaluate((el) => el.getBoundingClientRect().top);
 	await expect(target).toBeInViewport();
 	const before = await top();
-	await expect(page.locator('.lazy:not([data-drawn])')).toHaveCount(0, { timeout: 30_000 });
+	await allDrawn(page);
 	expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(2);
 
 	const client = await page.context().newCDPSession(page);
@@ -58,6 +58,15 @@ const reading = (page: Page): Promise<Place> =>
 const TOP: Place = { id: null, top: 0 };
 const head = (num: number): Place => ({ id: `jo-${num}`, top: 16 });
 
+/**
+ * 描いている途中のページで待つときは、expect の toHaveURL や toHaveCount を使わない。合わないあいだ、失敗の報告のために、調べるたびに
+ * ページ全体の読み上げ用の写しを作り、まだ描いていない条の中まで計算させるので、ページが7〜14秒固まる（設計書 docs/spec/229.md のテスト）
+ */
+const someDrawn = (page: Page, timeout = 5_000) => page.waitForFunction(() => document.querySelector('.lazy[data-drawn]') !== null, null, { timeout });
+const allDrawn = (page: Page) => page.waitForFunction(() => document.querySelector('.lazy:not([data-drawn])') === null, null, { timeout: 30_000 });
+/** 5秒のうちに移る */
+const moved = (page: Page, path: string) => page.waitForURL(path, { timeout: 5_000, waitUntil: 'commit' });
+
 for (const { when, anchoring } of [
 	{ when: '描いている途中', anchoring: true },
 	{ when: '描いている途中', anchoring: false },
@@ -71,11 +80,10 @@ for (const { when, anchoring } of [
 			if (!anchoring) await page.addInitScript(() => addEventListener('DOMContentLoaded', () => document.head.insertAdjacentHTML('beforeend', '<style>* { overflow-anchor: none !important }</style>')));
 		});
 
-		const drawn = (page: Page) => expect(page.locator('.lazy:not([data-drawn])')).toHaveCount(0, { timeout: 30_000 });
 		const open = async (page: Page, path: string) => {
 			await page.goto(path);
-			await expect(page.locator('.lazy[data-drawn]')).not.toHaveCount(0);
-			if (when === '描き終えたあと') await drawn(page);
+			await someDrawn(page);
+			if (when === '描き終えたあと') await allDrawn(page);
 		};
 		const wheel = async (page: Page, y: number) => {
 			await page.mouse.move(page.viewportSize()!.width - 100, 400);
@@ -97,13 +105,13 @@ for (const { when, anchoring } of [
 		/** その所に出て、残りを描いても動かない */
 		const stays = async (page: Page, want: Place) => {
 			// 法令のページが出てから比べる（移る前のページにも条はなく、一番上にいるので、見分けが付かない）
-			await expect(page.locator('.lazy[data-drawn]')).not.toHaveCount(0, { timeout: 15_000 });
+			await someDrawn(page, 15_000);
 			const same = async () => {
 				const now = await reading(page);
 				return now.id === want.id && Math.abs(now.top - want.top) <= 3 ? 'same' : JSON.stringify({ now, want });
 			};
 			await expect.poll(same).toBe('same');
-			if (when === '描き終えたあと') await drawn(page);
+			if (when === '描き終えたあと') await allDrawn(page);
 			else await page.waitForTimeout(400);
 			expect(await same()).toBe('same');
 		};
@@ -117,7 +125,7 @@ for (const { when, anchoring } of [
 			}, href);
 		const leave = async (page: Page, path: string) => {
 			await follow(page, path);
-			await expect(page).toHaveURL(path);
+			await moved(page, path);
 		};
 
 		test('#で着くとその条に出る。一番上へ戻ってから離れると、戻っても読み直しても一番上', async ({ page }) => {
@@ -144,7 +152,7 @@ for (const { when, anchoring } of [
 			await page.goBack();
 			await stays(page, before);
 			await page.goForward();
-			await expect(page).toHaveURL('/');
+			await moved(page, '/');
 			await page.goBack();
 			await stays(page, before);
 			await page.reload();
@@ -185,7 +193,7 @@ for (const { when, anchoring } of [
 
 test('#229：描いている途中に、入力なしで移っても（ページ内検索や読み上げソフト）、前の所へ戻さない', async ({ page }) => {
 	await page.goto(`${MINPO}#jo-709`);
-	await expect(page.locator('.lazy[data-drawn]')).not.toHaveCount(0);
+	await someDrawn(page);
 	for (const num of [100, 400, 900, 200]) {
 		const target = page.locator(`#jo-${num}`);
 		// 移ってすぐ、画面が固まっているあいだに、次に描く番が来る形にする
@@ -202,7 +210,7 @@ test('#229：描いている途中に、入力なしで移っても（ページ�
 test('#229：条を描くのと同じ瞬間に一番上へ送っても、一番上に着く', async ({ page }) => {
 	for (let i = 0; i < 8; i++) {
 		await page.goto(`${MINPO}?${i}#jo-709`);
-		await expect(page.locator('.lazy[data-drawn]')).not.toHaveCount(0);
+		await someDrawn(page);
 		await page.waitForTimeout(i * 17);
 		await page.mouse.move(page.viewportSize()!.width - 100, 400);
 		await page.mouse.wheel(0, -9_000_000);
@@ -213,7 +221,7 @@ test('#229：条を描くのと同じ瞬間に一番上へ送っても、一番�
 
 test('#229：描いている途中に「変わった記録」を開いても、押した所は動かない', async ({ page }) => {
 	await page.goto('/hourei/412AC0000000061');
-	await expect(page.locator('.lazy[data-drawn]')).not.toHaveCount(0);
+	await someDrawn(page);
 	const button = page.getByRole('button', { name: '変わった記録を見る' }).nth(1);
 	// ボタンを画面の上のほうに出す。次の条が真ん中より上から始まり、そちらが留められる形
 	await button.evaluate((el) => scrollBy(0, el.getBoundingClientRect().top - 150));
@@ -225,7 +233,7 @@ test('#229：描いている途中に「変わった記録」を開いても、�
 	await button.click();
 	await expect(page.locator('#record')).toBeVisible();
 	expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(3);
-	await expect(page.locator('.lazy:not([data-drawn])')).toHaveCount(0, { timeout: 30_000 });
+	await allDrawn(page);
 	expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(3);
 });
 
@@ -233,7 +241,7 @@ test('#229：壊れた # で開いても、エラーにならず、最後まで�
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	await page.goto(`${MINPO}#%`);
-	await expect(page.locator('.lazy[data-drawn]')).not.toHaveCount(0);
-	await expect(page.locator('.lazy:not([data-drawn])')).toHaveCount(0, { timeout: 30_000 });
+	await someDrawn(page);
+	await allDrawn(page);
 	expect(errors).toEqual([]);
 });
