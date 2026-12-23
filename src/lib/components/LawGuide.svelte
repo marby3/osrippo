@@ -1,0 +1,129 @@
+<script lang="ts">
+	// 法律のあらましと、疑問から条へ（Issue #256。設計書 docs/spec/256.md）。目次と条の上に置く。
+	// 開け閉めは details なので、スクリプトがなくても開き、読み上げにも伝わる。条へのリンクは目次と同じ形（#jo-N）
+	import { ja } from '#lib/copy/ja.ts';
+	import type { GuideView } from '#lib/domain/law/guide.ts';
+
+	let { guide }: { guide: GuideView } = $props();
+</script>
+
+<section class="guide" aria-labelledby="aramashi">
+	<h2 id="aramashi">{ja.lawGuide.heading}</h2>
+	{#if guide.about.length}
+		<dl>
+			{#each guide.about as a (a.key)}
+				<dt>{ja.lawGuide[a.key]}</dt>
+				<dd>{a.text}{#if a.stale}<span class="stale">{ja.lawGuide.stale}</span>{/if}</dd>
+			{/each}
+		</dl>
+	{/if}
+	{#if guide.chapters.length}
+		<details>
+			<summary>{ja.lawGuide.chapters}</summary>
+			<dl class="chapters">
+				{#each guide.chapters as c (c.title)}
+					<dt><a href="#jo-{c.first}">{c.title}</a></dt>
+					<dd>{c.text}</dd>
+				{/each}
+			</dl>
+		</details>
+	{/if}
+
+	{#if guide.questions.length}
+		<h3>{ja.lawGuide.questions}</h3>
+		<div class="questions">
+			{#each guide.questions as q (q.q)}
+				<details>
+					<summary>{q.q}</summary>
+					<p>{q.a}</p>
+					{#if q.stale}<p class="stale">{ja.lawGuide.stale}</p>{/if}
+					<ul aria-label={ja.lawGuide.articles}>
+						{#each q.articles as a (a.num)}
+							<li><a href="#jo-{a.num}">{a.label}{a.caption}</a></li>
+						{/each}
+					</ul>
+				</details>
+			{/each}
+		</div>
+	{/if}
+	<p class="note">{ja.lawGuide.note(guide.checkedOn)}</p>
+</section>
+
+<style>
+	.guide {
+		margin-bottom: 1.5rem;
+		padding: 1rem;
+		border-radius: var(--radius-l);
+		background: var(--color-surface);
+	}
+
+	h2,
+	h3 {
+		margin: 0 0 0.5rem;
+		font-size: var(--font-size-heading);
+	}
+
+	h3 {
+		margin-top: 1.25rem;
+		font-size: var(--font-size-body);
+	}
+
+	dl,
+	dd {
+		margin: 0;
+	}
+
+	dt {
+		font-weight: bold;
+	}
+
+	dd {
+		margin-bottom: 0.75rem;
+	}
+
+	/* 押せる高さをとる。開いたかどうかは、ブラウザの三角の印で分かる */
+	summary {
+		padding: 0.5rem 0;
+		min-height: calc(var(--tap-min) - 1rem);
+		color: var(--color-link);
+		cursor: pointer;
+	}
+
+	.questions details {
+		border-top: 1px solid var(--color-divider);
+	}
+
+	.questions details:last-child {
+		border-bottom: 1px solid var(--color-divider);
+	}
+
+	details p {
+		margin: 0 0 0.5rem;
+	}
+
+	ul {
+		margin: 0 0 0.75rem;
+		padding: 0;
+		list-style: none;
+	}
+
+	li a,
+	.chapters a {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--tap-min);
+	}
+
+	.stale {
+		display: block;
+		color: var(--color-caution);
+		font-size: var(--font-size-sub);
+		font-weight: bold;
+	}
+
+	.note {
+		margin: 0.75rem 0 0;
+		color: var(--color-text-sub);
+		font-size: var(--font-size-sub);
+	}
+</style>

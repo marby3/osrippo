@@ -5,6 +5,7 @@
 	import DiffText from '#lib/components/DiffText.svelte';
 	import DisplaySettings from '#lib/components/DisplaySettings.svelte';
 	import LawParagraphs from '#lib/components/LawParagraphs.svelte';
+	import LawGuide from '#lib/components/LawGuide.svelte';
 	import LawTitle from '#lib/components/LawTitle.svelte';
 	import LawSwitch from '#lib/components/LawSwitch.svelte';
 	import LawToc from '#lib/components/LawToc.svelte';
@@ -112,6 +113,8 @@
 			<p><a href="/kensaku">{ja.search.entry}</a></p>
 		</header>
 	</div>
+
+	{#if data.guide}<LawGuide guide={data.guide} />{/if}
 
 	<div class="layout">
 	{#if data.toc.length}<LawToc items={data.toc} />{/if}

@@ -34,6 +34,8 @@
 			{#if data.repealedBy}<p class="notice">{ja.ifLaw.repealedBy}<a href="/houan/{data.repealedBy.id}">{data.repealedBy.title}</a></p>{/if}
 			{#if data.enactedBy}<p class="notice">{ja.ifLaw.enactedBy}<a href="/houan/{data.enactedBy.id}">{data.enactedBy.title}</a></p>{/if}
 			{#if data.real}<p class="torikomi"><a href="/if/hourei/{data.law.id}/torikomi">{ja.torikomi.heading}</a></p>{/if}
+			<!-- あらましと疑問は現実の条文の説明なので、ここには出さない（Issue #256） -->
+			{#if data.hasGuide}<p class="sub">{ja.lawGuide.ifNote}</p>{/if}
 		</header>
 	</div>
 

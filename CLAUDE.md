@@ -39,6 +39,7 @@ Careful の範囲と設計レビューの回数は、[ROADMAP.md](ROADMAP.md) �
 - `src/lib/domain/`：ゲームのルール。DBにも画面にも触れない純粋な関数にする
 - `src/lib/egov/`：e-Gov法令APIに触るのはここだけ
 - `src/lib/copy/ja.ts`：画面の文言はすべてここに置く
+- `src/lib/copy/laws/`：法律ごとのあらましと疑問だけはここ（長いのでサーバーだけで読む。文の決まりは [docs/spec/256.md](docs/spec/256.md)）
 
 ## 画面で使う言葉
 
