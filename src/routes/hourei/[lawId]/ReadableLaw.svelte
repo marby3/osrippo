@@ -5,6 +5,7 @@
 	import { ja } from '#lib/copy/ja.ts';
 	import DisplaySettings from '#lib/components/DisplaySettings.svelte';
 	import LawParagraphs from '#lib/components/LawParagraphs.svelte';
+	import LawScope from '#lib/components/LawScope.svelte';
 	import LawTitle from '#lib/components/LawTitle.svelte';
 	import LawToc from '#lib/components/LawToc.svelte';
 	import type { readableLawPage } from '#lib/server/law.ts';
@@ -21,6 +22,7 @@
 		</div>
 		<p class="label">{ja.law.readable}</p>
 		<p class="sub">{ja.law.readableMeta(data.law.lawNum, data.lastAmended, data.promulgationDate)}</p>
+		<LawScope lawId={data.law.id} />
 	</header>
 
 	<div class="layout">

@@ -9,7 +9,8 @@ const article17 = (page: Page) => page.locator('[id="jo-17"]');
 const rubyOf = (page: Page, base: string) => page.locator('ruby', { hasText: base });
 /** 読み仮名は CSS で描く（文の文字には入らない）ので、描いた中身を読む */
 const reading = (rt: ReturnType<Page['locator']>) => rt.evaluate((el) => getComputedStyle(el, '::before').content.replace(/^"|"$/g, ''));
-const htmlFontSize = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+/** 保存して移っている途中は、html の要素がまだない瞬間があるので、出るのを待って読む */
+const htmlFontSize = (page: Page) => page.locator('html').evaluate((el) => getComputedStyle(el).fontSize);
 
 /** 特定商取引法 第17条の「当該売買契約又は当該役務提供契約の締結について」を消す法案（変更点のページ） */
 async function billChanges(browser: Browser, w: string) {
