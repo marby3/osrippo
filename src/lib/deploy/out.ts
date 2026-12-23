@@ -1,4 +1,5 @@
-// 本番を上げる道具（scripts/launch-*.ts。設計書 docs/spec/203.md）が、ファイルを書き出す所。秘密の値や招待コードが入るので、公開リポジトリには書かない
+// 本番を上げる道具（scripts/launch-*.ts。設計書 docs/spec/203.md）と、退会の道具（scripts/taikai-sql.ts）が、ファイルを書き出す所。
+// 秘密の値、招待コード、内部の番号が入るので、公開リポジトリには書かない
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
@@ -24,7 +25,7 @@ function inWorkTree(path: string): boolean {
 /** 使ってよい場所（リポジトリの外）なら、本当の場所を返す */
 export function outsidePath(root: string, path: string): string {
 	const real = realOf(resolve(path));
-	if (!isOutside(realpathSync(root), real) || inWorkTree(real)) throw new ToolError('リポジトリの外の場所にしてください（秘密の値や招待コードが入るため）');
+	if (!isOutside(realpathSync(root), real) || inWorkTree(real)) throw new ToolError('リポジトリの外の場所にしてください（公開リポジトリに入れてはいけない値を書くため）');
 	return real;
 }
 

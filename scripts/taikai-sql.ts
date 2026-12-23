@@ -6,15 +6,15 @@
 //   pnpm taikai:sql -- --rireki --user <内部の番号> --honnin login --out <フォルダ>
 //     … 流す前に見る SELECT（-mae.sql）、流す SQL（-nagasu.sql）、流したあとに見る SELECT（-ato.sql）を書く
 // 退会の時刻は、1回目を流す時刻。流す直前に作り、流し直しでも2回目でも同じ値を渡す（1回目のファイルをなくしたときだけ --nagashinaoshi で作り直す）
-// 書き出したものには内部の番号が入る。公開リポジトリに入れないよう、フォルダはリポジトリの外だけ
+// 書き出したものには内部の番号が入る。公開リポジトリに入れないよう、フォルダはリポジトリの外だけ（ほかの作業ツリーの中にも書かない）
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { rirekiSql, shirabeSql, taikaiSql, type TaikaiInput, type TaikaiSql } from '../src/lib/db/taikai';
-import { isOutside } from '../src/lib/db/taikai-out';
+import { outsidePath } from '../src/lib/deploy/out';
 
-const root = realpathSync(join(import.meta.dirname, '..'));
+const root = join(import.meta.dirname, '..');
 // pnpm の「--」が残っていても読めるように
 const args = process.argv.slice(2).filter((a, i) => !(i === 0 && a === '--'));
 function usage(message: string): never {
@@ -28,10 +28,6 @@ function timeOf(raw: string, name: string): number {
 	if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/.test(raw) || !Number.isFinite(Date.parse(raw))) usage(`--${name} は 2027-01-15T21:00:00+09:00 の形です`);
 	return Date.parse(raw);
 }
-/** まだないフォルダは、ある親までさかのぼって、本当の場所を見る */
-function realOf(path: string): string {
-	return existsSync(path) ? realpathSync(path) : join(realOf(dirname(path)), relative(dirname(path), path));
-}
 
 try {
 	const { values } = parseArgs({
@@ -39,8 +35,7 @@ try {
 		options: { step: { type: 'string' }, rireki: { type: 'boolean', default: false }, shirabe: { type: 'boolean', default: false }, nagashinaoshi: { type: 'boolean', default: false }, user: { type: 'string' }, honnin: { type: 'string' }, withdrawn: { type: 'string' }, out: { type: 'string' } }
 	});
 	if (!values.out) usage('--out がありません');
-	const out = realOf(resolve(values.out));
-	if (!isOutside(root, out)) usage('--out は、このリポジトリの外のフォルダにしてください（内部の番号が入るため）');
+	const out = outsidePath(root, values.out);
 	if ([values.rireki, values.shirabe, values.step !== undefined].filter(Boolean).length !== 1) usage('--step、--shirabe、--rireki の、どれか1つを付けてください');
 	if (values.step !== undefined && values.withdrawn === undefined) usage('--withdrawn（退会の時刻）が要ります。1回目は流す時刻、2回目は1回目と同じ時刻です');
 	const who = { user: values.user ?? '', madeAt: Date.now(), identity: values.honnin as TaikaiInput['identity'] };

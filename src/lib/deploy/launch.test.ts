@@ -36,8 +36,8 @@ const dump = (db: DatabaseSync) => Object.fromEntries(TABLES.map((t) => [t, all(
 
 describe('書き出す先', () => {
 	test('リポジトリの中と、ほかの作業ツリーの中には書かない。「..」で始まる名前のフォルダと、中を指すリンクでも断る', () => {
-		for (const inside of ['/repo', '/repo/x', '/repo/..x/y', '/repo/x/../y']) expect(isOutside('/repo', inside), inside).toBe(false);
-		for (const outside of ['/other', '/repo-2', '/repo/../other']) expect(isOutside('/repo', outside), outside).toBe(true);
+		for (const inside of ['/repo', '/repo/x', '/repo/..x', '/repo/..x/y', '/repo/...', '/repo/x/../y']) expect(isOutside('/repo', inside), inside).toBe(false);
+		for (const outside of ['/', '/other', '/repo-2', '/repo/../other', '/..repo']) expect(isOutside('/repo', outside), outside).toBe(true);
 
 		symlinkSync(root, join(dir, 'link'));
 		// ほかの作業ツリー（.git がファイル）と、ふつうのリポジトリ
