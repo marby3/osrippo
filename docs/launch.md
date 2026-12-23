@@ -143,7 +143,8 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
    npx wrangler d1 execute DB --env staging --remote --command="SELECT count(*) AS n FROM laws"
    pnpm launch:seed -- --out ~/.osrippo/staging                                # SQL のファイルを書くだけ
    npx wrangler d1 execute DB --env staging --remote --file ~/.osrippo/staging/seed.sql   # laws が0行のときだけ
-   pnpm sync:readable --env staging --remote                                   # 最初の数本で、通るかと1本の秒数を見る
+   pnpm sync:readable --env staging --remote --limit 5                         # 試し。5本だけ。通るかと、1本の秒数を見る
+   pnpm sync:readable --env staging --remote                                   # 残り。済んだ5本は読み直さない
    pnpm sync:laws --env staging --remote
    ```
 
@@ -154,6 +155,12 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
      npx wrangler d1 execute DB --remote -c ~/try.jsonc --command="SELECT count(*) AS n FROM laws"
      ```
 
+   - **本物の D1 につなぐのは、`--limit 5` の1回が初めて**（手元の D1 でしか確かめていない）。次を見て、控える
+     - つながるか。権限が足りないと出たら、`npx wrangler whoami` の権限の一覧と、出た文。自宅サーバーで API トークンを使うときに要る権限（D1 の編集のほかに、Workers の権限が要るかもしれない）も、このとき決めて、ここに書く
+     - `5 / N本（○行、○秒）` の秒数。N 本の見込み ＝ 秒数 ÷ 5 × N。1行も書けず5本続けて失敗すれば、そこで自分で止まる
+     - 途中で `Ctrl+C` で止めて、もう一度流し、続きから進むこと
+     - 「書いた行」の数と、Cloudflare の画面の D1 の Metrics の「Rows written」が、大きく違わないこと
+   - 本番の確認の言葉は、ステージングでは試せない（求められない）。手元のテストだけで見ている。12/27 に、言葉なしで1回流して、何も変わらず言葉だけが出ることを、最初に見る
    - `sync:readable` を先に流す。`sync:laws` は、改正がないと何も書かず、試しにならない
 3. **成功**：`laws` が3行。「取り込みが終わりました」「同期が終わりました」。**かかった時間を控え、C5 の始める時刻を決める**
 4. **失敗したとき**：出た文。最後の「手で流すとき」の **道2**（手元で取り込んで入れる）に替え、`zenbu.sql` を B2 の空の D1 に流して試す
@@ -477,7 +484,7 @@ pnpm sync:laws --env production --remote
 pnpm sync:readable --env production --remote
 ```
 
-`pnpm sync:…` は、1回目は確認の言葉を出すだけ。その言葉を `--confirm` で付けて、もう一度流す。
+`pnpm sync:…` は、1回目は、することと確認の言葉を出すだけ（D1 は読むだけ）。ユーザーが見て「よい」と言ったら、その言葉を `--confirm` で付けて、もう一度流す。途中で止まったら、もう一度言葉なしで流して、新しい言葉をもらう（D1 の中身が変わったので、前の言葉は使えない）。済んだ分は飛ばして、続きから進む。
 
 道2。上の5つは手元だけで動き、本番には触れない（12月24日に始めておく）：
 

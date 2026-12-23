@@ -163,11 +163,13 @@ export type ReadableSyncResult = {
 	empty: string[];
 	/** 消した法令（一覧から消えた） */
 	removed: string[];
+	/** report が止めたので、残りを読んでいない。次に流すと続きから進む */
+	stopped: boolean;
 };
 
 /** 読める法律を取り込む。fetchJson は e-Gov の JSON を読む関数、wait は待つ関数（テストは待たない） */
-export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Sleep): Promise<ReadableSyncResult> {
-	const result: ReadableSyncResult = { listError: null, failed: [], read: [], empty: [], removed: [] };
+export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Sleep, report?: (r: { ok: boolean; done: number; total: number }) => boolean): Promise<ReadableSyncResult> {
+	const result: ReadableSyncResult = { listError: null, failed: [], read: [], empty: [], removed: [], stopped: false };
 	const egov = paced(fetchJson, wait);
 
 	// 1. 一覧を全部読む（全ページと2つの種類が、そろって形を通ったときだけ次へ進む）
@@ -201,15 +203,21 @@ export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Slee
 	for (const batch of packs(toWrite, STATEMENTS_PER_BATCH)) await db.batch(batch as never);
 
 	// 4・5. 読み直す法令ごとに本文を読み、入れ替える。1つの失敗でほかを止めない
-	for (const law of toRead) {
+	for (const [i, law] of toRead.entries()) {
+		let ok = false;
 		try {
 			const body = await readLawBody(egov, law.revisionId);
 			await replaceArticles(db, law, body);
 			result.read.push(law.lawId);
 			if (!body.articles.length) result.empty.push(law.lawId);
+			ok = true;
 		} catch (e) {
 			console.error(`${law.lawId} の取り込みに失敗しました`, e);
 			result.failed.push(law.lawId);
+		}
+		if (report && !report({ ok, done: i + 1, total: toRead.length })) {
+			result.stopped = true;
+			return result;
 		}
 	}
 
