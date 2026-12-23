@@ -5,7 +5,7 @@ import Page from './+page.svelte';
 
 const MESSAGE = '断った理由';
 const row = { id: 7, title: '法案', summary: null, status: 'visible', proposed: false, total: 1, counted: 1, attack: 1, spam: 0, other: 0, none: 0, afterRestore: 0, notes: [], later: [], copies: [] };
-const empty = { rows: [], reviews: [], solutions: [], posts: [], amendments: [], commentaries: [], toben: [], merge: null, focus: null };
+const empty = { rows: [], reviews: [], solutions: [], posts: [], amendments: [], commentaries: [], toben: [], merge: null, focus: null, suspensions: null };
 const alerts = (bills: object[] | null) => {
 	// 画面に要るデータだけを渡す
 	const props = { data: { ...empty, bills }, form: { message: MESSAGE, billId: 7 }, params: {} } as never;

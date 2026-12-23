@@ -52,7 +52,10 @@ export const NOTIFICATION_KINDS = [
 	'toben_question_hidden',
 	'toben_question_restored',
 	'toben_answer_hidden',
-	'toben_answer_restored'
+	'toben_answer_restored',
+	// アカウントの停止（Issue #231 基準3）。target は停止の番号
+	'account_suspended',
+	'account_restored'
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -61,14 +64,15 @@ export type TimedKind = 'vote_open' | 'election_open' | 'my_bill_deliberation' |
 
 export type NoticeKind = NotificationKind | TimedKind;
 
-/** 異議を送れる知らせ：自分の投稿や法案が非表示になったもの（docs/spec/231-b.md の H） */
-export const appealable = (kind: NoticeKind) => kind.endsWith('_hidden');
+/** 異議を送れる知らせ：自分の投稿や法案が非表示になったものと、アカウントが止められたもの（docs/spec/231-b.md の H） */
+export const appealable = (kind: NoticeKind) => kind.endsWith('_hidden') || kind === 'account_suspended';
 
-export type NoticeTarget = 'bill' | 'issue' | 'solution' | 'post' | 'amendment' | 'committee' | 'toben';
+export type NoticeTarget = 'bill' | 'issue' | 'solution' | 'post' | 'amendment' | 'committee' | 'toben' | 'account';
 
 /** target_id が指すもの。投稿と解決策は番号の並びが別なので、種類で分ける */
 export function targetOf(kind: NotificationKind): NoticeTarget {
 	if (kind.startsWith('toben_')) return 'toben';
+	if (kind.startsWith('account_')) return 'account';
 	if (kind === 'mind_changed_post' || kind === 'post_hidden' || kind === 'post_restored' || kind === 'question_merged') return 'post';
 	if (kind === 'amendment_hidden' || kind === 'amendment_restored') return 'amendment';
 	if (kind.startsWith('issue_')) return 'issue';
@@ -83,6 +87,7 @@ const RESULT_KINDS: readonly NoticeKind[] = ['bill_passed', 'bill_reviewing', 'b
 /** リンク先。billId は法案か投稿の法案、issueId は課題か解決策の課題 */
 export function hrefOf(kind: NoticeKind, ids: { billId?: number; issueId?: number; tobenId?: number }): string {
 	if (kind.startsWith('toben_')) return `/toben/${ids.tobenId}`;
+	if (kind.startsWith('account_')) return '/watashi';
 	if (kind === 'vote_open') return '/saiketsu';
 	if (kind === 'election_open' || kind === 'acting' || kind === 'chair_elected' || kind === 'director_elected' || kind === 'chair_recalled' || kind === 'chair_vote_removed') return '/iinkai';
 	if (kind === 'mind_changed_post' || kind === 'post_hidden' || kind === 'post_restored' || kind === 'question_merged') return `/houan/${ids.billId}/shitsugi`;

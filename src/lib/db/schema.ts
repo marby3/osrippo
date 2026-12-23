@@ -2,6 +2,7 @@
 import { sql } from 'drizzle-orm';
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { CHANGES } from '../domain/law/history';
+import type { SuspensionCase, SuspensionSource } from '../domain/suspensions';
 import type { Heading, Paragraph } from '../domain/law/parse';
 import { REACTIONS } from '../domain/solutions';
 import { BILL_KINDS, CHANGE_OPS } from '../domain/bills';
@@ -1852,6 +1853,38 @@ export const invites = sqliteTable('invites', {
 	usedAt: integer('used_at'),
 	revokedAt: integer('revoked_at')
 });
+
+/**
+ * アカウントの停止（Issue #231 基準3。設計書 docs/spec/231-b.md の I）。運営が期限付きで止める。1回の停止が1行で、そのまま記録になる。
+ * 自動の締め出し（bans）とは別。止まっているのは、lifted_at が NULL で until が今より後のとき
+ */
+export const suspensions = sqliteTable(
+	'suspensions',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id),
+		/** 事例（domain/suspensions.ts の SUSPENSION_CASES。docs/teishi-kijun.md） */
+		reason: text('reason').$type<SuspensionCase>().notNull(),
+		days: integer('days').notNull(),
+		/** 本人に見せるメモ */
+		note: text('note').notNull(),
+		/** 運営だけが見るメモ */
+		staffNote: text('staff_note'),
+		/** もとの投稿 */
+		sourceKind: text('source_kind').$type<SuspensionSource>().notNull(),
+		sourceId: integer('source_id').notNull(),
+		createdAt: integer('created_at').notNull(),
+		until: integer('until').notNull(),
+		/** 止めた運営。どの画面にも出さない */
+		actorUserId: text('actor_user_id').notNull(),
+		liftedAt: integer('lifted_at'),
+		liftedBy: text('lifted_by'),
+		liftNote: text('lift_note')
+	},
+	(t) => [index('suspensions_user').on(t.userId, t.until), index('suspensions_until').on(t.until), check('suspensions_days', sql`${t.days} IN (1, 7, 30, 90)`), check('suspensions_until', sql`${t.until} > ${t.createdAt}`)]
+);
 
 /**
  * 問い合わせの窓口の上限を数える行（Issue #231 基準4。設計書 docs/spec/231-b.md の D）。ログインなしで使うので actions とは別。

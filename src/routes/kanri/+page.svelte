@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { ja } from '#lib/copy/ja.ts';
+	import { ja, jaDateTimeFull } from '#lib/copy/ja.ts';
 	import { REVIEW_NOTE_MAX } from '#lib/domain/anomalies.ts';
 	import {
 		HIDE_REASONS,
@@ -13,6 +13,7 @@
 	import { VERIFICATION_NAME_MAX } from '#lib/domain/verification.ts';
 	import { ELECTION_NAME_MAX } from '#lib/domain/election.ts';
 	import { INVITE_BATCH_MAX } from '#lib/domain/invites.ts';
+	import { SUSPENSION_NOTE_MAX, type SuspensionSource } from '#lib/domain/suspensions.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -26,6 +27,11 @@
 		form && 'message' in form && 'solutionId' in form && form.solutionId === id ? form.message : undefined;
 </script>
 
+<!-- 書いた人のアカウントを止める画面へ（Issue #231 基準3）。運営だけ。だれかは出さない -->
+{#snippet suspendLink(kind: SuspensionSource, id: number)}
+	{#if data.suspensions}<p><a href="/kanri/teishi?kind={kind}&id={id}">{ja.suspension.staff.link}</a></p>{/if}
+{/snippet}
+
 <svelte:head>
 	<title>{ja.kanri.pageTitle}</title>
 	<meta name="robots" content="noindex" />
@@ -34,7 +40,7 @@
 <main>
 	<h1>{ja.kanri.heading}</h1>
 	<!-- 断った文言は、その課題・解決策のところに出す（どれか分からないときと、扱えなくて一覧にない法案のときだけ上に） -->
-	{#if form && 'message' in form && !('verification' in form) && !('election' in form) && !('invite' in form) && !('commentaryId' in form && form.commentaryId) && !('tobenId' in form && form.tobenId) && !('issueId' in form && form.issueId) && !('solutionId' in form && form.solutionId) && !('postId' in form && form.postId) && !('amendmentId' in form && form.amendmentId) && !('billId' in form && form.billId && data.bills?.some((b) => b.id === form.billId)) && !('reviewBill' in form && form.reviewBill && data.reviews.some((r) => r.billId === form.reviewBill))}
+	{#if form && 'message' in form && !('suspension' in form) && !('verification' in form) && !('election' in form) && !('invite' in form) && !('commentaryId' in form && form.commentaryId) && !('tobenId' in form && form.tobenId) && !('issueId' in form && form.issueId) && !('solutionId' in form && form.solutionId) && !('postId' in form && form.postId) && !('amendmentId' in form && form.amendmentId) && !('billId' in form && form.billId && data.bills?.some((b) => b.id === form.billId)) && !('reviewBill' in form && form.reviewBill && data.reviews.some((r) => r.billId === form.reviewBill))}
 		<p role="alert">{form.message}</p>
 	{/if}
 	{#if data.rows.length === 0}
@@ -65,6 +71,7 @@
 			{#if data.merge && !data.merge.ok && data.focus === row.id}<p role="alert">{data.merge.error}</p>{/if}
 			<!-- 自分の課題と、統合した課題には操作の欄を出さない -->
 			{#if !row.mine && row.status !== 'merged'}
+				{@render suspendLink('issue', row.id)}
 				{#if HIDEABLE.includes(row.status)}
 					<!-- 送り先にも issue を入れる（JS がなくても、送ったあとに同じ課題を開いたままにする） -->
 					<form method="post" action="?issue={row.id}&/hide" use:enhance>
@@ -182,6 +189,7 @@
 							</ul>
 						{/if}
 					{/each}
+					{@render suspendLink('bill', row.id)}
 					{#if HIDEABLE.includes(row.status)}
 						<form method="post" action="?bill={row.id}&/hideBill" use:enhance>
 							<input type="hidden" name="bill" value={row.id} />
@@ -233,6 +241,7 @@
 				{/if}
 				<!-- 自分の解決策には操作の欄を出さない。送り先にも solution を入れる（JS がなくても同じ解決策を開いたままにする） -->
 				{#if !row.mine}
+					{@render suspendLink('solution', row.id)}
 					{#if HIDEABLE.includes(row.status)}
 						<form method="post" action="?solution={row.id}&/hideSolution" use:enhance>
 							<input type="hidden" name="solution" value={row.id} />
@@ -284,6 +293,7 @@
 					</ul>
 				{/if}
 				<!-- 送り先にも post を入れる（JS がなくても同じ投稿を開いたままにする） -->
+				{@render suspendLink('post', row.id)}
 				{#if HIDEABLE.includes(row.status)}
 					<form method="post" action="?post={row.id}&/hidePost" use:enhance>
 						<input type="hidden" name="post" value={row.id} />
@@ -358,6 +368,7 @@
 						{#each row.notes as note, i (i)}<li>{note}</li>{/each}
 					</ul>
 				{/if}
+				{@render suspendLink('amendment', row.id)}
 				{#if HIDEABLE.includes(row.moderationStatus)}
 					<form method="post" action="?amendment={row.id}&/hideAmendment" use:enhance>
 						<input type="hidden" name="amendment" value={row.id} />
@@ -384,6 +395,30 @@
 		{/each}
 	</section>
 
+	<!-- 止めているアカウント（Issue #231 基準3）。運営だけ。人の名前の一覧にはしない -->
+	{#if data.suspensions}
+		<section aria-labelledby="suspensions-heading">
+			<h2 id="suspensions-heading" class="section">{ja.suspension.staff.listHeading}</h2>
+			{#if form && 'suspension' in form && 'message' in form}<p role="alert">{form.message}</p>{/if}
+			{#if data.suspensions.length === 0}<p>{ja.suspension.staff.listEmpty}</p>{/if}
+			{#each data.suspensions as row (row.id)}
+				<article>
+					<h3><a href="/kanri/teishi?kind={row.sourceKind}&id={row.sourceId}">{ja.suspension.staff.sources[row.sourceKind]} #{row.sourceId}</a></h3>
+					<p class="status">{ja.suspension.cases[row.reason]} {ja.suspension.days(row.days)}</p>
+					<p>{ja.suspension.staff.until(jaDateTimeFull(row.until))}</p>
+					<p class="body">{ja.suspension.staff.noteOf(row.note)}</p>
+					{#if row.staffNote}<p class="body">{ja.suspension.staff.staffNoteOf(row.staffNote)}</p>{/if}
+					<form method="post" action="?/liftSuspension" use:enhance>
+						<input type="hidden" name="suspension" value={row.id} />
+						<label for="lift-note-{row.id}">{ja.suspension.staff.liftNote}</label>
+						<textarea id="lift-note-{row.id}" name="note" required maxlength={SUSPENSION_NOTE_MAX} rows="2"></textarea>
+						<button>{ja.suspension.staff.lift}</button>
+					</form>
+				</article>
+			{/each}
+		</section>
+	{/if}
+
 	<!-- 通報を受けた専門家の解説（Issue #152）。扱えないもの（自分のもの、関わった法案）は出さない -->
 	{#if data.commentaries.length}
 		<section aria-labelledby="commentary-heading">
@@ -405,6 +440,7 @@
 							{#each row.notes as note, i (i)}<li>{note}</li>{/each}
 						</ul>
 					{/if}
+					{@render suspendLink('commentary', row.id)}
 					{#if HIDEABLE.includes(row.status)}
 						<form method="post" action="?/hideCommentary" use:enhance>
 							<input type="hidden" name="commentary" value={row.id} />
@@ -454,6 +490,7 @@
 							{#each row.notes as note, i (i)}<li>{note}</li>{/each}
 						</ul>
 					{/if}
+					{@render suspendLink(`toben_${row.kind}`, row.id)}
 					{#if HIDEABLE.includes(row.status)}
 						<form method="post" action="?/hideToben" use:enhance>
 							<input type="hidden" name="kind" value={row.kind} />

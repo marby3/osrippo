@@ -54,6 +54,8 @@ Issue #190 の決めたこと8のうち、コードでやるものを確かめ�
 | 立場 | `/houan/[id]/shitsugi?/stance` | 1つの法案で変えられる回数（`STANCE_CHANGES`） | `src/lib/db/posts.test.ts` |
 | 通報（課題・解決策・法案・質疑・修正案・解説・答弁イベント） | 各画面の `?/report…` | `report-day` | `tsuho.spec.ts`、`kaiketsu-tsuho.spec.ts`、`houan-tsuho.spec.ts`、`src/lib/db/bill-moderation.test.ts` |
 
+運営に止められている人（Issue #231。`docs/teishi-kijun.md`）の書き込みは、`writeGuard` と、委員会のページの取り下げと取り消しが断ります。停止の前に割り当てられた法案の票と、提出者が要調整を直すことだけは通します（`teishi.spec.ts`、`src/lib/db/suspensions.test.ts`）。
+
 運営の画面（`/kanri`、`/unei`）は運営だけの操作です。テスト用のログインと取り込み、Cron の入口は、本番にはありません。公開ミラーはトークンで守ります。
 
 ## 残っていること

@@ -24,6 +24,8 @@ import { parseElection } from '#lib/domain/election.ts';
 import { addElection, electionList, markCandidate, removeElection } from '#lib/server/elections.ts';
 import { changeCommentaryModeration, commentaryStaffAccess, reportedCommentaries } from '#lib/server/commentaries.ts';
 import { changeTobenModeration, reportedToben, tobenStaffAccess } from '#lib/server/toben-questions.ts';
+import { SUSPENSION_NOTE_MAX } from '#lib/domain/suspensions.ts';
+import { activeSuspensionList, liftSuspension } from '#lib/server/suspension-staff.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** 役職を最初に確かめる（権限のない人に /kanri があることを漏らさない） */
@@ -123,6 +125,8 @@ export const load: PageServerLoad = async (event) => {
 			: null,
 		// 選挙期間（Issue #151）。運営だけ
 		elections: canVerify(staff.role) ? (await electionList(db, now)).map((e) => ({ ...e, started: e.startsAt <= now })) : null,
+		// 止めているアカウント（Issue #231 基準3）。運営だけ。だれかは返さない
+		suspensions: staff.role === 'operator' ? await activeSuspensionList(db, now) : null,
 		// 招待コード（docs/spec/199.md 決めたこと5）。運営だけ。使った人は返さない
 		invites: canVerify(staff.role) ? await inviteList(db) : null
 	};
@@ -193,6 +197,20 @@ const verifyChange = (action: 'renew' | 'revoke') => async (event: RequestEvent)
 	if (!userId || !(await changeVerification(db as BatchDb, action, userId, staff.userId, nowOf(event)))) return verifyFail(400, ja.verification.errors.inactive);
 	return { verification: true as const, done: true };
 };
+
+/** アカウントの停止を解除する（Issue #231 基準3）。運営だけ */
+async function suspensionLift(event: RequestEvent) {
+	const { db, staff } = await staffOf(event);
+	if (staff.role !== 'operator') error(404);
+	const suspensionFail = (status: number, message: string) => fail(status, { message, suspension: true as const });
+	if (!allowedCountry(clientOf(event).country)) return suspensionFail(403, ja.guard.outsideJapan);
+	const form = await event.request.formData();
+	const id = parseIssueId(String(form.get('suspension') ?? ''));
+	const [note, noteError] = checkText(String(form.get('note') ?? ''), SUSPENSION_NOTE_MAX, true);
+	if (id === null || noteError) return suspensionFail(400, ja.suspension.staff.errors.invalid);
+	if (!(await liftSuspension(db, id, { userId: staff.userId, role: 'operator' }, note, nowOf(event)))) return suspensionFail(400, ja.suspension.staff.notActive);
+	return { suspension: true as const, lifted: true };
+}
 
 const inviteFail = (status: number, message: string) => fail(status, { message, invite: true as const });
 
@@ -430,6 +448,7 @@ export const actions: Actions = {
 	hidePost: actOnPost('hide'),
 	restorePost: actOnPost('restore'),
 	mergeQuestion: mergePost,
+	liftSuspension: suspensionLift,
 	hideBill: actOnBill('hide'),
 	restoreBill: actOnBill('restore'),
 	hideAmendment: actOnAmendment('hide'),

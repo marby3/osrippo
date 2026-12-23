@@ -7,7 +7,8 @@ import { billModerationLogPage } from '#lib/server/post-moderation.ts';
 import { moderationLogPage } from '#lib/server/reports.ts';
 import { reviewLogPage } from '#lib/server/results.ts';
 import { tokyoDate } from '#lib/domain/law/display.ts';
-import { nowOf } from '#lib/server/client.ts';
+import { nowOf, sessionsAt } from '#lib/server/client.ts';
+import { suspensionCounts } from '#lib/server/suspension-staff.ts';
 import { verificationLogPage } from '#lib/server/verifications.ts';
 import { hirottaLogPage } from '#lib/server/hirotta.ts';
 import { tobenModerationLogPage } from '#lib/server/toben-questions.ts';
@@ -40,6 +41,8 @@ export const load: PageServerLoad = async (event) => {
 	const tobenLogs = await tobenModerationLogPage(db, tobenPage);
 	if (tobenPage > 1 && tobenLogs.rows.length === 0) error(404);
 	return {
+		// アカウントの停止は、終わった会期ごとの件数だけ（Issue #231 基準3）
+		suspensions: await suspensionCounts(db, now, sessionsAt(now).minutes),
 		page,
 		rows,
 		hasNext,
