@@ -101,7 +101,7 @@ test('基準3：運営が課題から書いた人を止め、本人は理由と�
 	await expect(countRow.filter({ hasText: '1件' })).toHaveCount(1);
 	for (const url of ['/unei', '/unei/__data.json']) {
 		const text = await (await viewer.page.request.get(url)).text();
-		for (const secret of [bad.name, memo, `宣伝が続いたため ${s.label}`]) expect(text, url).not.toContain(secret);
+		for (const secret of [bad.name, memo, `宣伝が続いたため ${s.label}`, title]) expect(text, url).not.toContain(secret);
 	}
 
 	// 期限が来れば何もしなくても戻る
