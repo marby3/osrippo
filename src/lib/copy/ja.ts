@@ -556,7 +556,7 @@ export const ja = {
 		purpose: '何のための法律か',
 		people: 'だれに関わるか',
 		chapters: '章ごとのあらまし',
-		questions: '疑問から条文を探す',
+		questions: (count: number) => `疑問から探す（${count}つ）`,
 		/** 答えの根拠の条へのリンクの一覧（読み上げ） */
 		articles: '根拠の条文',
 		stale: 'この説明を書いたあとに、条文が変わりました。いまの条文で確かめてください。',

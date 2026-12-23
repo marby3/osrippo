@@ -5,6 +5,8 @@ import { THREE_ORIGIN } from './helpers';
 const TOKUSHO = '/hourei/351AC0000000057';
 const hydrated = (page: Page) => page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
 const guide = (page: Page) => page.getByRole('region', { name: 'あらまし', exact: true });
+/** 疑問の一覧はたたんであるので、先に開く */
+const openList = (page: Page) => guide(page).getByText(/^疑問から探す（\d+つ）$/).click();
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const top = (page: Page, id: string) => page.locator(`[id="${id}"]`).evaluate((e) => Math.round(e.getBoundingClientRect().top));
 
@@ -15,16 +17,31 @@ test('あらましは初めから見え、疑問を押すと答えと条への�
 	await expect(guide(page)).toContainText('ここに書いていない例外もあります。');
 	const link = guide(page).getByRole('link', { name: /^第3条（訪問販売における氏名等の明示）$/ });
 	await expect(link).toBeHidden();
+	await openList(page);
 	await guide(page).getByText('訪問販売で、売る側は何をする？').click();
 	await expect(link).toBeVisible();
 	expect(await overflow(page)).toBeLessThanOrEqual(0);
 
+	// 下に固定したタブに隠れない所へ置いてから測る（押すときに画面が動かないように）
+	await link.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+	const linkTop = () => link.evaluate((e) => Math.round(e.getBoundingClientRect().top));
+	const before = await linkTop();
 	await link.click();
 	await expect(page).toHaveURL(/#jo-3$/);
 	await expect.poll(() => top(page, 'jo-3')).toBeLessThan(120);
 	await page.goBack();
 	await expect(page).not.toHaveURL(/#/);
-	await expect(guide(page)).toBeInViewport();
+	// 開いた形のまま、押したリンクが元の高さに戻る
+	await expect(link).toBeInViewport();
+	await expect.poll(async () => Math.abs((await linkTop()) - before)).toBeLessThanOrEqual(2);
+});
+
+test('閉じた形は、スマホの画面1つに十分おさまる。疑問の数が見出しに出る', async ({ page }) => {
+	await page.goto(TOKUSHO);
+	await expect(guide(page).getByText('疑問から探す（8つ）')).toBeVisible();
+	await expect(guide(page).getByText('訪問販売で、売る側は何をする？')).toBeHidden();
+	// 6本でいちばん長い法律。スマホの画面は高さ844px
+	expect((await guide(page).boundingBox())!.height).toBeLessThanOrEqual(720);
 });
 
 test('章ごとのあらましから章へ移れる。キーボードで開け閉めできる', async ({ page }) => {
@@ -48,6 +65,7 @@ test('章ごとのあらましから章へ移れる。キーボードで開け�
 test('ページを開いてすぐ（条を描いている途中）に疑問を開いても、押した所が動かない', async ({ page }) => {
 	await page.goto(TOKUSHO);
 	const summary = guide(page).getByText('断った人を、もう一度誘える？');
+	await openList(page);
 	await summary.scrollIntoViewIfNeeded();
 	await summary.click();
 	const at = () => summary.evaluate((e) => Math.round(e.getBoundingClientRect().top));
@@ -61,6 +79,7 @@ test('スクリプトがなくても、疑問が開く', async ({ browser }) => 
 	try {
 		const page = await context.newPage();
 		await page.goto(TOKUSHO);
+		await openList(page);
 		await guide(page).getByText('通信販売で買ったものは、返せる？').click();
 		await expect(guide(page).getByText(/返す費用は、買う人が払います。/)).toBeVisible();
 	} finally {
@@ -82,6 +101,7 @@ test('読める法律、条だけのページ、IF世界のページには出な
 test('足した法律にも出る。いまの版にない条を指す疑問は出ない', async ({ page }) => {
 	await page.goto(`${THREE_ORIGIN}/hourei/322AC0000000049`);
 	// テストデータの労働基準法には、第39条など一部の条しか入っていない
+	await openList(page);
 	await expect(guide(page).getByText('有給休暇は、何日で、いつ取る？')).toBeVisible();
 	await expect(guide(page).getByText('就業規則は、どんなときに作る？')).toHaveCount(0);
 });

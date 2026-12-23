@@ -28,6 +28,9 @@ test('あらましと疑問が条より前に出る。答えは条へのリン�
 	}
 	expect(body).toMatch(/<a [^>]*href="#jo-3_2"[^>]*>第3条の2（見出し）<\/a>/);
 	expect(body.split(STALE)).toHaveLength(2);
+	// 疑問の一覧は1つにたたみ、出す疑問の数を見出しに書く
+	expect(body).toMatch(/<summary[^>]*>疑問から探す（1つ）<\/summary>/);
+	expect(body).not.toMatch(/<details[^>]* open/);
 });
 
 test('文のない法律には、見出しも出ない', () => {

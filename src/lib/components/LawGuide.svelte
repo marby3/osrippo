@@ -30,21 +30,24 @@
 	{/if}
 
 	{#if guide.questions.length}
-		<h3>{ja.lawGuide.questions}</h3>
-		<div class="questions">
-			{#each guide.questions as q (q.q)}
-				<details>
-					<summary>{q.q}</summary>
-					<p>{q.a}</p>
-					{#if q.stale}<p class="stale">{ja.lawGuide.stale}</p>{/if}
-					<ul aria-label={ja.lawGuide.articles}>
-						{#each q.articles as a (a.num)}
-							<li><a href="#jo-{a.num}">{a.label}{a.caption}</a></li>
-						{/each}
-					</ul>
-				</details>
-			{/each}
-		</div>
+		<!-- スマホで画面1つに収まるよう、一覧もたたむ -->
+		<details>
+			<summary>{ja.lawGuide.questions(guide.questions.length)}</summary>
+			<div class="questions">
+				{#each guide.questions as q (q.q)}
+					<details>
+						<summary>{q.q}</summary>
+						<p>{q.a}</p>
+						{#if q.stale}<p class="stale">{ja.lawGuide.stale}</p>{/if}
+						<ul aria-label={ja.lawGuide.articles}>
+							{#each q.articles as a (a.num)}
+								<li><a href="#jo-{a.num}">{a.label}{a.caption}</a></li>
+							{/each}
+						</ul>
+					</details>
+				{/each}
+			</div>
+		</details>
 	{/if}
 	<p class="note">{ja.lawGuide.note(guide.checkedOn)}</p>
 </section>
@@ -57,15 +60,9 @@
 		background: var(--color-surface);
 	}
 
-	h2,
-	h3 {
+	h2 {
 		margin: 0 0 0.5rem;
 		font-size: var(--font-size-heading);
-	}
-
-	h3 {
-		margin-top: 1.25rem;
-		font-size: var(--font-size-body);
 	}
 
 	dl,
@@ -87,6 +84,11 @@
 		min-height: calc(var(--tap-min) - 1rem);
 		color: var(--color-link);
 		cursor: pointer;
+	}
+
+	/* 中の疑問だと分かるように、少し下げる */
+	.questions {
+		margin: 0 0 0.75rem 1rem;
 	}
 
 	.questions details {
