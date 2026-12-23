@@ -99,4 +99,4 @@ test('SvelteKit の思わぬ失敗の記録も、値を落とす', async () => {
 	// 404 などは記録しない
 	handleError({ kind: 'http', error: { status: 404, message: 'x' }, event } as never);
 	expect(log).toHaveBeenCalledTimes(1);
-});
+}, 30_000);

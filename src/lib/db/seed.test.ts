@@ -1,11 +1,14 @@
 // Issue #8 基準2〜6：取り込みの SQL を node:sqlite に流して、設計書（docs/spec/8.md）の引き方で確かめる
-import { beforeAll, describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 import { parseLaw } from '../domain/law';
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
 import { currentRevision, lastAmendedDates, type Db } from '../server/law';
 import { seedStatements, TARGET_LAWS } from './seed';
+
+// 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const root = new URL('../../../', import.meta.url);
 const fixture = (name: string) =>

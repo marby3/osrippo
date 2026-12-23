@@ -1,6 +1,6 @@
 // 委員会を分類と表示だけで分ける（Issue #251、設計書 docs/spec/251.md「委員会を分ける」）。画面は src/routes/houan/committees.test.ts と e2e/iinkai-hitotsu.spec.ts
 import { readFileSync } from 'node:fs';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { ja } from '../copy/ja';
 import { pickCommittee } from '../domain/bills';
 import { sessionAt, type Session } from '../domain/session';
@@ -12,6 +12,9 @@ import { chairTagsOf } from '../server/post-tags';
 import { runSessionEnd, settleSession } from '../server/results';
 import { openMemoryDb } from './memory';
 import { seedStatements, TARGET_LAWS } from './seed';
+
+// 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const [SHOHIN, TOKUSHO, SHOHISHA] = TARGET_LAWS;
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../../../tests/fixtures/egov/${name}.json`, import.meta.url), 'utf8'));

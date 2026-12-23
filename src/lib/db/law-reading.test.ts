@@ -1,7 +1,7 @@
 // 法律の読み取りの直し（Issue #251、設計書 docs/spec/251.md「見つかった、先に直すこと」）。
 // parts_251 は、2026-12-23 の e-Gov の応答から、要る条だけを抜いたもの
 import { readFileSync } from 'node:fs';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { checkChanges, parseArticleBody, type BillChange } from '../domain/bills';
 import { articleAround, articleBodyText, articleLabel, compareNum, isArticleNum, itemLabel, parseLaw, rangeCovers, type Article, type EgovNode } from '../domain/law';
 import { mirrorFiles } from '../domain/mirror';
@@ -12,6 +12,9 @@ import { articlesOfRevision, currentRevision } from '../server/law';
 import { syncLaw } from '../server/law-sync';
 import { openMemoryDb } from './memory';
 import { seedStatements } from './seed';
+
+// 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const parts = JSON.parse(readFileSync(new URL('../../../tests/fixtures/egov/parts_251.json', import.meta.url), 'utf8')) as Record<string, unknown>;
 const articlesOf = (name: string) => parseLaw(parts[name] as EgovNode);

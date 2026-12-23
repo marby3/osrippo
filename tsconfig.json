@@ -2,7 +2,7 @@
 	"extends": "$app/tsconfig",
 	"compilerOptions": {
 		"strict": true,
-		// worker-configuration.d.ts がビルド後の _worker.js を参照するので、JSは型検査しない
+		// 型検査するのは TypeScript だけ（ビルド後の JS などは見ない）
 		"checkJs": false,
 		"types": [
 			"$app/types",

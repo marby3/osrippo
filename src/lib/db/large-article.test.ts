@@ -1,7 +1,7 @@
 // 1条が D1 の1文の上限（100KB）を超える法律（地方税法第53条など。Issue #251 の追加、設計書 docs/spec/251.md「1条が大きい法律」）
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { convertDump } from '../backup/convert';
 import { isBackedUp, SqlSplitter } from '../backup/plan';
 import { byteLength, insertStatements, MAX_STATEMENT_BYTES } from '../backup/sql';
@@ -11,6 +11,9 @@ import { readableLawPage } from '../server/law';
 import { syncReadable } from '../server/readable-sync';
 import { openMemoryDb } from './memory';
 import { seedStatements, TARGET_LAWS } from './seed';
+
+// 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const KENPO = '321CONSTITUTION';
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../../../tests/fixtures/egov/${name}.json`, import.meta.url), 'utf8'));

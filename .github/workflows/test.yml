@@ -1,0 +1,35 @@
+# 型の確かめと、ルールと DB のテスト（Issue #231 基準11）。画面のテストは重いので入れない（手元で流す）
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# PR では、同じブランチの古い実行を取り消す。main では、コミットごとの結果を残す
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # action は GitHub 公式のものだけを、コミットで固定する
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # engines（>=22.19）のうち、手元と同じ22系。25からは corepack が付かない
+          node-version: '>=22.19 <23'
+          package-manager-cache: false
+      # pnpm は package.json の packageManager の版
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test

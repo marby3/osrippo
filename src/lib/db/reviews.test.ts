@@ -7,6 +7,9 @@ import { sessionAt, type Session } from '../domain/session';
 import { ifHeadOf } from '../server/if-world';
 import { decideReview, involvedInBill, pendingReviews, resultOnRead, runSessionEnd, settleSession } from '../server/results';
 
+// 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 let sqlite: DatabaseSync;
 let db: MemoryDb;
 const jst = (s: string) => Date.parse(`${s}+09:00`);

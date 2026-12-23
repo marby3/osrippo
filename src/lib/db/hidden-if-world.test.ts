@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { sessionAt, type Session } from '../domain/session';
 import type { FetchJson } from '../egov/client';
@@ -22,6 +22,9 @@ import { priorAmendmentResults, settleSession } from '../server/results';
 import { adoptedAmendments } from '../server/watashi';
 import { openMemoryDb, type MemoryDb } from './memory';
 import { seedStatements } from './seed';
+
+// 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const SECRET = 'ひみつの文字列';
 const MASK = '運営が非表示にしました';
