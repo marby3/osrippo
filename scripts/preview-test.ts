@@ -1,6 +1,6 @@
 // 画面のテストのサーバー。ビルド済みの Worker を、ダミーの秘密の値で起動する（設計書 docs/spec/23.md）
 //   tsx scripts/preview-test.ts --port 4173 --test-login   … テスト用のログインを有効にする
-//   tsx scripts/preview-test.ts --port 4174 --persist-to .wrangler/state-nologin … 無効（404 を確かめる）
+//   tsx scripts/preview-test.ts --port 4174 --persist-to .wrangler/state-nologin … 無効（404 を確かめる）。LINE を隠し、新しい登録も止める
 // シェルの機能に頼らず Node だけで動かす（PowerShell と Linux で同じ）
 import { execFileSync, spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
@@ -32,7 +32,7 @@ const vars: Record<string, string> = {
 	// 公開ミラーの書き出しの入口（Issue #155）
 	MIRROR_TOKEN: 'test-mirror-token',
 	// 2つ目のサーバーでは、LINE を隠し、新しい登録を止めた画面を見る（Issue #230。e2e/login.spec.ts）
-	...(values['test-login'] ? { TEST_LOGIN: '1' } : { LINE_LOGIN: '0', SIGNUP_CLOSED: '1' })
+	...(values['test-login'] ? { TEST_LOGIN: '1', LINE_LOGIN: '1' } : { LINE_LOGIN: '0', SIGNUP_CLOSED: '1' })
 };
 
 // 別に置いた D1 にも表を作る（ホームは開くたびに DB を読む。Issue #128）。
