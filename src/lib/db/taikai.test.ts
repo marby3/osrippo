@@ -19,7 +19,8 @@ import { suspensionCounts } from '../server/suspension-staff';
 import { sessionResults } from '../server/toukei';
 import { verificationLogPage } from '../server/verifications';
 import { openMemoryDb, type MemoryDb } from './memory';
-import { rirekiSql, TAIKAI_COLUMNS, taikaiSql, type TaikaiInput } from './taikai';
+import { rirekiSql, shirabeSql, TAIKAI_COLUMNS, taikaiSql, type TaikaiInput } from './taikai';
+import { isOutside } from './taikai-out';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -31,7 +32,7 @@ const FIRST = W.voteAt + 2 * DAY;
 const SECOND = N.startsAt + DAY + HOUR;
 const U = 'target-user-0001';
 const ROW2 = 'row2-0000-0000-0001';
-const input = (step: 1 | 2, at = step === 1 ? FIRST : SECOND): TaikaiInput => ({ step, user: U, at, withdrawnAt: FIRST, identity: 'login', number: 482913, token: 'abc123', row2: ROW2 });
+const input = (step: 1 | 2, madeAt = step === 1 ? FIRST - HOUR : SECOND): TaikaiInput => ({ step, user: U, madeAt, withdrawnAt: FIRST, retry: false, identity: 'login', number: 482913, token: 'abc123', row2: ROW2 });
 type Kind = 'legislator' | 'expert' | null;
 type World = { sqlite: DatabaseSync; db: MemoryDb };
 const all = (w: World, sql: string, ...p: (string | number)[]) => JSON.parse(JSON.stringify(w.sqlite.prepare(sql).all(...p)));
@@ -50,8 +51,8 @@ function world(kind: Kind): World {
 	user('author-0001');
 	user('op-000001', 'operator');
 	const voters = Array.from({ length: 10 }, (_, i) => (user(`voter-${i}`), `voter-${i}`));
-	insert('session', { id: 's1', expires_at: 1, token: 't1', user_agent: 'UA', user_id: U });
-	insert('account', { id: 'a1', account_id: 'google-12345', provider_id: 'google', user_id: U });
+	insert('session', { id: 's1', expires_at: 1, token: 't1', user_agent: 'UA', user_id: U, created_at: 1, updated_at: 1 });
+	insert('account', { id: 'a1', account_id: 'google-12345', provider_id: 'google', user_id: U, created_at: 1, updated_at: 1 });
 	// 課題と解決策
 	const issue = (who: string) => insert('issues', { user_id: who, title: `課題 ${who}`, affected: 'a', example: 'e', created_at: early });
 	const mine = issue(U);
@@ -133,6 +134,10 @@ function world(kind: Kind): World {
 		// 前に別の肩書で有識者の認証を受け、取り消されている
 		log({ action: 'grant', kind: 'expert', display_name: '前の肩書', field: '民法', created_at: early - 50 * DAY });
 		log({ action: 'revoke', kind: 'expert', display_name: '前の肩書', field: '民法', created_at: early - 40 * DAY });
+		// その次に受けた認証は、期限が来て終わった（取り消されていない）
+		log({ action: 'grant', kind: 'expert', display_name: '次の肩書', field: '商法', created_at: early - 30 * DAY });
+		log({ action: 'grant', kind: 'expert', display_name: 'その次の肩書', field: '商法', created_at: early - 20 * DAY });
+		log({ action: 'revoke', kind: 'expert', display_name: 'その次の肩書', field: '商法', created_at: early - 10 * DAY });
 		log({ action: 'grant', kind, display_name: '本名 太郎', field: kind === 'expert' ? '消費者法' : null, created_at: early });
 		insert('user_verifications', { user_id: U, kind, display_name: '本名 太郎', field: kind === 'expert' ? '消費者法' : null, granted_at: early, expires_at: N.endsAt, updated_at: early, op: 'x' });
 		insert('issue_hirotta', { issue_id: other, user_id: U, kind: 'considering', created_at: 1 });
@@ -185,6 +190,15 @@ const tablesOf = (w: World): string[] => all(w, "SELECT name FROM sqlite_master 
 const dump = (w: World, tables = tablesOf(w)) => Object.fromEntries(tables.map((t) => [t, all(w, `SELECT * FROM ${t}`)]));
 const handled = new Set(Object.keys(TAIKAI_COLUMNS).map((c) => c.split('.')[0]));
 
+test('確かめ用のデータに、流した時刻で変わる値がない（あると、比べるテストがときどき落ちる）', async () => {
+	const w = world('legislator');
+	await settle(w);
+	const recent = Date.now() - DAY;
+	for (const [t, list] of Object.entries(dump(w)) as [string, Record<string, unknown>[]][]) {
+		for (const row of list) for (const [c, value] of Object.entries(row)) if (typeof value === 'number') expect(value > recent && value < recent + 2 * DAY, `${t}.${c}`).toBe(false);
+	}
+});
+
 describe('扱いの一覧', () => {
 	test('user を参照する列は、全部に扱いが決まっている（列か表を足したら、TAIKAI_COLUMNS と docs/taikai.md を直す）', () => {
 		const w = world('legislator');
@@ -212,10 +226,10 @@ describe('扱いの一覧', () => {
 			else if (how === 'erase') expect(n(w, column, U), column).toBe(0);
 		}
 		expect(n(w, 'chair_candidates.user_id', U)).toBe(1);
-		expect(all(w, 'SELECT name, email, email_verified, image, role, created_at, updated_at FROM user WHERE id = ?', U)).toEqual([{ name: '退会したユーザー482913', email: 'taikai2-abc123@users.invalid', email_verified: 0, image: null, role: null, created_at: 0, updated_at: 0 }]);
+		expect(all(w, 'SELECT name, email, email_verified, image, role, created_at, updated_at FROM user WHERE id = ?', U)).toEqual([{ name: '退会したユーザー482913', email: 'taikai-d-abc123@users.invalid', email_verified: 0, image: null, role: null, created_at: 0, updated_at: 0 }]);
 		// 控えのほかには、氏名、提供元の番号、表示名、書いた説明、回線のどれも残らない
 		const rest = JSON.stringify(dump(w, tablesOf(w).filter((t) => t !== 'verified_speakers')));
-		for (const secret of ['本名', '前の肩書', 'google-12345', '参加者123456', '私の書いた文', '本人への文', '運営の文', '解除の文', `ip-${U}`]) expect(rest, secret).not.toContain(secret);
+		for (const secret of ['本名', '前の肩書', '次の肩書', 'google-12345', '参加者123456', '私の書いた文', '本人への文', '運営の文', '解除の文', `ip-${U}`]) expect(rest, secret).not.toContain(secret);
 	});
 });
 
@@ -283,6 +297,9 @@ describe('議員・有識者の控え', () => {
 		const early = P.startsAt + DAY;
 		expect(all(w, 'SELECT user_id, kind, display_name, field, granted_at, expires_at, revoked_at, withdrawn_at FROM verified_speakers ORDER BY granted_at')).toEqual([
 			{ user_id: U, kind: 'expert', display_name: '前の肩書', field: '民法', granted_at: early - 50 * DAY, expires_at: null, revoked_at: early - 40 * DAY, withdrawn_at: FIRST },
+			// 取り消しは、次の付与より前のものだけを結び付ける
+			{ user_id: U, kind: 'expert', display_name: '次の肩書', field: '商法', granted_at: early - 30 * DAY, expires_at: null, revoked_at: null, withdrawn_at: FIRST },
+			{ user_id: U, kind: 'expert', display_name: 'その次の肩書', field: '商法', granted_at: early - 20 * DAY, expires_at: null, revoked_at: early - 10 * DAY, withdrawn_at: FIRST },
 			{ user_id: U, kind, display_name: '本名 太郎', field: kind === 'expert' ? '消費者法' : null, granted_at: early, expires_at: N.endsAt, revoked_at: null, withdrawn_at: FIRST }
 		]);
 		const said = (table: string, column: string) => all(w, `SELECT DISTINCT s.user_id AS u FROM verified_speakers s JOIN ${table} t ON t.user_id = s.user_id WHERE s.display_name = '本名 太郎' AND t.${column} IS NOT NULL`);
@@ -290,7 +307,7 @@ describe('議員・有識者の控え', () => {
 		// 票と評価はたどれない
 		for (const table of ['votes', 'evaluations', 'issue_supports', 'stances']) expect(all(w, `SELECT count(*) AS n FROM ${table} t JOIN verified_speakers s ON s.user_id = t.user_id`)[0].n, table).toBe(0);
 		// 公開の記録には、氏名が出ない
-		expect(JSON.stringify(await verificationLogPage(w.db, 1, SECOND))).not.toMatch(/本名|前の肩書/);
+		expect(JSON.stringify(await verificationLogPage(w.db, 1, SECOND))).not.toMatch(/本名|の肩書/);
 	});
 
 	test('一般の参加者の控えは作られない', async () => {
@@ -338,33 +355,113 @@ describe('流し方', () => {
 		const until = async (w: World) => (apply(w, 1), await settle(w));
 		expect(await unchanged(settle), '1回目の前').toBe(true);
 		expect(await unchanged((w) => apply(w, 1)), '結果の前').toBe(true);
-		for (const sql of [`DELETE FROM session_participants WHERE session_key = '${N.key}'`, `INSERT INTO vote_reviews (session_key, bill_id, signals, detail, status, created_at) VALUES ('${W.key}', 1, '[]', '{}', 'open', 1)`, `DELETE FROM stance_stats WHERE session_key = '${W.key}'`, `DELETE FROM chair_elections WHERE session_key = '${W.key}'`]) {
+		for (const sql of [`DELETE FROM session_participants WHERE session_key = '${N.key}'`, `INSERT INTO vote_reviews (session_key, bill_id, signals, detail, status, created_at) VALUES ('${W.key}', 1, '[]', '{}', 'open', 1)`, `INSERT INTO vote_reviews (session_key, bill_id, signals, detail, status, created_at) VALUES ('${W.key}', 2, '[]', '{}', 'open', 1)`, `DELETE FROM stance_stats WHERE session_key = '${W.key}'`, `DELETE FROM chair_elections WHERE session_key = '${W.key}'`]) {
 			expect(await unchanged(async (w) => (await until(w), void w.sqlite.exec(sql))), sql.slice(0, 50)).toBe(true);
 		}
 		expect(await unchanged(until)).toBe(false);
 	});
 
-	test('確かめの SELECT は、済んでいなければ行を返し、済めば0件になる。D1 で動く形（UNION は5つまで、値は埋め込み）', async () => {
-		const w = world('legislator');
-		const hits = (made: { sql: string }[]) => made.map((c) => all(w, c.sql).length > 0);
+	/** 「流したあと」の確かめが、1つでも行を返すか */
+	const remains = (w: World, made: { after: { sql: string }[] }) => made.after.some((c) => all(w, c.sql).length > 0);
+	const ready = async (step: 1 | 2, kind: Kind) => {
+		const w = world(kind);
+		if (step === 2) {
+			apply(w, 1);
+			await settle(w);
+			// 1回目のあとで、また届いた知らせ（2回目の条件にはせず、2回目で消す）
+			w.sqlite.exec(`INSERT INTO notifications (user_id, kind, target_id, ref_id, created_at) VALUES ('${U}', 'bill_passed', 1, 9, 1); INSERT INTO notification_reads (user_id, read_at, read_id) VALUES ('${U}', 1, 1)`);
+		}
+		return w;
+	};
+
+	test.each([1, 2] as const)('%i回目は、どの1文が抜けても、どの文の前で止めても、あとの確かめが0件にならない', async (step) => {
+		const made = taikaiSql(input(step));
+		const missed: string[] = [];
+		for (const [i, statement] of made.statements.entries()) {
+			let caught = false;
+			for (const kind of ['legislator', 'expert'] as const) {
+				const skipped = await ready(step, kind);
+				const run = () => made.statements.filter((_, at) => at !== i).forEach((s) => skipped.sqlite.exec(s));
+				try {
+					run();
+				} catch {
+					// 行2がないと、移す文が外部キーで失敗する。そこで止まったものとして見る
+				}
+				caught ||= remains(skipped, made);
+				const stopped = await ready(step, kind);
+				for (const s of made.statements.slice(0, i)) stopped.sqlite.exec(s);
+				expect(remains(stopped, made), `${i}文目の前で止めた：${statement.slice(0, 90)}`).toBe(true);
+			}
+			if (!caught) missed.push(statement.slice(0, 120));
+		}
+		expect(missed).toEqual([]);
+		for (const kind of ['legislator', 'expert', null] as const) {
+			const w = await ready(step, kind);
+			apply(w, step);
+			expect(remains(w, made), String(kind)).toBe(false);
+		}
+	}, 170_000);
+
+	test('1回目のどの1文が抜けても、2回目は何も変えない', async () => {
+		const { statements } = taikaiSql(input(1));
+		const passed: string[] = [];
+		for (const [i, statement] of statements.entries()) {
+			let blocked = false;
+			for (const kind of ['legislator', 'expert'] as const) {
+				const w = world(kind);
+				for (const s of statements.filter((_, at) => at !== i)) w.sqlite.exec(s);
+				await settle(w);
+				const before = JSON.stringify(dump(w));
+				apply(w, 2);
+				blocked ||= JSON.stringify(dump(w)) === before;
+			}
+			if (!blocked) passed.push(statement.slice(0, 120));
+		}
+		expect(passed).toEqual([]);
+	}, 170_000);
+
+	test('済んだ人に1回目をもう一度流しても、作り直したファイルでも、何も変わらない', async () => {
+		const w = await finish('legislator');
+		const before = JSON.stringify(dump(w));
+		apply(w, 1);
+		for (const s of taikaiSql({ ...input(1, SECOND + DAY), withdrawnAt: SECOND + DAY, number: 111111, token: 'zzz999' }).statements) w.sqlite.exec(s);
+		expect(JSON.stringify(dump(w))).toBe(before);
+	});
+
+	test('1回目では、登録の日時と、メールの確かめの印を変えない', () => {
+		const w = world(null);
+		w.sqlite.exec(`UPDATE user SET email_verified = 1 WHERE id = '${U}'`);
+		const of = () => all(w, 'SELECT email_verified, created_at, updated_at FROM user WHERE id = ?', U);
+		const before = of();
+		apply(w, 1);
+		expect(of()).toEqual(before);
+	});
+
+	test('D1 で動く形（UNION は5つまで）。前の確かめは、伝えることと、待つことを返す', async () => {
 		const [one, two] = [taikaiSql(input(1)), taikaiSql(input(2))];
-		const history = rirekiSql({ user: U, at: SECOND, identity: 'login' });
-		for (const { sql } of [one, two, history].flatMap((m) => [...m.before, ...m.after, ...m.statements.map((sql) => ({ sql }))])) {
+		const who = { user: U, madeAt: FIRST, identity: 'login' } as const;
+		for (const sql of [one, two, rirekiSql(who), shirabeSql(who)].flatMap((m) => [...m.before.map((c) => c.sql), ...m.after.map((c) => c.sql), ...m.statements])) {
 			expect((sql.match(/\bUNION\b/g) ?? []).length, sql.slice(0, 60)).toBeLessThan(5);
 			// D1 の1文の長さの上限は 100KB
 			expect(sql.length).toBeLessThan(50_000);
 		}
-		expect(hits(one.after)).toEqual([true, true, true]);
-		expect(hits(one.before)).toEqual([true, false, false, false, true, true]);
-		expect(hits(two.before)).toEqual([true, true, false, false, false, true, true]);
+		const w = world('legislator');
+		const found = (made: { before: { what: string; sql: string }[] }) => made.before.filter((c) => all(w, c.sql).length > 0).map((c) => c.what);
+		expect(shirabeSql(who).statements).toEqual([]);
+		const told = found(shirabeSql(who)).join();
+		for (const word of ['対象の人', '委員長・理事', '立候補', '認証']) expect(told).toContain(word);
+		expect(found(two).length).toBeGreaterThan(0);
 		apply(w, 1);
-		expect(hits(one.after)).toEqual([false, false, false]);
 		await settle(w);
-		expect(hits(two.before)).toEqual([false, false, false, false, false, false, false]);
-		expect(hits(two.after)).toEqual([true, true]);
-		expect(all(w, two.after[1].sql)[0].nokori).toContain('votes');
-		apply(w, 2);
-		expect(hits(two.after)).toEqual([false, false]);
+		expect(found(two)).toEqual([]);
+	});
+
+	test('本人の確かめ方で、流す前に見ることの文が変わる', () => {
+		for (const make of [(identity: 'login' | 'records') => taikaiSql({ ...input(1), identity }), (identity: 'login' | 'records') => rirekiSql({ user: U, madeAt: FIRST, identity }), (identity: 'login' | 'records') => shirabeSql({ user: U, madeAt: FIRST, identity })]) {
+			expect(make('login').before[0].what).toContain('件名の「ログイン中：」');
+			expect(make('records').before[0].what).not.toContain('件名の「ログイン中：」');
+			expect(make('records').before[0].what).toContain('照らし合わせ');
+		}
 	});
 
 	test('ほかの人の行は変わらない', async () => {
@@ -381,8 +478,11 @@ describe('流し方', () => {
 		const first = taikaiSql(input(1));
 		expect(first.header).toContain(U);
 		expect(first.header).toMatch(/1回目/);
-		expect(first.header).toMatch(/2050-06-01 00:00/);
-		expect(taikaiSql(input(2)).header).toMatch(/2回目[\s\S]*2050-07-01 00:00/);
+		// 作った時刻と、退会の時刻を分ける。1回目は、退会の時刻から24時間のうちに流す
+		expect(first.header).toMatch(/作った時刻：2050-05-23 23:00/);
+		expect(first.header).toMatch(/退会の時刻：2050-05-24 00:00/);
+		expect(first.header).toMatch(/流す期限：2050-05-25 00:00/);
+		expect(taikaiSql(input(2)).header).toMatch(/2回目[\s\S]*流す期限：2050-07-01 00:00/);
 		expect(first.header + first.statements.join()).not.toMatch(/本名|参加者123456/);
 		// 2回目に作る行と元の人の対応を、1回目のファイルに残さない
 		expect(first.statements.join() + first.header).not.toContain(ROW2);
@@ -390,18 +490,34 @@ describe('流し方', () => {
 
 	test('形の違う値と、時期の違う2回目を断る', () => {
 		for (const user of ['', 'short', "x' OR '1'='1", 'a b c d e f g h', '参加者123456', 'x'.repeat(65), 'target-user\n0001']) expect(() => taikaiSql({ ...input(1), user }), user).toThrow();
-		for (const bad of [{ step: 3 }, { at: NaN }, { identity: 'mail' }, { number: 1 }, { number: 1.5 }, { token: "a'b" }, { row2: "x'" }]) expect(() => taikaiSql({ ...input(2), ...bad } as TaikaiInput), JSON.stringify(bad)).toThrow();
+		for (const bad of [{ step: 3 }, { madeAt: NaN }, { withdrawnAt: NaN }, { withdrawnAt: undefined }, { identity: 'mail' }, { number: 1 }, { number: 1.5 }, { token: "a'b" }, { row2: "x'" }]) expect(() => taikaiSql({ ...input(2), ...bad } as TaikaiInput), JSON.stringify(bad)).toThrow();
 		expect(() => taikaiSql({ ...input(2), row2: U })).toThrow();
 		expect(() => taikaiSql(input(2, N.startsAt + DAY - 1))).toThrow(/2日/);
 		expect(() => taikaiSql(input(2, FIRST))).toThrow();
 		// 遅れても流せる（消すべきものが残り続けないように）。期限は、作った時刻の会期の終わりになる
 		expect(taikaiSql(input(2, N.endsAt)).header).toMatch(/2050-08-01 00:00/);
+		// 1回目：退会の時刻は、作った時刻の前後24時間。前の時刻を使うのは、流し直しのときだけ
+		expect(() => taikaiSql(input(1, FIRST - DAY - 1))).toThrow(/24時間/);
+		expect(() => taikaiSql(input(1, FIRST + DAY + 1))).toThrow(/流し直し/);
+		const again = taikaiSql({ ...input(1, FIRST + 3 * DAY), retry: true });
+		expect(again.header).toMatch(/退会の時刻：2050-05-24 00:00/);
+		expect(again.statements).toEqual(taikaiSql(input(1)).statements);
+	});
+
+	test('会期の終わりをまたぐ1回目は、会期の終わりまでに流す', () => {
+		const late = W.endsAt - HOUR;
+		expect(taikaiSql({ ...input(1, late), withdrawnAt: late }).header).toMatch(/流す期限：2050-06-01 00:00/);
+	});
+
+	test('書き出す先は、リポジトリの外だけ。「..」で始まる名前のフォルダでも、中なら断る', () => {
+		for (const inside of ['/repo', '/repo/x', '/repo/..x', '/repo/..x/y', '/repo/...', '/repo/x/../y']) expect(isOutside('/repo', inside), inside).toBe(false);
+		for (const outside of ['/', '/other', '/repo-2', '/repo/../other', '/..repo']) expect(isOutside('/repo', outside), outside).toBe(true);
 	});
 });
 
 describe('票の履歴だけを消す（設計書の EE）', () => {
 	const rireki = (w: World, at: number) => {
-		for (const s of rirekiSql({ user: U, at, identity: 'login' }).statements) w.sqlite.exec(s);
+		for (const s of rirekiSql({ user: U, madeAt: at, identity: 'login' }).statements) w.sqlite.exec(s);
 	};
 	const left = (w: World) => ['votes', 'amendment_votes', 'stances', 'stance_log'].map((t) => all(w, `SELECT count(*) AS n FROM ${t} WHERE user_id = ?`, U)[0].n);
 
@@ -423,10 +539,19 @@ describe('票の履歴だけを消す（設計書の EE）', () => {
 		rireki(w, SECOND);
 		rireki(w, SECOND);
 		expect(left(w)).toEqual([0, 0, 0, 0]);
+		// どの1文が抜けても、あとの確かめに出る（修正案の票も）
+		const made = rirekiSql({ user: U, madeAt: SECOND, identity: 'login' });
+		for (const [i] of made.statements.entries()) {
+			const partial = world(null);
+			await settle(partial);
+			for (const s of made.statements.filter((_, at) => at !== i)) partial.sqlite.exec(s);
+			expect(made.after.some((c) => all(partial, c.sql).length > 0), made.statements[i].slice(0, 60)).toBe(true);
+		}
+		expect(made.after.some((c) => all(w, c.sql).length > 0)).toBe(false);
 		const same = tablesOf(w).filter((t) => !['votes', 'amendment_votes', 'stances', 'stance_log'].includes(t));
 		expect(dump(w, same)).toEqual(dump(stay, same));
 		const [bill] = all(w, 'SELECT id, proposed_at AS proposedAt FROM bills WHERE id = 1');
 		expect(await stanceStatsOf(w.db, bill, null, SECOND)).toEqual(await stanceStatsOf(stay.db, bill, null, SECOND));
-		expect(() => rirekiSql({ user: '参加者123456', at: SECOND, identity: 'login' })).toThrow();
+		expect(() => rirekiSql({ user: '参加者123456', madeAt: SECOND, identity: 'login' })).toThrow();
 	});
 });
