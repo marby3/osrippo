@@ -1,5 +1,7 @@
 // e-Gov法令API v2 の法令本文（law_full_text）を、本則の条・項・号に分ける
 
+import { rangeLabel } from './display';
+
 export type EgovNode = { tag: string; attr?: Record<string, string>; children?: (EgovNode | string)[] };
 
 export type Item = { num: string; text: string };
@@ -20,6 +22,9 @@ function textOf(node: EgovNode | string, skip: string[] = []): string {
 	return text;
 }
 
+/** 文の中の、文字に続く要素 */
+const INLINE = ['Ruby', 'Line', 'Sup', 'Sub', 'QuoteStruct', 'ArithFormula'];
+
 /**
  * 条の中の表（設計書 docs/spec/251.md）：1行を1行の文字にして、前の文に続ける。セルは「｜」で始める。
  * 行の頭にも「｜」を置くのは、「一　…」のセルを号の行と読まないため（parseArticleBody）。空のセルだけの行は出さない
@@ -31,10 +36,13 @@ function tableText(struct: EgovNode): string {
 	};
 	const cellText = (cell: EgovNode) =>
 		(cell.children ?? [])
-			.map((c) => textOf(c).trim())
+			// 文（Sentence）どうしは空けて、文字とルビなどは続ける
+			.map((c) => (typeof c === 'string' || INLINE.includes(c.tag) ? textOf(c) : `\n${textOf(c)}\n`))
+			.join('')
+			.split('\n')
+			.map((s) => s.trim())
 			.filter(Boolean)
-			.join('　')
-			.replaceAll('\n', '　');
+			.join('　');
 	for (const child of struct.children ?? []) {
 		// 表の題名と備考
 		if (typeof child === 'string' || child.tag !== 'Table') {
@@ -70,7 +78,7 @@ function tableText(struct: EgovNode): string {
 
 /** "6_2" → "第6条の2"。まとめて削除された条の "29:31" → "第29条から第31条まで" */
 export function articleLabel(num: string): string {
-	if (num.includes(':')) return `${num.split(':').map(articleLabel).join('から')}まで`;
+	if (num.includes(':')) return rangeLabel(num, articleLabel);
 	const [head, ...branches] = num.split('_');
 	return `第${head}条${branches.map((b) => `の${b}`).join('')}`;
 }

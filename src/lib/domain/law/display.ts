@@ -1,3 +1,4 @@
+// src/params.ts から Node がそのまま読むので、ほかのファイルを実行時に読み込まない
 import type { Heading } from './parse';
 
 // 条文を画面に出すための小さな決まり。DB にも画面にも触れない
@@ -16,17 +17,19 @@ export function compareNum(a: string, b: string): number {
 /** まとめて削除された条の番号（`29:31`）か。中身は「削除」だけ（設計書 docs/spec/251.md） */
 export const isNumRange = (num: string) => num.includes(':');
 
-/** 範囲の番号（`29:31`、`42_7:42_8`、`57:57_3`）に、その番号が入るか */
+/** 範囲の番号（`29:31`、`42_7:42_8`、`9:11_2`）に、その番号が入るか。もう1段深い番号（`29:31` の `30_2`）は、あとから足せるように入れない */
 export function rangeCovers(range: string, num: string): boolean {
 	const [start, end] = range.split(':');
-	if (!end) return false;
-	if (num === start || num === end) return true;
-	const split = (s: string) => {
-		const parts = s.split('_');
-		return { depth: parts.length, above: parts.slice(0, -1).join('_'), last: Number(parts[parts.length - 1]) };
-	};
-	const [from, to, n] = [start, end, num].map(split);
-	return n.above === to.above && n.last <= to.last && (from.depth !== to.depth || n.last >= from.last);
+	if (!end || compareNum(num, start) < 0 || compareNum(num, end) > 0) return false;
+	const above = (n: string) => n.split('_').slice(0, -1).join('_');
+	return num.split('_').length <= start.split('_').length || above(num) === above(end);
+}
+
+/** まとめて削除された条や号の番号（"29:31"）の名前。e-Gov の題名と同じく、続いた2つは「A及びB」、ほかは「AからBまで」 */
+export function rangeLabel(num: string, label: (n: string) => string): string {
+	const [start, end] = num.split(':');
+	const next = start.replace(/\d+$/, (n) => String(Number(n) + 1));
+	return next === end ? `${label(start)}及び${label(end)}` : `${label(start)}から${label(end)}まで`;
 }
 
 const DIGITS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
@@ -39,9 +42,9 @@ function kanji(n: number): string {
 	return (h ? (h > 1 ? DIGITS[h] : '') + '百' : '') + (t ? (t > 1 ? DIGITS[t] : '') + '十' : '') + DIGITS[o];
 }
 
-/** 号の番号 "12_2" → "十二の二"。まとめて削除された号の "3:4" → "三から四まで" */
+/** 号の番号 "12_2" → "十二の二"。まとめて削除された号の "3:4" → "三及び四"、"10:15" → "十から十五まで" */
 export function itemLabel(num: string): string {
-	if (isNumRange(num)) return `${num.split(':').map(itemLabel).join('から')}まで`;
+	if (isNumRange(num)) return rangeLabel(num, itemLabel);
 	return num.split('_').map((n) => kanji(Number(n))).join('の');
 }
 

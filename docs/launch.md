@@ -157,6 +157,13 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
      npx wrangler d1 execute DB --remote -c ~/try.jsonc --command="SELECT count(*) AS n FROM laws"
      ```
 
+   - **読める法律がもう入っているとき**（条の中の表や「第38条から第84条まで」の直し〔Issue #251〕の前に取り込んだもの）は、`updated` が同じ法律を読み直さないので、表が欠けたまま残る。先に数を見て、0でなければ、全部を「古い」にしてから流す。読み直すまでは、前の条文が画面に出る。流す前に、運営者の確認を取る
+
+     ```sh
+     npx wrangler d1 execute DB --env staging --remote --command="SELECT count(*) AS n FROM readable_articles"
+     npx wrangler d1 execute DB --env staging --remote --command="UPDATE readable_laws SET synced_updated = '' WHERE synced_updated IS NOT NULL AND article_count IS NOT NULL"
+     ```
+
    - **本物の D1 につなぐのは、`--limit 5` の1回が初めて**（手元の D1 でしか確かめていない）。次を見て、控える
      - つながるか。権限が足りないと出たら、`npx wrangler whoami` の権限の一覧と、出た文。自宅サーバーで API トークンを使うときに要る権限（D1 の編集のほかに、Workers の権限が要るかもしれない）も、このとき決めて、ここに書く
      - 5本目のあとに出る「残りの見込み：約○分」。C5 の始める時刻は、これで決める（一覧を読む時間は除いてある）。`db.batch` が通らなければ、本文を読む前の、法律の行を書く所で「失敗しました」と出て止まる。e-Gov か D1 につながらなければ、5本で止まる

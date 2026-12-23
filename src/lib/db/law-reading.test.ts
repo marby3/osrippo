@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { checkChanges, parseArticleBody, type BillChange } from '../domain/bills';
-import { articleAround, articleBodyText, articleLabel, compareNum, isArticleNum, itemLabel, parseLaw, type Article, type EgovNode } from '../domain/law';
+import { articleAround, articleBodyText, articleLabel, compareNum, isArticleNum, itemLabel, parseLaw, rangeCovers, type Article, type EgovNode } from '../domain/law';
 import { mirrorFiles } from '../domain/mirror';
 import { readRevisionList, type FetchJson } from '../egov/client';
 import { amendableArticles } from '../server/amendments';
@@ -29,8 +29,12 @@ test('範囲の条：始まりの番号で並び、「第29条から第31条ま�
 	expect(['42_9', '42_7:42_8', '42_6', '43', '42_10'].sort(compareNum)).toEqual(['42_6', '42_7:42_8', '42_9', '42_10', '43']);
 
 	expect(article('rodo', '29:31').label).toBe('第29条から第31条まで');
-	expect(articleLabel('42_7:42_8')).toBe('第42条の7から第42条の8まで');
-	expect(itemLabel('3:4')).toBe('三から四まで');
+	expect(articleLabel('42_7:42_8')).toBe('第42条の7及び第42条の8');
+	// 続いた2つは、e-Gov の題名と同じ「及び」（民法の第三百六十七条及び第三百六十八条、租税特別措置法2条の「三及び四」）
+	expect(articleLabel('367:368')).toBe('第367条及び第368条');
+	expect(articleLabel('57:57_3')).toBe('第57条から第57条の3まで');
+	expect(itemLabel('3:4')).toBe('三及び四');
+	expect(itemLabel('2_2:2_4')).toBe('二の二から二の四まで');
 
 	for (const num of ['29:31', '42_7:42_8', '57:57_3', '9', '3_2']) expect(isArticleNum(num), num).toBe(true);
 	for (const num of ['29:', ':31', '29:31:33', '29-31', '', '3_']) expect(isArticleNum(num), num).toBe(false);
@@ -55,6 +59,30 @@ test('範囲の条：改正も削除もできない。枝番号の条は、範�
 	for (const num of ['33_2', '42_2', '58_2']) expect(check({ num }), num).toBe('addNoParent');
 	expect(check({ num: '57_2' })).toBe('addExists');
 	expect(check({ num: '29:31' })).toBe('addNotBranch');
+});
+
+test('範囲の号：「三及び四　削除」「十から十五まで　削除」も、書く画面の文から同じ形に戻る', () => {
+	const item = (num: string, text = '削除') => ({ num, text });
+	const paragraphs = [{ num: '1', text: '用語の意義は、次のとおりとする。', items: [item('1', '国内'), item('2_2:2_4'), item('3:4'), item('5', '法人'), item('10:15'), item('16', '個人')] }];
+	const body = articleBodyText(paragraphs);
+	expect(body).toContain('\n三及び四　削除\n五　法人\n十から十五まで　削除\n');
+	expect(parseArticleBody(body)).toEqual({ ok: true, paragraphs });
+
+	// 範囲の中や前の番号には戻れない。逆の範囲と、続いていない「及び」は、号の行と読まない
+	expect(parseArticleBody('本文\n三から五まで　削除\n四　あ')).toEqual({ ok: false, line: 3, error: 'itemOrder' });
+	for (const line of ['五から三まで　あ', '一及び三　あ']) {
+		expect(parseArticleBody(`本文\n${line}`), line).toEqual({ ok: true, paragraphs: [{ num: '1', text: `本文\n${line}`, items: [] }] });
+	}
+});
+
+test('範囲の条：終わりが枝番号の範囲でも、入る番号が分かる', () => {
+	for (const num of ['9', '10', '11', '11_2']) expect(rangeCovers('9:11_2', num), num).toBe(true);
+	// 範囲の中の条に、枝番号の条を足せるように、もう1段深い番号は入れない
+	for (const num of ['8', '9_2', '10_2', '11_3', '12']) expect(rangeCovers('9:11_2', num), num).toBe(false);
+	expect(rangeCovers('42_7:44', '42_8')).toBe(true);
+	expect(rangeCovers('42_7:44', '43')).toBe(true);
+	expect(rangeCovers('42_7:44', '42_6')).toBe(false);
+	expect(rangeCovers('57:57_3', '57_2_2')).toBe(false);
 });
 
 test('範囲の条：書く画面でも修正案でも選べない。表のある条は、表の付いた文で選べる', async () => {
@@ -124,6 +152,13 @@ test('表：号や号の細分の中の表も、行に分かれる', () => {
 	const [a] = parseLaw(law);
 	expect(a.paragraphs[0].items.map((i) => i.text)).toEqual(['号の文\n｜一　ア　二　イ｜ウ', '次の号\nイ　細分\n｜一　ア　二　イ｜ウ']);
 	expect(parseArticleBody(articleBodyText(a.paragraphs))).toEqual({ ok: true, paragraphs: a.paragraphs });
+});
+
+test('表：見出しの行のルビで、語を割らない', () => {
+	const text = (s: string): EgovNode => ({ tag: 'Rt', children: [s] });
+	const header: EgovNode = { tag: 'TableHeaderRow', children: [{ tag: 'TableHeaderColumn', children: ['勾', { tag: 'Ruby', children: ['留', text('りゆう')] }, 'の日数'] }, { tag: 'TableHeaderColumn', children: ['額'] }] };
+	const law: EgovNode = { tag: 'Law', children: [{ tag: 'Article', attr: { Num: '1' }, children: [{ tag: 'Paragraph', attr: { Num: '1' }, children: [{ tag: 'TableStruct', children: [{ tag: 'Table', children: [header] }] }] }] }] };
+	expect(parseLaw(law)[0].paragraphs[0].text).toBe('\n｜勾留りゆうの日数｜額');
 });
 
 // ---- 同じ施行日の「いまの版」（政治資金規正法 2026-01-01 の4つの版） ----
