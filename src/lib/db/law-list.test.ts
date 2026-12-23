@@ -1,13 +1,16 @@
 // Issue #163 基準1・2 の DB の側：法律の一覧と検索（読める法律は db:reset と同じテストデータ。e-Gov は呼ばない）
 import { readFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
 import { parseLawListQuery } from '../domain/law-list';
 import { parseQuery } from '../domain/search';
 import { listReadableLaws, playableLawGroups, searchLawArticles } from '../server/law-list';
 import { openMemoryDb, type MemoryDb } from './memory';
 import { seedStatements, TARGET_LAWS } from './seed';
 import { readableSeedStatements } from './seed-readable';
+
+// 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const MINPO = '129AC0000000089';
 const KENPO = '321CONSTITUTION';

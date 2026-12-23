@@ -1,7 +1,7 @@
 // Issue #77 基準1〜7：委員長選挙と理事、解任動議（設計書 docs/spec/77.md）。受け付けの確かめと画面は e2e/iinkai.spec.ts
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { ACTING_AFTER, candidacyOpen, CHAIR_ACCOUNTS_PER_IP, consecutiveLimit, DIRECTOR_MAX, electionOpen, recallRequirement } from '../domain/chairs';
 import { HIDEABLE } from '../domain/reports';
 import { sessionAt, type Session } from '../domain/session';
@@ -10,6 +10,9 @@ import { changeStatus, mergeIssue, reportedIssues, staffRows } from '../server/r
 import { decideReview, involvedInBill, pendingReviews, reviewLogPage, runSessionEnd } from '../server/results';
 import { changeSolutionStatus, reportedSolutions } from '../server/solutions';
 import { openMemoryDb, type MemoryDb } from './memory';
+
+// 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const jst = (s: string) => Date.parse(`${s}+09:00`);
 const monthOf = (key: string) => sessionAt(jst(`${key}-10T00:00:00`), null);

@@ -1,12 +1,15 @@
 // Issue #45 基準1・2：委員会と法案の下書きの表（設計書 docs/spec/45.md）。
 // マイグレーションと取り込みを node:sqlite に流して確かめる
-import { beforeAll, describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { openMemoryDb } from './memory';
 import { seedStatements, TARGET_LAWS } from './seed';
 import { currentRevision, provisionsAt, type Db } from '../server/law';
 import { billById, candidateSolutions, citedCandidates, createDraft, saveDraft, type DraftInput } from '../server/bills';
+
+// 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const root = new URL('../../../', import.meta.url);
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`tests/fixtures/egov/${name}.json`, root), 'utf8'));

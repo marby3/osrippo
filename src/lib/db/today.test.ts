@@ -1,11 +1,14 @@
 // Issue #128：今日の条文の選び方（基準2・3）。法令のページ（lawPage）の条と「最後に改正された日」を正として比べる
-import { beforeAll, describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { openMemoryDb } from './memory';
 import { seedStatements, TARGET_LAWS } from './seed';
 import { lawPage, type Db } from '../server/law';
 import { todayArticle, todayCandidates } from '../server/today';
 import { fullYears } from '../domain/law';
+
+// 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const root = new URL('../../../', import.meta.url);
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`tests/fixtures/egov/${name}.json`, root), 'utf8'));
