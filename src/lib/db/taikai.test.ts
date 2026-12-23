@@ -19,7 +19,7 @@ import { settleSession } from '../server/results';
 import { stanceStatsOf } from '../server/stance-stats';
 import { suspensionCounts } from '../server/suspension-staff';
 import { sessionResults } from '../server/toukei';
-import { activeVerificationList, changeVerification, verificationLogPage } from '../server/verifications';
+import { activeVerificationList, changeVerification, grantVerification, verificationLogPage } from '../server/verifications';
 import { openMemoryDb, type MemoryDb } from './memory';
 import { rirekiSql, shirabeSql, TAIKAI_COLUMNS, taikaiSql, type TaikaiInput } from './taikai';
 import { isOutside } from './taikai-out';
@@ -323,6 +323,19 @@ describe('会期の途中の退会：確定の遅れた選挙と、提出者の�
 	});
 });
 
+describe('会期の途中の退会：発議し直した法案', () => {
+	test('要調整で発議し直した審議中の法案は、前の会期の結果があっても、共同提出者から抜ける', () => {
+		const w = world(null);
+		// 前の会期に結果が出て、直していまの会期に発議し直した法案（saveAdjustedBill の形）
+		w.sqlite.exec(`UPDATE bills SET proposed_at = ${W.startsAt + 1} WHERE id = 3; UPDATE bill_results SET settled_at = ${P.endsAt} WHERE bill_id = 3`);
+		const made = taikaiSql(input(1));
+		apply(w, 1);
+		expect(all(w, 'SELECT status AS s FROM bill_cosponsors WHERE user_id = ? AND bill_id = 3', U)).toEqual([{ s: 'left' }]);
+		expect(all(w, 'SELECT count(*) AS n FROM bill_withdraw_consents WHERE user_id = ? AND bill_id = 3', U)).toEqual([{ n: 0 }]);
+		expect(made.after.some((c) => all(w, c.sql).length > 0)).toBe(false);
+	});
+});
+
 describe('議員・有識者の控え', () => {
 	test('1回目の途中で認証が延びても、流し直せば進み、控えは新しい期限になる', async () => {
 		const w = world('legislator');
@@ -351,6 +364,15 @@ describe('議員・有識者の控え', () => {
 		await settle(w);
 		apply(w, 2);
 		expect(all(w, 'SELECT email AS e FROM user WHERE id = ?', U)).toEqual([{ e: 'taikai-d-abc123@users.invalid' }]);
+	});
+
+	test('退会した人には、認証が切れていても、新しく付けられない', async () => {
+		const w = world(null);
+		apply(w, 1);
+		const [{ name }] = all(w, 'SELECT name FROM user WHERE id = ?', U) as { name: string }[];
+		const before = JSON.stringify(dump(w));
+		expect(await grantVerification(w.db, { target: name, kind: 'legislator', name: '別の氏名', field: null }, 'op-000001', FIRST)).toEqual({ ok: false, error: 'noUser' });
+		expect(JSON.stringify(dump(w))).toBe(before);
 	});
 
 	test('退会した人は、運営の認証の一覧に出ず、延長も取り消しもできない', async () => {
@@ -430,6 +452,21 @@ describe('流し方', () => {
 			expect(await unchanged(async (w) => (await until(w), void w.sqlite.exec(sql))), sql.slice(0, 50)).toBe(true);
 		}
 		expect(await unchanged(until)).toBe(false);
+	});
+
+	test('次の会期が終わるまで「今月の参加者」が数えられなかったときは、その会期の結果を待つ法案がなければ、2回目が動く', async () => {
+		const late = sessionAt(N.endsAt, null).startsAt + DAY;
+		const run = async (waiting: boolean) => {
+			const w = world(null);
+			apply(w, 1);
+			await settle(w);
+			w.sqlite.exec(`DELETE FROM session_participants WHERE session_key = '${N.key}'`);
+			if (waiting) w.sqlite.exec(`INSERT INTO bills (id, user_id, committee_id, kind, status, rev, next_rev, title, affected, side_effects, proposed_rev, proposed_at, created_at, updated_at) VALUES (9, 'author-0001', 1, 'amend', 'proposed', 1, 2, '次の会期の法案', 'a', 's', 1, ${N.startsAt + 1}, 1, 1)`);
+			for (const s of taikaiSql({ ...input(2), madeAt: late }).statements) w.sqlite.exec(s);
+			return all(w, 'SELECT count(*) AS n FROM actions WHERE user_id = ?', U)[0].n;
+		};
+		expect(await run(true)).not.toBe(0);
+		expect(await run(false)).toBe(0);
 	});
 
 	test('委員会が増えたら、全部の委員会の「今月の参加者」が固定されるまで、2回目は動かない', async () => {

@@ -2,7 +2,7 @@
 // 流すのは運営者が手で行う。書き出すのは scripts/taikai-sql.ts。
 // user の行は消さず、だれのものでもない行に変える（行1）。公開の数に入る評価や「わかる」は、つながりのない行（行2）へ移す。
 import { WITHDRAWN_EMAIL } from '../domain/auth';
-import { sessionAt } from '../domain/session';
+import { sessionAt, type Session } from '../domain/session';
 import { literal } from './seed';
 
 const DAY = 86_400_000;
@@ -224,7 +224,7 @@ export function taikaiSql(v: TaikaiInput): TaikaiSql {
 	const { session, next, deadline } = check(v);
 	const header = headerOf(`退会の SQL（${v.step}回目。全部で2回）`, v, v.step === 1 && v.retry ? null : deadline, v.withdrawnAt);
 	const steps = firstSteps(v, next.endsAt);
-	return { header, ...(v.step === 1 ? first(v, steps) : second(v, steps, session.key, next.key)) };
+	return { header, ...(v.step === 1 ? first(v, steps) : second(v, steps, session.key, next)) };
 }
 
 /**
@@ -239,8 +239,10 @@ const advance = (u: string, from: string, to: string, what: string, conditions: 
 	left: { what, sql: `SELECT 1 FROM user WHERE id = ${u} AND email NOT LIKE '${to}%'` }
 });
 
+/** いまの発議の結果がまだない（bills を b とする）。要調整で発議し直した法案には、前の会期の結果が残っている */
+const unsettled = 'NOT EXISTS (SELECT 1 FROM bill_results r WHERE r.bill_id = b.id AND r.settled_at >= b.proposed_at)';
 /** 結果の出ていない、撤回もされていない法案 */
-const unfinished = (column: string) => `EXISTS (SELECT 1 FROM bills b WHERE b.id = ${column} AND b.status IN ('draft', 'proposed') AND NOT EXISTS (SELECT 1 FROM bill_results r WHERE r.bill_id = b.id))`;
+const unfinished = (column: string) => `EXISTS (SELECT 1 FROM bills b WHERE b.id = ${column} AND b.status IN ('draft', 'proposed') AND ${unsettled})`;
 
 /** 1回目の文。ログインと、本人につながるものを消す。票と行動の記録は、会期の結果が出るまで残す */
 function firstSteps(v: TaikaiInput, until: number): Step[] {
@@ -349,9 +351,11 @@ function first(v: TaikaiInput, steps: Step[]) {
  * 2回目：票と行動の記録を消し、公開の数に入るものを行2へ移す。
  * 1文目が、1回目が全部済んだことと、会期の集計が決まったことを確かめて印を進める。そろっていなければ、残りの文も動かない
  */
-function second(v: TaikaiInput, firsts: Step[], sessionKey: string, nextKey: string) {
+function second(v: TaikaiInput, firsts: Step[], sessionKey: string, next: Session) {
 	const u = literal(v.user);
 	const n = literal(v.row2);
+	// 次の会期も終わっていれば、「今月の参加者」を数えるのは、その会期の結果がまだない法案があるときだけ（results.ts の settleSession）
+	const late = v.madeAt < next.endsAt ? '' : ` AND EXISTS (SELECT 1 FROM bills b WHERE b.committee_id = c.id AND b.status = 'proposed' AND b.proposed_at < ${next.deliberationAt} AND ${unsettled})`;
 	/** 待つもの（Z の「2回目の前に確かめること」） */
 	const waiting: Step[] = [
 		{ what: '退会した会期に、確認中の法案がある', sql: `SELECT 1 FROM vote_reviews WHERE status = 'open' AND session_key = ${literal(sessionKey)}` },
@@ -359,7 +363,7 @@ function second(v: TaikaiInput, firsts: Step[], sessionKey: string, nextKey: str
 		{ what: '票を入れた法案の結果が、まだ出ていない', sql: `SELECT 1 FROM votes v WHERE v.user_id = ${u} AND NOT EXISTS (SELECT 1 FROM bill_results r WHERE r.session_key = v.session_key AND r.bill_id = v.bill_id)` },
 		{ what: '票を入れた修正案の法案の結果が、まだ出ていない', sql: `SELECT 1 FROM amendment_votes v JOIN amendments m ON m.id = v.amendment_id WHERE v.user_id = ${u} AND NOT EXISTS (SELECT 1 FROM bill_results r WHERE r.session_key = v.session_key AND r.bill_id = m.bill_id)` },
 		{ what: '票か立場を入れた法案の、立場別の分布がまだ作られていない（/saiketsu/<番号>/kekka を開く。要調整で発議し直した法案は、/toukei?kaiki=<session_key> を開く）', sql: `SELECT r.session_key, r.bill_id FROM bill_results r WHERE NOT EXISTS (SELECT 1 FROM stance_stats t WHERE t.session_key = r.session_key AND t.bill_id = r.bill_id) AND NOT EXISTS (SELECT 1 FROM vote_reviews w WHERE w.session_key = r.session_key AND w.bill_id = r.bill_id AND w.status = 'voided') AND (EXISTS (SELECT 1 FROM votes v WHERE v.user_id = ${u} AND v.session_key = r.session_key AND v.bill_id = r.bill_id) OR EXISTS (SELECT 1 FROM stance_log s WHERE s.user_id = ${u} AND s.session_key = r.session_key AND s.bill_id = r.bill_id))` },
-		{ what: '次の会期の「今月の参加者」がまだ固定されていない委員会がある（発議の前の法案のページを開く）', sql: `SELECT c.id FROM committees c WHERE NOT EXISTS (SELECT 1 FROM session_participants p WHERE p.committee_id = c.id AND p.session_key = ${literal(nextKey)})` },
+		{ what: '次の会期の「今月の参加者」がまだ固定されていない委員会がある（発議の前の法案のページを開く）', sql: `SELECT c.id FROM committees c WHERE NOT EXISTS (SELECT 1 FROM session_participants p WHERE p.committee_id = c.id AND p.session_key = ${literal(next.key)})${late}` },
 		{ what: '票を入れた委員長選挙が、まだ確定していない', sql: `SELECT 1 FROM chair_votes v WHERE v.user_id = ${u} AND NOT EXISTS (SELECT 1 FROM chair_elections e WHERE e.committee_id = v.committee_id AND e.session_key = v.session_key)` }
 	].map((left) => ({ sql: '', left }));
 	/** 1回目で済んでいるはずのもの（あとから増える通知は除く） */

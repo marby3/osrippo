@@ -1,5 +1,5 @@
 // 議員・有識者の認証（設計書 docs/spec/157.md）
-import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lte, notLike, or, sql, type SQL } from 'drizzle-orm';
 import { user, userVerificationLogs, userVerifications } from '../db/schema';
 import { WITHDRAWN_EMAIL } from '../domain/auth';
 import { isLegislator, verificationExpiry, type Person, type Verified, type VerificationAction, type VerificationInput, type VerificationKind } from '../domain/verification';
@@ -143,7 +143,8 @@ export async function grantVerification(
 	actorId: string,
 	now: number
 ): Promise<{ ok: true } | { ok: false; error: GrantError }> {
-	const [target] = await db.select({ id: user.id, role: user.role }).from(user).where(eq(user.name, input.target));
+	// 退会した人は、いない人として扱う
+	const [target] = await db.select({ id: user.id, role: user.role }).from(user).where(and(eq(user.name, input.target), notLike(user.email, `${WITHDRAWN_EMAIL}%`)));
 	if (!target) return { ok: false, error: 'noUser' };
 	if (target.role !== null) return { ok: false, error: 'staff' };
 	const [active] = await db.select({ userId: userVerifications.userId }).from(userVerifications).where(and(eq(userVerifications.userId, target.id), activeVerification(now)));
