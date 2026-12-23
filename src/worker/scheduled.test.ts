@@ -20,7 +20,7 @@ test('失敗したら1通送り、Cron も失敗として残す。メールに�
 	expect(thrown).toBeInstanceOf(Error);
 	expect(sent).toHaveLength(1);
 	expect(sent[0]).toMatchObject({ to: 'atesaki@example.test', from: 'noreply@os-rippo.jp' });
-	expect(sent[0].text).toContain('2027-01');
+	expect(sent[0].text).toMatch(/実行した時点の1つ前の会期：2027-01/);
 	expect(sent[0].text).toContain('2027年2月1日');
 	expect(sent[0].text).toContain('DrizzleQueryError');
 	const all = [JSON.stringify(sent), String(thrown!.stack), String(thrown!.cause), ...log.mock.calls.flat().map(String)].join('\n');

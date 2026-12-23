@@ -60,3 +60,12 @@ describe('Issue #203：NOINDEX に日時を書くと、その時刻に外れる�
 		expect(lines.filter((l) => /^disallow:/i.test(l))).toEqual(['Disallow:']);
 	});
 });
+
+test('Issue #203：アプリが受け止めなかった失敗は、値を落とした失敗に替えて投げる（Cloudflare が文ごと記録するため）', async () => {
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const cause = Object.assign(new Error('Failed query: himitsu'), { query: 'select 1 from "session"', params: ['himitsu'] });
+	const thrown = await withResponseHeaders(() => Promise.reject(cause))(new Request('https://example.com/'), env(), ctx).then(() => null, (e: Error) => e);
+	expect(`${thrown?.stack} ${thrown?.cause} ${log.mock.calls.flat()}`).not.toContain('himitsu');
+	expect(thrown?.message).toContain('from session');
+	log.mockRestore();
+});

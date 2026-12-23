@@ -14,6 +14,7 @@ import { inviteRequired, normalizeInviteCode } from '../domain/invites';
 import { recordAgreement } from './agreements';
 import { nowOf } from './client';
 import { recordInviteUser, useInvite } from './invites';
+import { logLibrary } from './log';
 
 /** ログインに要る環境変数（秘密の値は wrangler secret、手元は .dev.vars、画面のテストは --var） */
 export type AuthEnv = {
@@ -97,6 +98,10 @@ export function authOptions(env: AuthEnv) {
 				}
 			})
 		},
+		// 失敗の文と物には、セッションのトークンや提供元の番号が入るので、そのまま記録しない（docs/spec/203.md の4）
+		logger: { log: logLibrary },
+		// 思わぬ失敗は投げ直して、SvelteKit の handleError に記録させる（既定では、better-call が console に直に書く）
+		onAPIError: { throw: true },
 		// form action などサーバーから auth.api を呼んだときも、Better Auth の Cookie（OAuth の state、セッション）を応答に載せる
 		plugins: [sveltekitCookies(getRequestEvent)],
 		// Google と LINE を自動では結び付けない（決めたこと3）

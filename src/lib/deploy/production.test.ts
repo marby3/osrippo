@@ -1,6 +1,6 @@
 // Issue #203 基準1：本番の設定（設計書 docs/spec/203.md の4）
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -10,6 +10,8 @@ const root = join(import.meta.dirname, '../../..');
 type Env = Record<string, unknown> & { vars: Record<string, string>; secrets: { required: string[] }; d1_databases: Record<string, string>[] };
 type Config = { env: { staging: Env; production: Env }; [key: string]: unknown };
 const real = () => readConfig(readFileSync(join(root, 'wrangler.jsonc'), 'utf8')) as Config;
+const BEFORE = Date.parse('2026-12-27T12:00:00+09:00');
+const OPEN = Date.parse('2027-01-01T00:00:00+09:00');
 /** 本番の値が入ったあとの設定 */
 function ready(): Config {
 	const c = real();
@@ -19,7 +21,7 @@ function ready(): Config {
 }
 
 test('本番の設定は、D1 の ID とサイトキーを入れれば、そのまま出せる', () => {
-	expect(productionProblems(ready())).toEqual([]);
+	expect(productionProblems(ready(), BEFORE)).toEqual([]);
 	const { staging, production } = real().env;
 	expect(production.secrets.required).toEqual(expect.arrayContaining(staging.secrets.required));
 	expect(production.secrets.required).toContain('MIRROR_TOKEN');
@@ -47,6 +49,17 @@ test('仮の値と、閉じ忘れ、書き忘れを見つける', () => {
 		['ドメイン', (p) => delete p.routes],
 		['LINE_LOGIN', (p) => delete p.vars.LINE_LOGIN],
 		['NOINDEX', (p) => (p.vars.NOINDEX = '2027-01-01')],
+		// 一般公開の前に、検索に載る設定で出さない
+		['NOINDEX', (p) => delete p.vars.NOINDEX],
+		['NOINDEX', (p) => (p.vars.NOINDEX = '0')],
+		['NOINDEX', (p) => (p.vars.NOINDEX = '2026-12-01T00:00:00+09:00')],
+		// 動かすときと同じ形の決まりで見る
+		['NOINDEX', (p) => (p.vars.NOINDEX = '2027-13-01T00:00:00+09:00')],
+		['NOINDEX', (p) => (p.vars.NOINDEX = '1')],
+		['triggers', (p) => delete p.triggers],
+		['triggers', (p) => (p.triggers = { crons: [] })],
+		['invocation_logs', (p) => delete p.observability],
+		['invocation_logs', (p) => (p.observability = { enabled: true })],
 		['TEST_LOGIN', (p) => (p.vars.TEST_LOGIN = '1')],
 		['秘密の値', (p) => p.secrets.required.pop()],
 		['env.production', (_, c) => delete (c.env as Partial<Config['env']>).production]
@@ -54,14 +67,22 @@ test('仮の値と、閉じ忘れ、書き忘れを見つける', () => {
 	for (const [word, breakIt] of cases) {
 		const c = ready();
 		breakIt(c.env.production, c);
-		const found = productionProblems(c);
+		const found = productionProblems(c, BEFORE);
 		expect(found, `${word} ${breakIt}`).toHaveLength(1);
 		expect(found[0]).toContain(word);
 	}
-	// 1月1日のあとで NOINDEX を消した設定も出せる
+	// Z の付いた日時も、動かすときと同じく使える
+	const utc = ready();
+	utc.env.production.vars.NOINDEX = '2026-12-31T15:00:00Z';
+	expect(productionProblems(utc, BEFORE)).toEqual([]);
+	// 1月1日 0:00 からは、過ぎた日時のままでも、消しても出せる。形の違う値は、いつまでも載らないので断る
+	expect(productionProblems(ready(), OPEN)).toEqual([]);
 	const later = ready();
 	delete later.env.production.vars.NOINDEX;
-	expect(productionProblems(later)).toEqual([]);
+	expect(productionProblems(later, OPEN - 1)).toHaveLength(1);
+	expect(productionProblems(later, OPEN)).toEqual([]);
+	later.env.production.vars.NOINDEX = '2027-01-01';
+	expect(productionProblems(later, OPEN)).toHaveLength(1);
 });
 
 test('手で wrangler deploy を流しても、仮の値のままなら止まる。手元とステージングは止めない', () => {
@@ -72,7 +93,9 @@ test('手で wrangler deploy を流しても、仮の値のままなら止まる
 	const dir = mkdtempSync(join(tmpdir(), 'production-'));
 	try {
 		// wrangler と同じく、シェルで、設定のあるフォルダで流す。確かめる道具は、このリポジトリのものを使う
-		for (const name of ['scripts', 'src', 'node_modules', 'package.json', 'tsconfig.json']) symlinkSync(join(root, name), join(dir, name));
+		// フォルダは junction（Windows でも、管理者の権限なしで作れる）。ファイルは写す
+		for (const name of ['scripts', 'src', 'node_modules']) symlinkSync(join(root, name), join(dir, name), 'junction');
+		for (const name of ['package.json', 'tsconfig.json']) copyFileSync(join(root, name), join(dir, name));
 		const run = (config: object) => {
 			writeFileSync(join(dir, 'wrangler.jsonc'), JSON.stringify(config));
 			return spawnSync(command, { shell: true, cwd: dir, encoding: 'utf8' });

@@ -39,7 +39,7 @@ describe('書き出す先', () => {
 		for (const inside of ['/repo', '/repo/x', '/repo/..x', '/repo/..x/y', '/repo/...', '/repo/x/../y']) expect(isOutside('/repo', inside), inside).toBe(false);
 		for (const outside of ['/', '/other', '/repo-2', '/repo/../other', '/..repo']) expect(isOutside('/repo', outside), outside).toBe(true);
 
-		symlinkSync(root, join(dir, 'link'));
+		symlinkSync(root, join(dir, 'link'), 'junction');
 		// ほかの作業ツリー（.git がファイル）と、ふつうのリポジトリ
 		mkdirSync(join(dir, 'tree'));
 		writeFileSync(join(dir, 'tree/.git'), 'gitdir: x');

@@ -16,14 +16,16 @@ export function withHeaders(response: Response, headers: Record<string, string>)
 	}
 }
 
-/** いま載せないか。"1" はいつも、日時はその時刻より前。ないときと "0" は載せる。形の違う値は、載せない側に倒す */
-function noindexAt(value: string | undefined, now: number): boolean {
-	if (value === undefined || value === '0') return false;
+/** NOINDEX の読み方：載せない期限の時刻。いつも載せないなら Infinity、いつも載せるなら -Infinity、形が違えば null */
+export function noindexUntil(value: string | undefined): number | null {
+	if (value === undefined || value === '0') return -Infinity;
+	if (value === '1') return Infinity;
 	const until = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? Date.parse(value) : NaN;
-	return Number.isNaN(until) || now < until;
+	return Number.isNaN(until) ? null : until;
 }
 
 /** NOINDEX で決めたあいだだけ、応答に X-Robots-Tag を付ける */
 export function withNoindex(response: Response, noindex: string | undefined, now: number): Response {
-	return noindexAt(noindex, now) ? withHeaders(response, { 'x-robots-tag': VALUE }) : response;
+	// 形の違う値は、載せない側に倒す
+	return now < (noindexUntil(noindex) ?? Infinity) ? withHeaders(response, { 'x-robots-tag': VALUE }) : response;
 }

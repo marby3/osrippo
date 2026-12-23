@@ -149,7 +149,7 @@ export const ja = {
 		cron: {
 			subject: '[オープンソース立法府] 会期の終わりの処理に失敗しました',
 			text: (at: number, sessionKey: string, failure: string) =>
-				`会期の終わりの処理が失敗しました。次の日の 0時1分に、もう一度走ります。\n\n日時：${jaDateTimeFull(at)}\n会期：${sessionKey}\n失敗の種類：${failure}\n\n続けて届くときは、Cloudflare の記録（Workers の Logs）を見てください。`
+				`会期の終わりの処理が失敗しました。次の日の 0時1分に、もう一度走ります。\n\n日時：${jaDateTimeFull(at)}\n実行した時点の1つ前の会期：${sessionKey}（それより前の会期や、委員長選挙の失敗のこともあります）\n失敗の種類：${failure}\n\n続けて届くときは、Cloudflare の記録（Workers の Logs）を見てください。`
 		},
 		/** 非表示の知らせと /unei のリンク */
 		appeal: '異議を送る',

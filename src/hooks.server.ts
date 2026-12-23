@@ -1,10 +1,13 @@
-import { building } from '$app/env';
+import { building, dev } from '$app/env';
 import { env } from 'cloudflare:workers';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { displayAttributes, parseDisplay } from '#lib/domain/display.ts';
 import { createAuth, hasSessionCookie } from '#lib/server/auth.ts';
-import { logFailure } from '#lib/server/log.ts';
+import { logFailure, showOriginals } from '#lib/server/log.ts';
+
+// 手元で直すときは、もとの失敗の文も見る
+showOriginals(dev);
 
 /** 思わぬ失敗の記録。SvelteKit の既定は失敗の文をそのまま書くので、種類と場所だけにする（docs/spec/203.md の4）。画面に出す文は変えない */
 export const handleError: HandleServerError = ({ kind, error, event }) => {

@@ -1,9 +1,11 @@
 // Issue #230：Google と LINE のログイン（設計書 docs/spec/230.md）。提供元には接続せず、トークンの応答だけを差し替えて、最後まで通す
-import { beforeEach, expect, test, vi } from 'vitest';
+import { inspect } from 'node:util';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { AGREEMENT_VERSION } from '../domain/agreement';
 import { ja } from '../copy/ja';
 import { openMemoryDb } from '../db/memory';
+import { guardConsole, logFailure } from './log';
 
 const held = vi.hoisted(() => {
 	const env: Record<string, unknown> = {};
@@ -73,7 +75,7 @@ const setCookie = (name: string, value: string, options?: { maxAge?: number }) =
 /** 要求1つ。Cookie はブラウザのように持ち越す */
 function eventOf(path: string, now: string, form?: Record<string, string>) {
 	const url = new URL(path, ORIGIN);
-	const headers = new Headers({ 'x-test-now': now, origin: ORIGIN, cookie: [...jar].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; ') });
+	const headers = new Headers({ 'user-agent': 'UA-himitsu', 'x-test-now': now, origin: ORIGIN, cookie: [...jar].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; ') });
 	const event = {
 		url,
 		request: new Request(url, { headers, ...(form ? { method: 'POST', body: new URLSearchParams(form) } : {}) }),
@@ -187,4 +189,79 @@ test('登録を止めているあいだは、ログインの画面に前もっ�
 	held.env.SIGNUP_CLOSED = '1';
 	expect(page(BEFORE)).toMatchObject({ signupClosed: true, inviteRequired: false, failed: null });
 	expect(page(BEFORE, '?error=signup_closed').failed).toBe('closed');
+});
+
+// Issue #203：DB が失敗したときの記録（設計書 docs/spec/203.md の4）。Better Auth は、失敗をそのまま console に渡す
+describe('DB が失敗しても、記録に値を残さない', () => {
+	const METHODS = ['error', 'warn', 'log', 'info', 'debug'] as const;
+	const original = Object.fromEntries(METHODS.map((m) => [m, console[m]]));
+	let shown: string[];
+	beforeEach(() => {
+		shown = [];
+		for (const m of METHODS) console[m] = (...a: unknown[]) => void shown.push(a.map((x) => (x instanceof Error ? `${x.stack} ${JSON.stringify(x)}` : inspect(x, { depth: 6 }))).join(' '));
+	});
+	afterEach(() => void Object.assign(console, original));
+
+	/** この形の SQL だけを失敗させる */
+	const failOn = (pattern: RegExp) => {
+		const real = d1Of(sqlite);
+		held.env.DB = {
+			...real,
+			prepare: (sql: string) => {
+				if (!pattern.test(sql)) return real.prepare(sql);
+				const no = async () => Promise.reject(new Error('D1_ERROR: no such table: kowareta: SQLITE_ERROR'));
+				const s = { bind: () => s, all: no, raw: no, run: no };
+				return s;
+			}
+		};
+	};
+	/** 登録を済ませて、値を集める */
+	async function member() {
+		expect(await comeBack('google', (await press('google', OPEN, agree)) as URL, OPEN, 'SUB777')).toBe('/watashi');
+		const [{ token }] = rows('SELECT token FROM session');
+		return { token, headers: new Headers({ cookie: [...jar].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; '), 'user-agent': 'UA-himitsu' }) };
+	}
+	const check = (token = 'なし') => {
+		const all = shown.join('\n');
+		expect(all, '何かは記録する').not.toBe('');
+		for (const secret of ['SUB777', 'users.invalid', 'UA-himitsu', token, 'secret-access', 'params:']) expect(all.includes(secret), `${secret}：${all.slice(0, 600)}`).toBe(false);
+		expect(all).toContain('no such table: kowareta');
+	};
+
+	test('セッションの読み出し', async () => {
+		const { token, headers } = await member();
+		shown = [];
+		failOn(/from "session"/i);
+		await createAuth(held.env as never).api.getSession({ headers }).then(() => {}, () => {});
+		check(token);
+	});
+
+	test('セッションの人の読み出し（Better Auth が console に直に書く所。Worker の入口でかぶせる）', async () => {
+		const { token, headers } = await member();
+		shown = [];
+		guardConsole(console);
+		failOn(/from "user"/i);
+		await createAuth(held.env as never).api.getSession({ headers }).then(() => {}, () => {});
+		check(token);
+	});
+
+	test.each([
+		['提供元とのつながりの読み出し', /select.* from "account"/i],
+		['利用者の作成', /insert into "user"/i],
+		['提供元とのつながりの作成', /insert into "account"/i],
+		['セッションの作成', /insert into "session"/i],
+		['途中の状態の読み出し', /from "verification"/i]
+	])('提供元から戻ったとき：%s', async (_, pattern) => {
+		const to = (await press('google', OPEN, agree)) as URL;
+		failOn(pattern);
+		// 失敗が外へ投げられたら、SvelteKit の handleError が記録する（log.test.ts）
+		await comeBack('google', to, OPEN, 'SUB777').then(() => {}, (e) => logFailure('handleError の代わり', e));
+		check();
+	});
+
+	test('ログインを始めるとき', async () => {
+		failOn(/insert into "verification"/i);
+		await press('google', OPEN, agree).then(() => {}, (e) => logFailure('handleError の代わり', e));
+		check();
+	});
 });

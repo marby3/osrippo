@@ -1,9 +1,7 @@
 // Issue #203：記録に、利用者の書いた文、内部の番号、票を残さない（設計書 docs/spec/203.md の4）
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
-import { failureOf, logFailure } from './log';
+import { failureOf, guardConsole, logFailure, showOriginals } from './log';
 
 afterEach(() => void vi.restoreAllMocks());
 const failed = (cause: string) => new DrizzleQueryError('insert into "votes" ("user_id", "choice") values (?, ?)', ['himitsu-user', 'himitsu-yes'], new Error(cause));
@@ -33,11 +31,58 @@ test('記録には、書いた場所（スタック）を足すが、文は入�
 	expect(shown).not.toContain('himitsu');
 });
 
-test('Worker で動くコードは、失敗をそのまま console に渡さない', () => {
-	const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
-	// 自宅サーバーで流す取り込みと、手元で流す道具は、Cloudflare の記録に残らない
-	const outside = ['src/lib/server/log.ts', 'src/lib/server/law-sync.ts', 'src/lib/server/readable-sync.ts', 'src/lib/deploy/out.ts'];
-	const raw = walk('src').filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !outside.includes(f) && /console\.(error|warn|log|info)\([^)\n]*\b(e|err|error)\)/.test(readFileSync(f, 'utf8')));
-	expect(raw).toEqual([]);
-	expect(readFileSync('src/hooks.server.ts', 'utf8')).toMatch(/export const handleError/);
+test('値を含まない、決まった形の失敗の文は残す', () => {
+	const cases: [string, string][] = [
+		['D1_ERROR: no such table: verified_speakers: SQLITE_ERROR', 'no such table: verified_speakers'],
+		['D1_ERROR: no such column: votes.himo: SQLITE_ERROR', 'no such column: votes.himo'],
+		['D1_ERROR: too many SQL variables at offset 12: SQLITE_ERROR', 'too many SQL variables'],
+		['D1_ERROR: D1 DB is overloaded. Requests queued for too long.', 'D1 DB is overloaded'],
+		['D1_ERROR: Network connection lost.', 'Network connection lost']
+	];
+	for (const [message, kept] of cases) expect(failureOf(failed(message))).toContain(kept);
+	expect(failureOf(failed('no such column: "himitsu"'))).not.toContain('himitsu');
+});
+
+test('手元の pnpm dev だけ、もとの失敗も出す', () => {
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const e = failed('himitsu');
+	logFailure('試し', e);
+	expect(log.mock.calls.flat()).not.toContain(e);
+	showOriginals(true);
+	try {
+		logFailure('試し', e);
+	} finally {
+		showOriginals(false);
+	}
+	expect(log.mock.calls.flat()).toContain(e);
+});
+
+test('ライブラリが自分で console に書く失敗も、値を落とす。2回かぶせても同じ', () => {
+	const shown: unknown[][] = [];
+	const target = Object.fromEntries(['error', 'warn', 'log', 'info', 'debug'].map((k) => [k, (...a: unknown[]) => void shown.push(a)])) as unknown as Console;
+	guardConsole(target);
+	guardConsole(target);
+	target.error('# SERVER_ERROR: ', failed('himitsu'));
+	target.warn(String(failed('himitsu')), { token: 'himitsu' }, ['himitsu']);
+	target.log('ふつうの文', 3);
+	expect(shown).toHaveLength(3);
+	expect(shown.flat().map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join('\n')).not.toContain('himitsu');
+	expect(String(shown[0])).toContain('insert into votes');
+	expect(shown[2]).toEqual(['ふつうの文', 3]);
+});
+
+test('SvelteKit の思わぬ失敗の記録も、値を落とす', async () => {
+	const { handleError } = await import('../../hooks.server');
+	// テストは開発の設定で動くので、hooks がもとの失敗も出す形にしている。本番と同じ形に戻す
+	showOriginals(false);
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const event = { request: new Request('https://example.com/houan/1?himitsu=1', { method: 'POST' }), route: { id: '/houan/[id]' }, url: new URL('https://example.com/houan/1?himitsu=1') };
+	expect(handleError({ kind: 'unknown', error: failed('himitsu'), event } as never)).toBeUndefined();
+	expect(log).toHaveBeenCalledTimes(1);
+	const shown = log.mock.calls.flat().map(String).join('\n');
+	expect(shown).toContain('POST /houan/[id]');
+	expect(shown).not.toContain('himitsu');
+	// 404 などは記録しない
+	handleError({ kind: 'http', error: { status: 404, message: 'x' }, event } as never);
+	expect(log).toHaveBeenCalledTimes(1);
 });
