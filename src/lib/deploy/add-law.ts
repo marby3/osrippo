@@ -50,7 +50,13 @@ function chosenOf(revisions: EgovRevision[]) {
 
 const quote = (s: string) => `'${s.replaceAll("'", "''")}'`;
 const inList = (ids: readonly string[]) => `(${ids.map(quote).join(', ')})`;
-const range = (law: AddedLaw) => `BETWEEN ${law.firstId} AND ${law.firstId + ID_BLOCK - 1}`;
+/**
+ * 番号を空けておく幅。流しはじめに、条と版の表へ「始まり＋この幅」の行を1つずつ置き、入れ終わったら消す。
+ * ほかの法律の番号は、同期（law-sync.ts）も、可決した法案で足す条（if-world.ts）も、いまの最大の次になる。途中で止まったあいだに、
+ * これから使う番号へ入り込まないように、先にいちばん大きい番号を押さえる。入れ終わったあとは、流し直さないので、入り込んでもよい
+ */
+const RESERVED = ID_BLOCK / 2;
+const range = (law: AddedLaw) => `BETWEEN ${law.firstId} AND ${law.firstId + RESERVED}`;
 
 /** 流せない理由。どれも0件なら流せる。名前は、前の確かめの欄の名前になる */
 function blockers({ id, name, laws }: AddedCommittee): Record<string, string> {
@@ -58,8 +64,8 @@ function blockers({ id, name, laws }: AddedCommittee): Record<string, string> {
 	return {
 		// 対象3法がそろっていない（最初の SQL が終わっていない）
 		base_missing: `SELECT ${TARGET_LAWS.length} - count(*) FROM committee_laws WHERE law_id IN ${inList(TARGET_LAWS)}`,
-		// もう足してある
-		already_added: `SELECT count(*) FROM committee_laws WHERE law_id IN ${ids} OR committee_id = ${id}`,
+		// もう足してある（引っ込めてあるときも）。委員会の行は、全部を入れ終わったあとに入る
+		already_added: `SELECT count(*) FROM committees WHERE id = ${id} AND name = ${quote(name)}`,
 		// 使う番号に、ほかの法律の行がある
 		ids_used: laws
 			.map(
@@ -86,7 +92,7 @@ export type Checks = {
 	after: string;
 	expected: Record<string, string | number>;
 };
-export type AddSql = { sql: string; checks: Checks; rehearsal: boolean; current: { title: string; revisionId: string; date: string }[] };
+export type AddSql = { sql: string; /** もう一度出す */ show: string; /** 引っ込める */ hide: string; checks: Checks; rehearsal: boolean; current: { title: string; revisionId: string; date: string }[] };
 
 /** load(name) は、取っておいた law_revisions_<法令ID> と law_data_<版> の中身を返す。asOf は予行の日付 */
 export function addCommitteeSql(committeeId: number, load: Load, { asOf }: { asOf?: string } = {}): AddSql {
@@ -109,26 +115,52 @@ export function addCommitteeSql(committeeId: number, load: Load, { asOf }: { asO
 
 	const stop = blockers(committee);
 	const guard = `INSERT INTO laws (id, title, title_kana, law_num) SELECT NULL, NULL, NULL, NULL WHERE ${Object.values(stop).map((q) => `(${q}) <> 0`).join(' OR ')};`;
-	// 途中で止まった前の回の行を消す。committee_laws に入る前なので、この法律の法案はない（1文目で確かめている）
-	const clean = laws.flatMap(({ id: lawId, ...l }) => {
-		const r = range({ id: lawId, ...l });
-		return [
-			`DELETE FROM search_trigram WHERE kind = 'provision' AND ref_id ${r};`,
-			`DELETE FROM search_bigram WHERE kind = 'provision' AND ref_id ${r};`,
-			`DELETE FROM provision_versions WHERE id ${r};`,
-			`DELETE FROM provisions WHERE id ${r};`,
-			`DELETE FROM if_branches WHERE law_id = ${quote(lawId)};`,
-			`DELETE FROM law_revisions WHERE law_id = ${quote(lawId)};`,
-			`DELETE FROM laws WHERE id = ${quote(lawId)};`
-		];
-	});
-	// 読める法律の本文と索引を消す（索引が先）。行と名前は、一覧と略称に使うので残す。毎週の同期からは、対象3法と同じく「本文を読まない法律」に見える
 	const ids = inList(laws.map((l) => l.id));
+	// 途中で止まった前の回の行を消す。委員会の行が入る前なので、この法律の法案はない（1文目で確かめている）。
+	// 番号ではなく法律で選ぶ（ほかの法律の行が、離れた番号に入っていてもよい）。0:01 の処理が書いた取り込みの記録も消す
+	const mine = `(SELECT id FROM provisions WHERE law_id IN ${ids})`;
+	const versions = `(SELECT id FROM provision_versions WHERE provision_id IN ${mine})`;
+	const clean = [
+		`DELETE FROM search_trigram WHERE kind = 'provision' AND ref_id IN ${versions};`,
+		`DELETE FROM search_bigram WHERE kind = 'provision' AND ref_id IN ${versions};`,
+		...['if_import_articles', 'if_imports', 'if_import_runs', 'if_branches'].map((t) => `DELETE FROM ${t} WHERE law_id IN ${ids};`),
+		`DELETE FROM provision_versions WHERE provision_id IN ${mine};`,
+		`DELETE FROM provisions WHERE law_id IN ${ids};`,
+		`DELETE FROM law_revisions WHERE law_id IN ${ids};`,
+		`DELETE FROM laws WHERE id IN ${ids};`
+	];
+	/** 番号を押さえる行を、条を入れる前に置く。親のない号にして、どの画面にも出ないようにする */
+	const reserve = ({ law, current, statements }: (typeof made)[number]) => {
+		const at = statements.findIndex((x) => x.startsWith('INSERT INTO provisions '));
+		const top = law.firstId + RESERVED;
+		return [
+			...statements.slice(0, at),
+			`INSERT INTO provisions (id, law_id, kind) VALUES (${top}, ${quote(law.id)}, 'item');`,
+			`INSERT INTO provision_versions (id, provision_id, from_revision_id, num, change) VALUES (${top}, ${top}, ${quote(current.law_revision_id)}, '0', 'baseline');`,
+			...statements.slice(at)
+		];
+	};
+	const tops = laws.map((l) => l.firstId + RESERVED).join(', ');
+	// 読める法律の本文と索引を消す（索引が先）。行と名前は、一覧と略称に使うので残す。毎週の同期からは、対象3法と同じく「本文を読まない法律」に見える
 	const unread = [
 		`DELETE FROM readable_search WHERE rowid IN (SELECT id FROM readable_articles WHERE law_id IN ${ids});`,
 		`DELETE FROM readable_articles WHERE law_id IN ${ids};`,
 		`UPDATE readable_laws SET article_count = NULL, headings = NULL, synced_updated = updated WHERE id IN ${ids};`
 	];
+
+	/**
+	 * 押さえた番号の行を消し、書く画面と一覧に出す。委員会の行（入れ終わった印）があるときだけで、何度流してもよい。
+	 * 押さえた行は、印のあとで消す（先に消すと、そのあいだに番号が入り込み、流し直せなくなる）
+	 */
+	const finished = `EXISTS (SELECT 1 FROM committees WHERE id = ${id} AND name = ${quote(name)})`;
+	const show = [
+		`DELETE FROM provision_versions WHERE id IN (${tops}) AND provision_id = id AND num = '0' AND ${finished};`,
+		`DELETE FROM provisions WHERE id IN (${tops}) AND kind = 'item' AND parent_id IS NULL AND ${finished};`,
+		// 最後の文：ここで初めて、書く画面と委員会の一覧に出る
+		`INSERT INTO committee_laws (committee_id, law_id) SELECT c.id, l.id FROM committees c JOIN laws l ON l.id IN ${ids} WHERE c.id = ${id} AND c.name = ${quote(name)} ON CONFLICT DO NOTHING;`
+	].join('\n');
+	/** 引っ込める。この委員会の法律の法案があれば、何もしない。法律の行は残す（毎日の同期が続く） */
+	const hide = `DELETE FROM committee_laws WHERE committee_id = ${id} AND NOT EXISTS (SELECT 1 FROM bill_laws WHERE law_id IN ${ids});`;
 
 	const rehearsal = asOf !== undefined;
 	const sql = [
@@ -138,11 +170,11 @@ export function addCommitteeSql(committeeId: number, load: Load, { asOf }: { asO
 		'-- 「NOT NULL constraint failed: laws.…」で止まったら、何も変わっていない。前の確かめ（mae.sql）の、0でない欄を見る',
 		guard,
 		...clean,
-		`INSERT INTO committees (id, name) VALUES (${id}, ${quote(name)}) ON CONFLICT (id) DO NOTHING;`,
-		...made.flatMap((m) => m.statements),
+		...made.flatMap(reserve),
 		...unread,
-		// 最後の文：ここで初めて、書く画面と一覧に出る
-		`INSERT INTO committee_laws (committee_id, law_id) VALUES ${laws.map((l) => `(${id}, ${quote(l.id)})`).join(', ')};`
+		// ここまで来たら、流し直さない印
+		`INSERT INTO committees (id, name) VALUES (${id}, ${quote(name)});`,
+		show
 	]
 		.join('\n')
 		.concat('\n');
@@ -177,6 +209,8 @@ export function addCommitteeSql(committeeId: number, load: Load, { asOf }: { asO
 	}
 	return {
 		sql,
+		show,
+		hide,
 		rehearsal,
 		current: made.map((m) => ({ title: m.law.title, revisionId: m.current.law_revision_id, date: m.current.amendment_enforcement_date })),
 		checks: {

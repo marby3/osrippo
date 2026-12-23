@@ -525,6 +525,7 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
    pnpm launch:add-law -- --committee 3 --fetch --data ~/.osrippo/e-gov-tasu      # 約20秒
    pnpm launch:add-law -- --committee 2 --data ~/.osrippo/e-gov-tasu --out ~/.osrippo/yoko-2
    pnpm launch:add-law -- --committee 3 --data ~/.osrippo/e-gov-tasu --out ~/.osrippo/yoko-3 --as-of 2027-01-01
+   rm -rf ~/.osrippo/yoko-d1                                                      # 前の写しが残っていると、その中に写ってしまう
    cp -r ~/.osrippo/torikomi ~/.osrippo/yoko-d1
    npx wrangler d1 execute DB --local --persist-to ~/.osrippo/yoko-d1 --file ~/.osrippo/yoko-2/tasu.sql
    npx wrangler d1 execute DB --local --persist-to ~/.osrippo/yoko-d1 --file ~/.osrippo/yoko-3/yoko-tasu.sql
@@ -543,7 +544,7 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 
    ```sh
    T=~/.osrippo/tasu-2-<日付>
-   pnpm launch:add-law -- --committee 2 --fetch --data ~/.osrippo/e-gov-tasu     # 取ってから2日を過ぎると、次で断られる
+   pnpm launch:add-law -- --committee 2 --fetch --data ~/.osrippo/e-gov-tasu     # 流すその日に取る。2日を過ぎると、次で断られる
    pnpm launch:add-law -- --committee 2 --data ~/.osrippo/e-gov-tasu --out $T
    npx wrangler d1 time-travel info DB --env <env>                               # 戻り先を控える
    npx wrangler d1 execute DB --env <env> --remote --command "$(cat $T/mae.sql)"     # 前の確かめ。全部 0
@@ -554,6 +555,9 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
    pnpm sync:laws --env <env> --remote
    ```
 
+   - **作った `tasu.sql` を、日をあけて流さない**。期限を見るのは作るときだけなので、流す日が変わったら `--fetch` から作り直す
+   - 本番の `sync:laws` は、1回目は確認の言葉を出すだけで、何も変えない。出た `--confirm production-…` を付けて、もう一度流す
+
    そのあと画面で、`/iinkai`、`/hourei`、`/hourei/rodokijun`、`/if/hourei/322AC0000000049` を見る。ステージングでは、労働基準法の下書きも1つ作る（**本番では作らない**。下書きは、だれでも読めるため）
 3. **成功**：上の右に書いたとおり。`sync:laws` が「同期が終わりました」で終わる。`/iinkai` に、2つの委員会と対象の法律が出る
 4. **失敗したとき**：出た文と、`mae.sql` の結果
@@ -561,18 +565,19 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
    | `mae.sql` で 0 でない欄 | 意味と、すること |
    | --- | --- |
    | `base_missing` | 対象3法がそろっていない。最初の `seed.sql` か `zenbu.sql` が途中 |
-   | `already_added` | もう足してある。`ato.sql` を見て、合っていれば終わり |
+   | `already_added` | もう足してある（引っ込めてあるときも）。`ato.sql` を見て、合っていれば終わり。`laws` だけが足りなければ、`dasu.sql` を流す |
    | `ids_used` | 使う番号に、ほかの法律の行がある。流さずに相談する |
    | `name_differs` | 同じ番号の委員会が、ほかの名前である。流さずに相談する |
    | `bills_exist` | この法律の法案がもうある。流さずに相談する |
 
    - `NOT NULL constraint failed: laws.…` は、上のどれかで1文目が止まった印。何も変わっていない
-   - 途中で止まったら、同じ `tasu.sql` をもう一度流す（前の回の行を消してから入れ直す）。終わるまで、書く画面と一覧には出ない
+   - **途中で止まったとき**：本物の D1 では、`--file` が失敗すると、流す前の状態に戻る（[公式](https://developers.cloudflare.com/d1/get-started/)）。もし途中の行が残っていても、同じ `tasu.sql` をもう一度流せば、前の回の行を消してから入れ直す（翌日でも通る）。途中の行が残っているあいだは、書く画面と委員会の一覧には出ないが、検索と法令のページには出ることがある
    - `kurabe.sql` は、流しているあいだに入った票や投稿のぶんだけ増えることがある。`revisions`、`provisions`、`versions` は、必ず同じ
-5. **戻し方**：法案がまだなければ、次で画面から外す（法律のページは残り、書く画面と一覧から消える）。もう一度出すには、`tasu.sql` を流し直す
+5. **戻し方**：法案がまだなければ、`kakusu.sql` で引っ込める（書く画面と委員会の一覧から消える。法律のページと毎日の同期は残る。法案があるときは、何も起きない）。もう一度出すのは `dasu.sql`。**`tasu.sql` は流し直さない**（流しても1文目で止まる）
 
    ```sh
-   npx wrangler d1 execute DB --env <env> --remote --command "DELETE FROM committee_laws WHERE committee_id = 2 AND NOT EXISTS (SELECT 1 FROM bill_laws WHERE law_id IN ('322AC0000000049', '345AC0000000048'))"
+   npx wrangler d1 execute DB --env <env> --remote --command "$(cat $T/kakusu.sql)"
+   npx wrangler d1 execute DB --env <env> --remote --command "$(cat $T/dasu.sql)"
    ```
 
    データが壊れたときは、控えた戻り先へタイムトラベル（`docs/backup.md` の A）。**そのあとの全部の書き込みが消える**ので、公開のあとは、先に相談する
@@ -583,7 +588,7 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 2. **すること**：E1 と同じ。`--committee 3`、フォルダは `tasu-3-<日付>`。**`--as-of` は付けない**。画面は `/hourei/seijishikin`、`/if/hourei/323AC1000000194` を見る
 3. **成功**：道具が「いまの版は 2027-01-01 施行」と出す。あとは E1 と同じ
 4. **失敗したとき**：E1 と同じ。「e-Gov の「現行」が、まだ 2026-01-01 施行の版です」と出たら、e-Gov の切り替わりがまだ。何も作っていない。昼と夜に `--fetch` からやり直す。**1月の発議の締切は14日**なので、数日遅れてもよい
-5. **戻し方**：E1 と同じ（`committee_id = 3`、`'323AC1000000194'`）
+5. **戻し方**：E1 と同じ（`tasu-3-<日付>` の `kakusu.sql` と `dasu.sql`）
 
 間に合わないときは、E1 も 1/2 に回す。E1 と E2 は、どちらを先に流してもよい。
 

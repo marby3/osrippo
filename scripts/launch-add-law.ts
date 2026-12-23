@@ -2,8 +2,8 @@
 //   pnpm launch:add-law -- --committee <2|3> --fetch --data <リポジトリの外のフォルダ>
 //       … e-Gov から、版の一覧と本文を取っておく（労働基準法と著作権法で約1分）
 //   pnpm launch:add-law -- --committee <2|3> --data <同じフォルダ> --out <リポジトリの外のフォルダ> [--as-of <日付>]
-//       … 足す SQL（tasu.sql）と、前の確かめ（mae.sql）、比べる（kurabe.sql）、あとの確かめ（ato.sql）を書く。--as-of は予行（その日になったことにする）
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+//       … 足す SQL（tasu.sql）と、前の確かめ（mae.sql）、比べる（kurabe.sql）、あとの確かめ（ato.sql）、引っ込める（kakusu.sql）、もう一度出す（dasu.sql）を書く。--as-of は予行（その日になったことにする）
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addCommitteeSql, committeeOf, fetchCommittee } from '../src/lib/deploy/add-law';
@@ -29,6 +29,8 @@ await runTool('使い方：pnpm launch:add-law -- --committee <2|3> --data <フ�
 
 	if (values.fetch) {
 		mkdirSync(data, { recursive: true });
+		// 途中で失敗したら、前の回の印で SQL を作らないように、先に消す
+		rmSync(stamp, { force: true });
 		const write = (name: string, value: unknown) => {
 			writeFileSync(`${pathOf(name)}.tmp`, JSON.stringify(value));
 			renameSync(`${pathOf(name)}.tmp`, pathOf(name));
@@ -48,6 +50,8 @@ await runTool('使い方：pnpm launch:add-law -- --committee <2|3> --data <フ�
 	writePrivate([
 		{ path: file('tasu.sql'), body: made.sql },
 		{ path: file('mae.sql'), body: made.checks.before },
+		{ path: file('kakusu.sql'), body: made.hide },
+		{ path: file('dasu.sql'), body: made.show },
 		{ path: file('kurabe.sql'), body: made.checks.compare },
 		{ path: file('ato.sql'), body: made.checks.after },
 		{ path: file('ato.kitai.json'), body: `${JSON.stringify(made.checks.expected, null, 2)}\n` }
@@ -55,5 +59,5 @@ await runTool('使い方：pnpm launch:add-law -- --committee <2|3> --data <フ�
 	if (made.rehearsal) console.log(`【予行】${asOf} になったことにしました。本番とステージングには流さないでください`);
 	console.log(`${file('tasu.sql')}\n委員会${committee.id}「${committee.name}」`);
 	for (const c of made.current) console.log(`${c.title}：いまの版は ${c.date} 施行（${c.revisionId}）`);
-	console.log('まだ何も流していません。docs/launch.md の E の順に、mae.sql と kurabe.sql から流してください');
+	console.log('まだ何も流していません。docs/launch.md の E の順に、mae.sql と kurabe.sql から流してください。日をあけて流すときは、--fetch から作り直してください');
 });
