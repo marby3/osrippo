@@ -25,40 +25,43 @@ export function sqlLiteral(v: unknown): string {
 }
 
 /** 大きい値を分けて置く、一時の表。使い終わったら消す */
-const LARGE = 'osrippo_large_value';
-/** この長さ（UTF-16）を超える文字列を分ける。UTF-8 で1文字は3バイトまで、「'」と NUL は書くと増えるので、上限より十分に小さくする */
+export const LARGE_VALUE_TABLE = 'osrippo_large_value';
+/** 1文に書く長さ（UTF-16）。UTF-8 で1文字は3バイトまで、「'」と NUL は書くと増えるので、上限より十分に小さくする */
 const PIECE = 10_000;
+/** 大きい行では、これより長い文字列を一時の表に置く（小さい値がたくさんあっても、最後の文が上限を超えないように） */
+const KEEP = 500;
 
 /**
- * 1行で上限を超える行（地方税法第53条など）。大きい文字列を一時の表に分けて置き、つないで入れる。
- * 全文検索の表は、あとから文字を足せないので、UPDATE で継ぎ足さない（設計書 docs/spec/251.md）
+ * 1行で上限を超える行（地方税法第53条など）。文字列を一時の表に少しずつ書き足し、最後にそこから入れる。
+ * つなぐのを1文に1回だけにするのは、D1 が式の深さにも上限を持つため。
+ * 入れる先に直に書き足さないのは、全文検索の表が、あとから文字を足せないため（設計書 docs/spec/251.md）
  */
-function* largeRow(head: string, row: unknown[]): Generator<string> {
-	yield `DROP TABLE IF EXISTS ${LARGE};\n`;
-	yield `CREATE TABLE ${LARGE} (n INTEGER PRIMARY KEY, text TEXT NOT NULL);\n`;
-	let n = 0;
+function* largeRow(table: string, head: string, row: unknown[]): Generator<string> {
+	yield `DROP TABLE IF EXISTS ${LARGE_VALUE_TABLE};\n`;
+	yield `CREATE TABLE ${LARGE_VALUE_TABLE} (n INTEGER PRIMARY KEY, text TEXT NOT NULL);\n`;
 	const values: string[] = [];
-	for (const v of row) {
-		if (typeof v !== 'string' || v.length <= PIECE) {
+	for (const [n, v] of row.entries()) {
+		if (typeof v !== 'string' || v.length <= KEEP) {
 			values.push(sqlLiteral(v));
 			continue;
 		}
-		const pieces: string[] = [];
 		for (let at = 0; at < v.length; ) {
 			let end = Math.min(at + PIECE, v.length);
 			// 2つで1文字の組（絵文字など）の間で切らない
 			if (end < v.length && /[\uD800-\uDBFF]/.test(v[end - 1])) end--;
-			yield `INSERT INTO ${LARGE} (n, text) VALUES (${++n}, ${sqlLiteral(v.slice(at, end))});\n`;
-			pieces.push(`(SELECT text FROM ${LARGE} WHERE n = ${n})`);
+			const piece = sqlLiteral(v.slice(at, end));
+			yield at === 0 ? `INSERT INTO ${LARGE_VALUE_TABLE} (n, text) VALUES (${n}, ${piece});\n` : `UPDATE ${LARGE_VALUE_TABLE} SET text = text || ${piece} WHERE n = ${n};\n`;
 			at = end;
 		}
-		values.push(pieces.join(' || '));
+		values.push(`(SELECT text FROM ${LARGE_VALUE_TABLE} WHERE n = ${n})`);
 	}
-	yield `${head}(${values.join(', ')});\n`;
-	yield `DROP TABLE ${LARGE};\n`;
+	const last = `${head}(${values.join(', ')});\n`;
+	if (byteLength(last) >= MAX_STATEMENT_BYTES) throw new Error(`${table} の1行が ${MAX_STATEMENT_BYTES} バイトを超えています`);
+	yield last;
+	yield `DROP TABLE ${LARGE_VALUE_TABLE};\n`;
 }
 
-/** 行を、1文が上限未満の INSERT 文に分ける（文の終わりの ; と改行を付ける）。1行で上限を超える行は、値を分けて入れる */
+/** 行を、1文が上限未満の INSERT 文に分ける（文の終わりの ; と改行を付ける）。1行で上限を超える行は、値を分けて入れる。それでも超えたら例外 */
 export function* insertStatements(verb: string, table: string, columns: string[], rows: Iterable<unknown[]>): Generator<string> {
 	const head = `${verb} ${quoteIdent(table)} (${columns.map(quoteIdent).join(', ')}) VALUES\n`;
 	const headBytes = byteLength(head);
@@ -74,7 +77,7 @@ export function* insertStatements(verb: string, table: string, columns: string[]
 			size = headBytes;
 		}
 		if (large) {
-			yield* largeRow(head, row);
+			yield* largeRow(table, head, row);
 			continue;
 		}
 		chunk.push(tuple);

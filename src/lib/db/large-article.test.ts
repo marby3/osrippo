@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test } from 'vitest';
 import { convertDump } from '../backup/convert';
-import { SqlSplitter } from '../backup/plan';
+import { isBackedUp, SqlSplitter } from '../backup/plan';
 import { byteLength, insertStatements, MAX_STATEMENT_BYTES } from '../backup/sql';
 import { launchAllSql } from '../deploy/seed';
 import type { EgovNode } from '../domain/law';
@@ -112,4 +112,28 @@ test('大きい値の分け方：絵文字、NUL、「\'」の途中で壊れず
 	const read = db.prepare('SELECT hex(id), iif(a IS NULL, NULL, hex(CAST(a AS BLOB))), iif(b IS NULL, NULL, hex(CAST(b AS BLOB))) FROM t ORDER BY rowid').all();
 	expect(read.map((r) => Object.values(r))).toEqual(rows.map((r) => r.map(hex)));
 	expect(leftover(db)).toEqual([]);
+});
+
+test('大きい値の分け方：1MBに近い英数字だけの値も、つなぐ数が増えず、途中で止まった一時の表はバックアップに入らない', () => {
+	const db = new DatabaseSync(':memory:');
+	db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT)');
+	const rows = [[1, 'abcdefghij'.repeat(99_000)]];
+	const statements = [...insertStatements('INSERT INTO', 't', ['id', 'a'], rows)];
+	// D1 は式の深さにも上限がある。どの文も、つなぐのは1回まで
+	expect(Math.max(...statements.map((s) => s.split(' || ').length - 1))).toBeLessThanOrEqual(1);
+	for (const s of statements) db.exec(s);
+	expect(db.prepare('SELECT * FROM t').all().map((r) => Object.values(r))).toEqual(rows);
+	expect(isBackedUp('osrippo_large_value', [])).toBe(false);
+});
+
+test('大きい値の分け方：1つずつは小さい値が多くて上限を超える行も、どの文も上限より小さい。分けられない行は止まる', () => {
+	const columns = Array.from({ length: 6 }, (_, i) => `c${i}`);
+	const db = new DatabaseSync(':memory:');
+	db.exec(`CREATE TABLE t (${columns.join(' TEXT, ')} TEXT)`);
+	const rows = [columns.map((_, i) => String(i).padEnd(9_000, 'あ'))];
+	const statements = [...insertStatements('INSERT INTO', 't', columns, rows)];
+	expect(Math.max(...statements.map(byteLength))).toBeLessThan(MAX_STATEMENT_BYTES);
+	for (const s of statements) db.exec(s);
+	expect(db.prepare('SELECT * FROM t').all().map((r) => Object.values(r))).toEqual(rows);
+	expect(() => [...insertStatements('INSERT INTO', 't', ['a'], [[new Uint8Array(60_000)]])]).toThrow('t の1行が 100000 バイトを超えています');
 });
