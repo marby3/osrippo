@@ -19,7 +19,10 @@ pnpm dev
 
 - `pnpm db:reset` は、手元のデータベースを消して作り直し、このリポジトリに入っている法令のデータを入れます。e-Gov にはつなぎません
 - `pnpm dev` のあと、`http://localhost:5173/` を開くと、法律や課題のページを見られます
-- ログインには、Google か LINE のログイン用の鍵を自分で用意して、`.dev.vars` に入れる必要があります。`.dev.vars` はコミットしないでください
+- ページを見るだけなら、ここまでで足ります。ログインと投稿には、`.dev.vars` に次の値も要ります
+  - `BETTER_AUTH_SECRET`、`ACCOUNT_ID_SECRET`（32文字以上）、`IP_HASH_SECRET`：それぞれ別のでたらめな値。`openssl rand -hex 32` を3回流して作れます
+  - `GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET`、または `LINE_CLIENT_ID` と `LINE_CLIENT_SECRET`：自分で取ったログイン用の鍵
+- `.dev.vars` はコミットしないでください
 
 ほかのコマンドとフォルダの役割は [CLAUDE.md](CLAUDE.md)、仕様は [docs/spec.md](docs/spec.md)、進め方は [ROADMAP.md](ROADMAP.md) にあります。
 
@@ -27,11 +30,13 @@ pnpm dev
 
 | 対象 | ライセンス |
 | --- | --- |
-| プログラム（下の文書とデータを除く、このリポジトリのファイル） | [GNU Affero General Public License v3.0](LICENSE)（AGPL-3.0） |
+| プログラム（下の行のものを除く、このリポジトリのファイル） | [GNU Affero General Public License v3.0](LICENSE)（AGPL-3.0） |
 | 文書（この README、`docs/` の説明文・仕様書・画面の案など） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja) |
 | サービスに投稿された課題・解決策・法案など | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja) |
 | IF世界の法律 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja) |
 | 現実の法令の本文（`tests/fixtures/egov/` のデータを含む） | 著作権の対象外（著作権法13条） |
+| 第三者のロゴと商標（`src/lib/assets/` の Google・LINE・Svelte のロゴ） | このリポジトリのライセンスの対象外。それぞれの権利者の条件に従ってください |
+| 第三者のプログラム（`worker-configuration.d.ts` に入っている Cloudflare などの型の定義） | そのファイルに書かれたライセンス（Apache License 2.0） |
 
 - CC BY 4.0 のものを使うときのクレジットは、投稿と IF世界の法律が「オープンソース立法府 投稿者一同」、文書が「オープンソース立法府」です
 - プログラムを改造して、ネットワーク越しに人に使ってもらうときは、その改造版のソースコードを、使う人が受け取れるようにしてください（AGPL-3.0 の13条）
@@ -39,6 +44,8 @@ pnpm dev
 ## 出典
 
 現実の法令のデータは、[e-Gov法令検索](https://laws.e-gov.go.jp/)（デジタル庁）のものを基にしています。
+
+画面のデザインの決まりは、[デジタル庁デザインシステム](https://design.digital.go.jp/dads/)を基に、このサービス向けに編集したものです。
 
 ## 連絡先
 
