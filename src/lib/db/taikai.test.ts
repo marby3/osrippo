@@ -1,7 +1,7 @@
 // Issue #231 基準6：退会の SQL（設計書 docs/spec/231-b.md の W〜FF、手順は docs/taikai.md）。
 // 全部の表に行を持つ人を作って流し、消えるもの・残るもの・変わらないものを見る
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -22,7 +22,6 @@ import { sessionResults } from '../server/toukei';
 import { activeVerificationList, changeVerification, grantVerification, verificationLogPage } from '../server/verifications';
 import { openMemoryDb, type MemoryDb } from './memory';
 import { rirekiSql, shirabeSql, TAIKAI_COLUMNS, taikaiSql, type TaikaiInput } from './taikai';
-import { isOutside } from './taikai-out';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -672,10 +671,23 @@ describe('流し方', () => {
 		expect(taikaiSql({ ...input(1, late), withdrawnAt: late }).header).toMatch(/流す期限：2050-06-01 00:00/);
 	});
 
-	test('書き出す先は、リポジトリの外だけ。「..」で始まる名前のフォルダでも、中なら断る', () => {
-		for (const inside of ['/repo', '/repo/x', '/repo/..x', '/repo/..x/y', '/repo/...', '/repo/x/../y']) expect(isOutside('/repo', inside), inside).toBe(false);
-		for (const outside of ['/', '/other', '/repo-2', '/repo/../other', '/..repo']) expect(isOutside('/repo', outside), outside).toBe(true);
-	});
+	// 決まりそのもの（isOutside と作業ツリー）は src/lib/deploy/launch.test.ts
+	test('書き出す先は、リポジトリの外だけ。ほかの作業ツリーの中も、中を指すリンクも断る', () => {
+		const out = mkdtempSync(join(tmpdir(), 'taikai-'));
+		try {
+			mkdirSync(join(out, 'tree'));
+			writeFileSync(join(out, 'tree/.git'), 'gitdir: x');
+			symlinkSync(process.cwd(), join(out, 'link'), 'junction');
+			for (const inside of [join(process.cwd(), '..taikai-x'), join(out, 'tree/x'), join(out, 'link/taikai-x')]) {
+				const r = spawnSync('node_modules/.bin/tsx', ['scripts/taikai-sql.ts', '--shirabe', '--user', U, '--honnin', 'login', '--out', inside], { encoding: 'utf8' });
+				expect([r.status, existsSync(inside)], inside).toEqual([2, false]);
+				expect(r.stderr).toContain('リポジトリの外');
+			}
+		} finally {
+			rmSync(out, { recursive: true });
+		}
+	}, 60_000);
+
 });
 
 describe('票の履歴だけを消す（設計書の EE）', () => {
