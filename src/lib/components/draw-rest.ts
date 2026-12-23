@@ -23,6 +23,9 @@ export type Place = { id: string | null; top: number };
 
 const topOf = (a: Element) => a.getBoundingClientRect().top;
 
+/** 文書を開いてから、まだ1度も条の並びを付けていないか */
+let first = true;
+
 /** 条の並び1つ分（LazyArticles.svelte が使う）。leaving は、ほかのページへ移っている途中か */
 export function createReading(leaving: () => boolean) {
 	let all: HTMLElement[] = [];
@@ -110,6 +113,8 @@ export function createReading(leaving: () => boolean) {
 			const touch = () => {
 				touched = performance.now();
 				aiming = false;
+				// 一番上に着いてから新しく触ったなら、このあとの移動は読む人のもの。一番上へ送った入力そのものは、着く前に届くので、ここに来ない
+				if (seen <= 0 && scrollY <= 0) shifts = [];
 			};
 			/**
 			 * 条の中を押したら、その条を留める。「変わった記録」の欄は条の中に開くので、描いたのと同じく条が伸びる。
@@ -134,7 +139,8 @@ export function createReading(leaving: () => boolean) {
 
 			// # の条へ。条の id は英数字だけなので、デコードせずに比べる（壊れた # をデコードすると例外になる）。戻ったときと読み直したときは、このあと restore が、読んでいた所で上書きする
 			// 読み直したときは、SvelteKit が送った量を戻しているので、# の条へは動かさない（覚えた所がないときに、一番上から飛ばさないように）
-			const reopened = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type !== 'navigate';
+			const reopened = first && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type !== 'navigate';
+			first = false;
 			const target = reopened ? undefined : find(location.hash.slice(1));
 			if (target) {
 				aiming = document.readyState !== 'complete';

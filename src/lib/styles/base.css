@@ -67,9 +67,9 @@ a:hover {
 /*
  * 法令の条：画面の近くに来るまで描画を遅らせる（Issue #229）。民法は1,000条を超え、全部を並べ終えるまで画面が固まるため。
  * 残りはすき間をあけて少しずつ描き（src/lib/components/draw-rest.ts が data-drawn を付ける）、最後は遅らせないのと同じ形になる。
- * 対応していないブラウザ（iOS 17 まで）は、この指定を読み飛ばして、はじめから全部を描く
+ * スクリプトが無効なら遅らせない。対応していないブラウザ（iOS 17 まで、scripting を知らない古いもの）は、この指定を読み飛ばして、はじめから全部を描く
  */
-@media screen {
+@media screen and (scripting: enabled) {
 	.lazy:not([data-drawn]) {
 		content-visibility: auto;
 		contain-intrinsic-size: auto 10rem;

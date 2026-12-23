@@ -1,6 +1,9 @@
 // 描いているあいだに読んでいる所を留める計算（Issue #229。設計書 docs/spec/229.md の2）。画面での動きは e2e/yomeru.spec.ts
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { createReading } from './draw-rest';
+import type { createReading as Create } from './draw-rest';
+
+/** 「文書を開いて最初か」を覚えているので、テストごとに読み込み直す */
+let createReading: typeof Create;
 
 type Listener = (event: { type: string; target?: unknown }) => void;
 
@@ -52,6 +55,8 @@ function fakePage(hash: string, startAt = 0, opened: 'navigate' | 'reload' = 'na
 			fire('scroll');
 		},
 		at: () => g.scrollY,
+		/** 条の外で触る */
+		input: (type: string) => fire(type, { closest: () => null }),
 		top: (num: number) => topOf(num - 1),
 		press: (type: 'pointerdown' | 'keydown', num: number) => fire(type, articles[num - 1]),
 		/** 条の高さが変わる（描いたか、中の欄が開いた） */
@@ -64,7 +69,11 @@ function fakePage(hash: string, startAt = 0, opened: 'navigate' | 'reload' = 'na
 	};
 }
 
-beforeEach(() => void vi.useFakeTimers());
+beforeEach(async () => {
+	vi.resetModules();
+	({ createReading } = await import('./draw-rest'));
+	vi.useFakeTimers();
+});
 afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
@@ -115,6 +124,11 @@ test('読み直したときは、# の条へ動かさない（覚えた所がな
 	expect(page.at()).toBe(0);
 	page.grow(3, 500);
 	expect(page.at()).toBe(0);
+
+	// そのあと、サイトの中で # 付きの法律へ移ったときは、その条へ
+	const next = fakePage('#jo-10', 0, 'reload');
+	next.attach();
+	expect(next.top(10)).toBe(16);
 });
 
 // 混んだ PC の記録（設計書）：条が伸びたときは、いきなり、戻した分とちょうど同じ所に出る。縮んだときは、一番上に着いた次のフレームで、そこへ動く
@@ -156,5 +170,27 @@ test('送ったことが届く前に2回戻していれば、2回分の合計の
 	page.grow(3, 1251);
 	page.grow(4, -400);
 	page.moveTo(851);
+	expect(page.at()).toBe(0);
+});
+
+test('一番上に着いたあとで新しく触れば、そのあとの移動が、戻した分と同じ所に着いても、取り消さない', () => {
+	for (const type of ['wheel', 'keydown', 'pointerdown', 'touchmove']) {
+		const page = fakePage('#jo-10');
+		page.attach();
+		page.grow(3, 140);
+		page.moveTo(0);
+		page.input(type);
+		page.moveTo(140);
+		expect(page.at(), type).toBe(140);
+	}
+});
+
+test('一番上へ送った入力が、着く前に届いても、戻した分は忘れない', () => {
+	const page = fakePage('#jo-10');
+	page.attach();
+	page.grow(3, -140);
+	page.input('wheel');
+	page.moveTo(0);
+	page.moveTo(140);
 	expect(page.at()).toBe(0);
 });
