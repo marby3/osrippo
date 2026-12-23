@@ -29,6 +29,7 @@ import { allowedCountry, checkTurnstile, clientOf, ipHashOf, nowOf, refusalMessa
 import { activeSuspension } from '#lib/server/suspensions.ts';
 import type { BatchDb } from '#lib/server/law.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { logFailure } from '#lib/server/log.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const db = drizzle(env.DB);
@@ -38,7 +39,7 @@ export const load: PageServerLoad = async (event) => {
 	try {
 		await settleElection(db as unknown as BatchDb, FIRST_COMMITTEE, previous, now, Math.random, minutes);
 	} catch (e) {
-		console.error(e);
+		logFailure('委員長選挙を確定できませんでした', e);
 	}
 	const userId = event.locals.user?.id ?? null;
 	const panel = await chairPanelOf(db, FIRST_COMMITTEE, session, now);

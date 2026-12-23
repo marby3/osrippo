@@ -145,6 +145,12 @@ export const ja = {
 			lead: '本人かどうかの印は、件名の「ログイン中」だけです。ここから下は、送り主が書いたものです。',
 			noTarget: 'なし'
 		},
+		/** 運営へのメール：会期の終わりの処理の失敗（Issue #203） */
+		cron: {
+			subject: '[オープンソース立法府] 会期の終わりの処理に失敗しました',
+			text: (at: number, sessionKey: string, failure: string) =>
+				`会期の終わりの処理が失敗しました。次の日の 0時1分に、もう一度走ります。\n\n日時：${jaDateTimeFull(at)}\n会期：${sessionKey}\n失敗の種類：${failure}\n\n続けて届くときは、Cloudflare の記録（Workers の Logs）を見てください。`
+		},
 		/** 非表示の知らせと /unei のリンク */
 		appeal: '異議を送る',
 		removal: '削除を依頼する',

@@ -14,6 +14,7 @@ import { adjustmentsFor } from './if-world';
 import { currentArticleIds } from './law-refs';
 import { resultsFor, reviewsFor } from './results';
 import type { Db } from './law';
+import { logFailure } from './log';
 
 /** それぞれの種類で出す数 */
 export const BACKLINKS_LIMIT = 10;
@@ -45,7 +46,7 @@ export async function articleBacklinksOrEmpty(db: Db, article: { lawId: string; 
 	try {
 		return await articleBacklinks(db, article, now, minutes);
 	} catch (e) {
-		console.error('条のリンク元を引けませんでした', e);
+		logFailure('条のリンク元を引けませんでした', e);
 		return emptyBacklinks(article.playable);
 	}
 }

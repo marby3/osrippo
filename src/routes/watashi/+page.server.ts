@@ -13,6 +13,7 @@ import { settleOnRead } from '#lib/server/results.ts';
 import { adoptedAmendments, chairRoleOf, draftedBills, isMember } from '#lib/server/watashi.ts';
 import { activeSuspension } from '#lib/server/suspensions.ts';
 import type { PageServerLoad } from './$types';
+import { logFailure } from '#lib/server/log.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const user = requireUser(event);
@@ -23,7 +24,7 @@ export const load: PageServerLoad = async (event) => {
 	try {
 		await settleElection(db as unknown as BatchDb, FIRST_COMMITTEE, previous, now, Math.random, minutes);
 	} catch (e) {
-		console.error(e);
+		logFailure('委員長選挙を確定できませんでした', e);
 	}
 	// 自分の法案に、前の会期が終わって結果の行がない法案（集計中）があるときだけ、前の会期の結果を確定して読み直す
 	const myBills = async () => {

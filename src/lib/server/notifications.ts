@@ -4,6 +4,7 @@ import { eq, sql, type SQL } from 'drizzle-orm';
 import { billRelations, notifications } from '../db/schema';
 import type { NotificationKind } from '../domain/notifications';
 import type { BatchDb, Db } from './law';
+import { logFailure } from './log';
 
 /** 受け取る人（user_id の列を返す SELECT）に入れる文。同じ行は入らない（決めたこと3）。batch に入れられる */
 export const notifyStatement = (db: Db, users: SQL, kind: NotificationKind, targetId: number, refId: number, now: number) =>
@@ -17,7 +18,7 @@ export async function notify(db: Db, users: SQL, kind: NotificationKind, targetI
 	try {
 		await notifyStatement(db, users, kind, targetId, refId, now);
 	} catch (e) {
-		console.error(e);
+		logFailure(`通知（${kind}）を入れられませんでした`, e);
 	}
 }
 
@@ -42,7 +43,7 @@ export async function notifyProposed(db: Db, billId: number, rev: number, actorI
 		if (merged.length) await notifyStatement(db, sql`${mergeOriginMembers(billId, actorId)} UNION ${billMembers(billId, actorId)}`, 'merge_proposed', billId, rev, now);
 		else await notifyStatement(db, billMembers(billId, actorId), 'bill_proposed', billId, rev, now);
 	} catch (e) {
-		console.error(e);
+		logFailure('発議の通知を入れられませんでした', e);
 	}
 }
 
@@ -66,6 +67,6 @@ export async function notifyBillOutcomes(db: BatchDb, sessionKey: string, now: n
 			insert(sql`SELECT NULL, c.user_id, ${adjustmentKind}, a.bill_id, a.created_at, ${now} FROM bill_adjustments a JOIN bill_cosponsors c ON c.bill_id = a.bill_id AND c.status = 'accepted' WHERE a.session_key = ${sessionKey}`)
 		] as never);
 	} catch (e) {
-		console.error(e);
+		logFailure('結果の通知を入れられませんでした', e);
 	}
 }

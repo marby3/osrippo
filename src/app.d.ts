@@ -41,11 +41,11 @@ declare global {
 			SESSION_MINUTES?: string;
 			/** "1" のとき、新しい登録を断る。デプロイなしで切り替えるため wrangler secret put で入れる。ふだんは入れないので secrets.required に入れない（docs/spec/230.md の4） */
 			SIGNUP_CLOSED?: string;
-			/** ステージングだけで "1"。Worker の入口で、すべての応答に X-Robots-Tag: noindex, nofollow を付ける（Issue #156。src/worker/fetch.ts） */
+			/** ステージングは "1"、本番は一般公開の日時。そのあいだ、Worker の入口で、すべての応答に X-Robots-Tag: noindex, nofollow を付ける（Issue #156。src/worker/fetch.ts） */
 			NOINDEX?: string;
 			/**
 			 * 公開ミラーの書き出しの入口（/mirror）のトークン（Issue #155。docs/mirror.md）。wrangler secret put で入れる。
-			 * 書き出しを使わない環境では入れなくてよいので、secrets.required に入れない（ないときは入口が 401 だけを返す）
+			 * secrets.required に入れるのは本番だけ。書き出しを使わない環境では入れなくてよい（ないときは入口が 401 だけを返す）
 			 */
 			MIRROR_TOKEN?: string;
 		}

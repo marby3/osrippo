@@ -1,4 +1,4 @@
-// ステージングを検索に載せない（Issue #156）。wrangler.jsonc の env.staging の vars で NOINDEX を "1" にする。本番には置かない
+// 検索に載せない（Issue #156・#203）。wrangler.jsonc の vars の NOINDEX で決める：ステージングは "1"（いつも）、本番は一般公開の日時（その時刻まで）
 const VALUE = 'noindex, nofollow';
 
 /** 応答にヘッダーを付ける。ヘッダーを変えられない応答（Response.redirect など）は作り直す */
@@ -16,7 +16,14 @@ export function withHeaders(response: Response, headers: Record<string, string>)
 	}
 }
 
-/** NOINDEX が "1" のときだけ、応答に X-Robots-Tag を付ける */
-export function withNoindex(response: Response, noindex: string | undefined): Response {
-	return noindex === '1' ? withHeaders(response, { 'x-robots-tag': VALUE }) : response;
+/** いま載せないか。"1" はいつも、日時はその時刻より前。ないときと "0" は載せる。形の違う値は、載せない側に倒す */
+function noindexAt(value: string | undefined, now: number): boolean {
+	if (value === undefined || value === '0') return false;
+	const until = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? Date.parse(value) : NaN;
+	return Number.isNaN(until) || now < until;
+}
+
+/** NOINDEX で決めたあいだだけ、応答に X-Robots-Tag を付ける */
+export function withNoindex(response: Response, noindex: string | undefined, now: number): Response {
+	return noindexAt(noindex, now) ? withHeaders(response, { 'x-robots-tag': VALUE }) : response;
 }

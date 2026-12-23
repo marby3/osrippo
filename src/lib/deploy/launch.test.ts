@@ -176,9 +176,9 @@ describe('launch:secrets', () => {
 		expect(new Set(made.map((k) => a[k])).size).toBe(3);
 	});
 
-	test('名前の一覧は、ステージングで必ず要るものと MIRROR_TOKEN', () => {
+	test('名前の一覧は、本番の設定で必ず要るものと同じ', () => {
 		const { config } = ts.parseConfigFileTextToJson('wrangler.jsonc', readFileSync(join(root, 'wrangler.jsonc'), 'utf8'));
-		expect([...SECRET_NAMES].sort()).toEqual([...config.env.staging.secrets.required, 'MIRROR_TOKEN'].sort());
+		expect([...SECRET_NAMES].sort()).toEqual([...config.env.production.secrets.required].sort());
 	});
 
 	test('確かめは、空、足りない、形の違うものを、名前だけで知らせる', () => {

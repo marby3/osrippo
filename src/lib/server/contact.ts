@@ -48,14 +48,14 @@ function mailOf(to: string, value: ContactInput, name: string | null): Mail {
 	};
 }
 
-/** 送れたら true。失敗のログには種類だけを書き、宛先、送り主、中身を書かない（失敗の文にはアドレスが入りうる） */
-export async function sendContact(mailer: Mailer, to: string | undefined, value: ContactInput, name: string | null): Promise<boolean> {
+/** 1通送る。送れたら true。失敗のログには種類だけを書き、宛先、送り主、中身を書かない（失敗の文にはアドレスが入りうる） */
+async function deliver(mailer: Mailer, to: string | undefined, make: (to: string) => Mail): Promise<boolean> {
 	if (!to) {
 		console.error('contact: CONTACT_TO がありません');
 		return false;
 	}
 	try {
-		await mailer.send(mailOf(to, value, name));
+		await mailer.send(make(to));
 		return true;
 	} catch (e) {
 		const code = String((e as { code?: unknown } | null)?.code ?? '');
@@ -63,3 +63,10 @@ export async function sendContact(mailer: Mailer, to: string | undefined, value:
 		return false;
 	}
 }
+
+/** 問い合わせを運営へ送る。送れたら true */
+export const sendContact = (mailer: Mailer, to: string | undefined, value: ContactInput, name: string | null): Promise<boolean> => deliver(mailer, to, (address) => mailOf(address, value, name));
+
+/** 会期の終わりの処理（Cron）が失敗したことを、運営へ知らせる（docs/spec/203.md の14）。書くのは、日付、会期、失敗の種類だけ */
+export const sendCronFailure = (mailer: Mailer, to: string | undefined, at: number, sessionKey: string, failure: string): Promise<boolean> =>
+	deliver(mailer, to, (address) => ({ to: address, from: CONTACT_FROM, replyTo: CONTACT_FROM, subject: ja.contact.cron.subject, text: ja.contact.cron.text(at, sessionKey, failure) }));
