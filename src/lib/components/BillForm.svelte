@@ -363,6 +363,7 @@
 				<label class="radio"><input type="radio" name="kind" value={k} bind:group={kind} />{ja.bill.kinds[k]}</label>
 			{/each}
 		</fieldset>
+		<p class="hint">{ja.bill.write.kindHint}</p>
 	{/if}
 	{#if fieldError('kind')}<p class="error">{fieldError('kind')}</p>{/if}
 

@@ -38,6 +38,8 @@ test('基準2：ログインなしで7つの節と目次が出て、目次から
 	await expect(howto).toContainText('一　');
 	await expect(howto).toContainText('第3条の2');
 	await expect(page.getByRole('region', { name: '法案の種類' })).toContainText('第1条');
+	// Issue #251：対象の法律が少なくても、新しい法律なら出せることを案内する
+	await expect(page.getByRole('region', { name: '法案の種類' })).toContainText('制定（新しい法律）なら、どんなテーマでも出せます。');
 	await expect(page.getByRole('region', { name: '発議まで' })).toContainText('毎月14日');
 	await expect(page.getByText('法案は、課題の解決策から書き始めます')).toBeVisible();
 	await expect(page.getByRole('link', { name: '課題の一覧へ' })).toHaveAttribute('href', '/kadai');

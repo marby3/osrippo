@@ -3,6 +3,11 @@ import { expect, type Browser, type BrowserContext, type Page, type TestInfo } f
 import { isLaunchAt } from '../src/lib/domain/launch';
 
 export const ORIGIN = 'http://localhost:4173';
+/** 委員会が3つのサーバー（Issue #251。playwright.config.ts の3つ目） */
+export const THREE_ORIGIN = 'http://localhost:4175';
+/** newUser で開いたサーバー。フォームと同じ POST に付ける Origin をそろえる */
+const origins = new WeakMap<BrowserContext, string>();
+const originOf = (page: Page) => origins.get(page.context()) ?? ORIGIN;
 
 /**
  * Turnstile の api.js を差し替える（テストから外部の API を呼ばない。設計書 docs/spec/25.md 決めたこと8）。
@@ -52,13 +57,15 @@ export async function newUser(
 		country,
 		token,
 		role,
-		now
-	}: { name?: string; ip: string; days?: number; country?: string; token?: string; role?: 'moderator' | 'operator'; now?: string }
+		now,
+		origin = ORIGIN
+	}: { name?: string; ip: string; days?: number; country?: string; token?: string; role?: 'moderator' | 'operator'; now?: string; origin?: string }
 ): Promise<{ context: BrowserContext; page: Page }> {
 	const context = await browser.newContext({
-		baseURL: ORIGIN,
+		baseURL: origin,
 		extraHTTPHeaders: { 'x-test-ip': ip, ...(country ? { 'x-test-country': country } : {}), ...(now ? { 'x-test-now': now } : {}) }
 	});
+	origins.set(context, origin);
 	const page = await context.newPage();
 	await stubTurnstile(page, token);
 	if (name) await loginAs(page, name, days, role);
@@ -83,7 +90,7 @@ export function postIssueRequest(page: Page, f: IssueFields) {
 			topic: f.topic ?? '1',
 			'cf-turnstile-response': f.token ?? 'test-pass'
 		},
-		headers: { origin: ORIGIN, accept: 'text/html' },
+		headers: { origin: originOf(page), accept: 'text/html' },
 		maxRedirects: 0
 	});
 }
@@ -101,7 +108,7 @@ export async function postIssue(page: Page, f: IssueFields): Promise<number> {
 export function supportRequest(page: Page, id: number | string, op: string | undefined) {
 	return page.request.post(`/kadai/${id}?/support`, {
 		form: op === undefined ? {} : { op },
-		headers: { origin: ORIGIN, accept: 'text/html' },
+		headers: { origin: originOf(page), accept: 'text/html' },
 		maxRedirects: 0
 	});
 }
@@ -110,7 +117,7 @@ export function supportRequest(page: Page, id: number | string, op: string | und
 export function reportRequest(page: Page, id: number | string, form: Record<string, string> = {}) {
 	return page.request.post(`/kadai/${id}?/report`, {
 		form,
-		headers: { origin: ORIGIN, accept: 'text/html' },
+		headers: { origin: originOf(page), accept: 'text/html' },
 		maxRedirects: 0
 	});
 }
@@ -119,7 +126,7 @@ export function reportRequest(page: Page, id: number | string, form: Record<stri
 export function staffRequest(page: Page, action: 'hide' | 'restore' | 'merge', form: Record<string, string>) {
 	return page.request.post(`/kanri?/${action}`, {
 		form,
-		headers: { origin: ORIGIN, accept: 'text/html' },
+		headers: { origin: originOf(page), accept: 'text/html' },
 		maxRedirects: 0
 	});
 }
@@ -128,7 +135,7 @@ export function staffRequest(page: Page, action: 'hide' | 'restore' | 'merge', f
 export function similarRequest(page: Page, body: unknown, raw = false) {
 	return page.request.post('/kadai/nita', {
 		data: raw ? (body as string) : JSON.stringify(body),
-		headers: { origin: ORIGIN, 'content-type': 'application/json' }
+		headers: { origin: originOf(page), 'content-type': 'application/json' }
 	});
 }
 
@@ -136,7 +143,7 @@ export function similarRequest(page: Page, body: unknown, raw = false) {
 export function solutionRequest(page: Page, issueId: number | string, body: string, token = 'test-pass') {
 	return page.request.post(`/kadai/${issueId}/kaiketsu/kaku`, {
 		form: { body, 'cf-turnstile-response': token },
-		headers: { origin: ORIGIN, accept: 'text/html' },
+		headers: { origin: originOf(page), accept: 'text/html' },
 		maxRedirects: 0
 	});
 }
@@ -145,7 +152,7 @@ export function solutionRequest(page: Page, issueId: number | string, body: stri
 export function reactRequest(page: Page, issueId: number | string, form: Record<string, string>) {
 	return page.request.post(`/kadai/${issueId}?/react`, {
 		form,
-		headers: { origin: ORIGIN, accept: 'text/html' },
+		headers: { origin: originOf(page), accept: 'text/html' },
 		maxRedirects: 0
 	});
 }
@@ -154,7 +161,7 @@ export function reactRequest(page: Page, issueId: number | string, form: Record<
 export function reportSolutionRequest(page: Page, issueId: number | string, form: Record<string, string>) {
 	return page.request.post(`/kadai/${issueId}?/reportSolution`, {
 		form,
-		headers: { origin: ORIGIN, accept: 'text/html' },
+		headers: { origin: originOf(page), accept: 'text/html' },
 		maxRedirects: 0
 	});
 }
@@ -163,7 +170,7 @@ export function reportSolutionRequest(page: Page, issueId: number | string, form
 export function solutionStaffRequest(page: Page, action: 'hideSolution' | 'restoreSolution', form: Record<string, string>) {
 	return page.request.post(`/kanri?/${action}`, {
 		form,
-		headers: { origin: ORIGIN, accept: 'text/html' },
+		headers: { origin: originOf(page), accept: 'text/html' },
 		maxRedirects: 0
 	});
 }
@@ -197,7 +204,7 @@ export function billRequest(page: Page, path: string, form: BillForm) {
 	for (const [k, v] of Object.entries(form)) for (const x of Array.isArray(v) ? v : [v]) body.append(k, x);
 	return page.request.post(path, {
 		data: body.toString(),
-		headers: { origin: ORIGIN, accept: 'text/html', 'content-type': 'application/x-www-form-urlencoded' },
+		headers: { origin: originOf(page), accept: 'text/html', 'content-type': 'application/x-www-form-urlencoded' },
 		maxRedirects: 0
 	});
 }

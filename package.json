@@ -13,6 +13,7 @@
 		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173",
 		"preview:test": "tsx scripts/preview-test.ts --port 4173 --test-login",
 		"preview:nologin": "tsx scripts/preview-test.ts --port 4174 --persist-to .wrangler/state-nologin",
+		"preview:mittsu": "tsx scripts/preview-test.ts --port 4175 --test-login --persist-to .wrangler/state-mittsu --committees",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "wrangler types --check && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"test": "vitest run --passWithNoTests",
@@ -33,7 +34,8 @@
 		"taikai:sql": "tsx scripts/taikai-sql.ts",
 		"launch:seed": "tsx scripts/launch-seed.ts",
 		"launch:secrets": "tsx scripts/launch-secrets.ts",
-		"launch:operator": "tsx scripts/launch-operator.ts"
+		"launch:operator": "tsx scripts/launch-operator.ts",
+		"launch:add-law": "tsx scripts/launch-add-law.ts"
 	},
 	"imports": {
 		"#lib": "./src/lib/index.js",
