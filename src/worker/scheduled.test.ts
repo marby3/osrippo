@@ -29,8 +29,12 @@ test('失敗したら1通送り、Cron も失敗として残す。メールに�
 });
 
 test('メールも送れないとき、宛先がないときも、Cron は元の失敗で終わる', async () => {
-	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 	const refuse = envOf([], async () => Promise.reject(new Error('atesaki')));
 	const nowhere = { ...envOf([]), CONTACT_TO: undefined } as unknown as Env;
 	for (const env of [refuse, nowhere]) await expect(scheduled(at, env)).rejects.toThrow(/会期の終わりの処理/);
+	// 問い合わせの失敗と見分けられる
+	const shown = log.mock.calls.flat().map(String);
+	expect(shown.filter((l) => l.startsWith('cron:'))).toHaveLength(2);
+	expect(shown.filter((l) => l.startsWith('contact:'))).toEqual([]);
 });

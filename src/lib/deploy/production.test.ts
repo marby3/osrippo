@@ -53,6 +53,10 @@ test('仮の値と、閉じ忘れ、書き忘れを見つける', () => {
 		['NOINDEX', (p) => delete p.vars.NOINDEX],
 		['NOINDEX', (p) => (p.vars.NOINDEX = '0')],
 		['NOINDEX', (p) => (p.vars.NOINDEX = '2026-12-01T00:00:00+09:00')],
+		// 日時の打ち間違い（1日早い、9時間遅い、1年遅い）
+		['NOINDEX', (p) => (p.vars.NOINDEX = '2026-12-31T00:00:00+09:00')],
+		['NOINDEX', (p) => (p.vars.NOINDEX = '2027-01-01T00:00:00Z')],
+		['NOINDEX', (p) => (p.vars.NOINDEX = '2028-01-01T00:00:00+09:00')],
 		// 動かすときと同じ形の決まりで見る
 		['NOINDEX', (p) => (p.vars.NOINDEX = '2027-13-01T00:00:00+09:00')],
 		['NOINDEX', (p) => (p.vars.NOINDEX = '1')],
@@ -81,8 +85,10 @@ test('仮の値と、閉じ忘れ、書き忘れを見つける', () => {
 	delete later.env.production.vars.NOINDEX;
 	expect(productionProblems(later, OPEN - 1)).toHaveLength(1);
 	expect(productionProblems(later, OPEN)).toEqual([]);
-	later.env.production.vars.NOINDEX = '2027-01-01';
-	expect(productionProblems(later, OPEN)).toHaveLength(1);
+	for (const bad of ['2027-01-01', '2028-01-01T00:00:00+09:00', '1']) {
+		later.env.production.vars.NOINDEX = bad;
+		expect(productionProblems(later, OPEN), bad).toHaveLength(1);
+	}
 });
 
 test('手で wrangler deploy を流しても、仮の値のままなら止まる。手元とステージングは止めない', () => {

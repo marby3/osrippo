@@ -1,7 +1,7 @@
 // Issue #203：記録に、利用者の書いた文、内部の番号、票を残さない（設計書 docs/spec/203.md の4）
 import { afterEach, expect, test, vi } from 'vitest';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
-import { failureOf, guardConsole, logFailure, showOriginals } from './log';
+import { failureOf, guardConsole, logFailure, logLibrary, showOriginals } from './log';
 
 afterEach(() => void vi.restoreAllMocks());
 const failed = (cause: string) => new DrizzleQueryError('insert into "votes" ("user_id", "choice") values (?, ?)', ['himitsu-user', 'himitsu-yes'], new Error(cause));
@@ -55,6 +55,20 @@ test('手元の pnpm dev だけ、もとの失敗も出す', () => {
 		showOriginals(false);
 	}
 	expect(log.mock.calls.flat()).toContain(e);
+});
+
+test('手元の pnpm dev では、失敗の物がない Better Auth の記録も、もとのまま出す', () => {
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const detail = { providerId: 'himitsu' };
+	logLibrary('error', 'OAuth provider not found: himitsu', detail);
+	expect(JSON.stringify(log.mock.calls)).not.toContain('himitsu');
+	showOriginals(true);
+	try {
+		logLibrary('error', 'OAuth provider not found: himitsu', detail);
+	} finally {
+		showOriginals(false);
+	}
+	expect(log.mock.calls.at(-1)).toEqual(['OAuth provider not found: himitsu', detail]);
 });
 
 test('ライブラリが自分で console に書く失敗も、値を落とす。2回かぶせても同じ', () => {

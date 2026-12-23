@@ -52,8 +52,9 @@ export function logLibrary(level: string, message: unknown, ...args: unknown[]):
 	const head = typeof message === 'string' ? (/^[A-Za-z][A-Za-z0-9_ .-]{0,79}/.exec(message)?.[0].trim() ?? '') : '';
 	const what = `Better Auth（${level}）${head ? ` ${head}` : ''}`;
 	const e = [message, ...args].find((a) => a instanceof Error);
-	if (e) logFailure(what, e);
-	else console.error(what);
+	if (e) return logFailure(what, e);
+	console.error(what);
+	if (originals) console.error(message, ...args);
 }
 
 const GUARDED = Symbol('値を落とす console');
