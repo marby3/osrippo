@@ -4,6 +4,7 @@
 	import Crumbs from '#lib/components/Crumbs.svelte';
 	import DisplaySettings from '#lib/components/DisplaySettings.svelte';
 	import LawParagraphs from '#lib/components/LawParagraphs.svelte';
+	import LazyArticles from '#lib/components/LazyArticles.svelte';
 	import LawScope from '#lib/components/LawScope.svelte';
 	import LawTitle from '#lib/components/LawTitle.svelte';
 	import LawSwitch from '#lib/components/LawSwitch.svelte';
@@ -42,10 +43,10 @@
 	<div class="layout">
 		<!-- 目次は現実の法律と同じ部品（スマホは「目次から探す」で開く。Issue #124） -->
 		{#if data.toc.length}<LawToc items={data.toc} />{/if}
-		<div>
-			{#each data.articles as article (article.num)}
+		<LazyArticles articles={data.articles}>
+			{#each data.articles as article (`${data.law.id} ${article.num}`)}
 				{#if article.band}<h2 class="band">{ja.law.band(article.band)}</h2>{/if}
-				<article id="jo-{article.num}" aria-labelledby="article-{article.num}" class:changed={article.changedBy}>
+				<article id="jo-{article.num}" class="lazy" aria-labelledby="article-{article.num}" class:changed={article.changedBy}>
 					<h3><span id="article-{article.num}">{article.label}</span><span class="caption">{article.caption}</span></h3>
 					{#if article.conflict}<p class="conflict-mark">{ja.torikomi.mark}</p>{/if}
 					<LawParagraphs paragraphs={article.paragraphs} />
@@ -54,7 +55,7 @@
 					{/if}
 				</article>
 			{/each}
-		</div>
+		</LazyArticles>
 	</div>
 </main>
 

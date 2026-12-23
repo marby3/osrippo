@@ -52,9 +52,13 @@
 		update();
 		addEventListener('scroll', schedule, { passive: true });
 		addEventListener('resize', schedule);
+		// 条はあとから描くので（docs/spec/229.md）、送らなくてもページの長さと条の位置が変わる
+		const grown = new ResizeObserver(schedule);
+		grown.observe(document.body);
 		return () => {
 			removeEventListener('scroll', schedule);
 			removeEventListener('resize', schedule);
+			grown.disconnect();
 			cancelAnimationFrame(frame);
 		};
 	});

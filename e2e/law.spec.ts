@@ -56,6 +56,9 @@ test('基準3：改正履歴に施行済みの版が新しい順に並び、施�
 test('基準4：号の細分は見出しごとに改行して出る', async ({ page }) => {
 	await page.goto(SHOHISHA);
 	const item = page.getByRole('article', { name: '第4条', exact: true }).getByText(/^五\s*当該消費者が、社会生活上の経験が乏しいことから/);
+	// 画面の外の条は、描くまで innerText が空になる（Issue #229）。読む人と同じように、そこまで送ってから読む
+	await item.scrollIntoViewIfNeeded();
+	await expect.poll(() => item.innerText()).not.toBe('');
 	const text = await item.innerText();
 	expect(text).toMatch(/\nイ\s*進学、就職、結婚、生計/);
 	expect(text).toMatch(/\nロ\s*容姿、体型/);
