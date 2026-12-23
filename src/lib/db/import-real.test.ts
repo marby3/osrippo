@@ -277,6 +277,16 @@ test('基準2：変わった条を IF世界に取り込み、ぶつかった条�
 	expect((await twice.latest(twiceLaw)).map((x) => x.num)).toEqual(['1', '2', '3']);
 	expect(await twice.bodyOf(twiceLaw, '1')).toBe('IFの本文1');
 
+	// 隠れた現実の条が別の番号へ移れば、IF世界で足した条と両方読める
+	const freed = world();
+	const freedLaw = await freed.addLaw(articles([1]));
+	await freed.pass(s, freedLaw, [{ num: '5', op: 'add', text: 'IFで足した第5条' }]);
+	await freedLaw.revise('2030-05-10', [...articles([1]), { num: '5', text: textOf(5) }]);
+	await freedLaw.revise('2030-05-20', [...articles([1]), { num: '6', text: textOf(5) }]);
+	await importReal(freed.db, s, after(s));
+	expect((await freed.latest(freedLaw)).map((a) => a.num)).toEqual(['1', '5', '6']);
+	expect(await freed.bodyOf(freedLaw, '5')).toBe('IFで足した第5条');
+
 	// 範囲：その会期の最終日までに施行された版だけ。途中の版が施行予定なら後ろも取り込まない
 	const range = world();
 	const inRange = await range.addLaw(articles([1]));
@@ -426,3 +436,64 @@ test('基準5：取り込んだ版までの内部IDは同期で変わらず、�
 	expect(ids.indexOf(imported)).toBeLessThan(ids.indexOf(between));
 	expect(await byId(imported)).toEqual(pinned);
 }, 60_000);
+
+test('Issue #231 基準10：内部IDが変わった条が、そのあと何度変わっても、ぶつかった条文に記録される', async () => {
+	const s = monthOf('2030-05');
+	const next = nextOf(s);
+	const third = textOf(3);
+	const of = (w: ReturnType<typeof world>, law: Parameters<typeof w.records>[0], revision: string) =>
+		w.records(law).filter((r) => r.revision_id === revision).map((r) => ({ num: r.num, change: r.change, conflict: r.conflict, if_num: r.if_num }));
+
+	// 第1条は IF世界で変え、第2条は IF世界で削除した。どちらも現実で内部IDが変わったあと、番号や本文が続けて変わる
+	const steps: { date: string; rows: A[]; want: { num: string; change: string; conflict: number; if_num: string | null }[] }[] = [
+		{ date: '2030-05-10', rows: [{ num: '1', text: textOf(70) }, { num: '2', text: textOf(71) }], want: [{ num: '1', change: 'amended', conflict: 1, if_num: '1' }, { num: '2', change: 'amended', conflict: 1, if_num: '2' }] },
+		{ date: '2030-05-20', rows: [{ num: '40', text: textOf(70) }, { num: '50', text: textOf(71) }], want: [{ num: '40', change: 'renumbered', conflict: 1, if_num: '1' }, { num: '50', change: 'renumbered', conflict: 1, if_num: '2' }] },
+		// 同じ施行日の版がもう1つ
+		{ date: '2030-05-20', rows: [{ num: '41', text: textOf(70) }, { num: '51', text: textOf(71) }], want: [{ num: '41', change: 'renumbered', conflict: 1, if_num: '1' }, { num: '51', change: 'renumbered', conflict: 1, if_num: '2' }] },
+		{ date: '2030-05-25', rows: [{ num: '41', text: textOf(70, 'を改める') }, { num: '51', text: textOf(71, 'を改める') }], want: [{ num: '41', change: 'amended', conflict: 1, if_num: '1' }, { num: '51', change: 'amended', conflict: 1, if_num: '2' }] },
+		// 内部IDがもう一度変わり、また番号が変わる
+		{ date: '2030-05-26', rows: [{ num: '41', text: textOf(80) }, { num: '51', text: textOf(81) }], want: [{ num: '41', change: 'amended', conflict: 1, if_num: '1' }, { num: '51', change: 'amended', conflict: 1, if_num: '2' }] },
+		{ date: '2030-05-27', rows: [{ num: '42', text: textOf(80) }, { num: '52', text: textOf(81) }], want: [{ num: '42', change: 'renumbered', conflict: 1, if_num: '1' }, { num: '52', change: 'renumbered', conflict: 1, if_num: '2' }] },
+		// 第1条は現実でなくなる（IF世界の条とぶつかる）。第2条は両方でなくなるので、ぶつからない
+		{ date: '2030-05-28', rows: [], want: [{ num: '42', change: 'removed', conflict: 1, if_num: '1' }, { num: '52', change: 'removed', conflict: 0, if_num: null }] }
+	];
+	// 一度に全部の版を取り込むときと、会期ごとに1つずつ取り込むとき
+	for (const together of [true, false]) {
+		const w = world();
+		const law = await w.addLaw(articles([1, 2, 3]));
+		await w.pass(s, law, [
+			{ num: '1', op: 'amend', provisionId: await w.idOf(law.baseId, '1'), text: 'IFの本文1' },
+			{ num: '2', op: 'delete', provisionId: await w.idOf(law.baseId, '2') }
+		]);
+		const revisions: string[] = [];
+		let at = s;
+		for (const step of steps) {
+			revisions.push(await law.revise(step.date, [...step.rows, { num: '3', text: third }]));
+			if (together) continue;
+			await importReal(w.db, at, after(at));
+			at = nextOf(at);
+		}
+		if (together) await importReal(w.db, s, after(s));
+		for (const [i, step] of steps.entries()) expect.soft(of(w, law, revisions[i]).sort((x, y) => String(x.num).localeCompare(String(y.num))), `${together ? '一度に' : '会期ごとに'} ${i + 1}つ目の版`).toEqual(step.want);
+		expect((await w.latest(law)).map((a) => a.num)).toEqual(['1', '2', '3']);
+		expect(await w.bodyOf(law, '1')).toBe('IFの本文1');
+		expect(await w.bodyOf(law, '2')).toBe('削除');
+	}
+
+	// 下書き：内部IDが変わった取り込みのあとの版を基にしても、そのあとの現実の変更で確かめが要る。出すのは IF世界のいまの条だけ
+	const d = world();
+	const draftLaw = await d.addLaw(articles([1, 3]));
+	const id = await d.idOf(draftLaw.baseId, '1');
+	await d.pass(s, draftLaw, [{ num: '1', op: 'amend', provisionId: id, text: 'IFの本文1' }]);
+	await draftLaw.revise('2030-05-10', [{ num: '1', text: textOf(70) }, { num: '3', text: third }]);
+	await importReal(d.db, s, after(s));
+	const base = (await ifHeadOf(d.db, draftLaw.lawId)).seq;
+	const draft = (baseIfSeq: number) => ({ action: 'amend' as const, lawId: draftLaw.lawId, baseRevisionId: draftLaw.baseId, baseIfSeq, newTitle: null, changes: [{ num: '1', op: 'amend' as const, provisionId: id }] });
+	expect(await staleArticles(d.db, draft(base))).toEqual([]);
+	await draftLaw.revise('2030-06-10', [{ num: '3', text: third }, { num: '40', text: textOf(70) }]);
+	await importReal(d.db, next, after(next));
+	for (const seq of [0, base]) {
+		expect.soft((await staleArticles(d.db, draft(seq))).map((a) => ({ num: a.num, body: a.body })), `基にした版 ${seq}`).toEqual([{ num: '1', body: 'IFの本文1' }]);
+		expect.soft(await proposeBlock(d.db, { laws: [draft(seq)] })).toBe('stale');
+	}
+}, 120_000);
