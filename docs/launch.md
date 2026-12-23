@@ -5,16 +5,17 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 - 「だれが」の **ユーザー** は運営者（サイトの責任者）、**Claude** は Claude Code
 - **本番とステージングのデプロイ、リモートの D1、秘密の値は、毎回ユーザーの確認のあとで行います**。Claude は、先に「何をするか」の書き出しを見せます
 - 秘密の値（鍵、トークン、パスワード）は、チャットに貼りません。失敗したときに画面を見せるときも、隠します
-- まだないスクリプト（`deploy:production`、`launch:secrets` など）は、#203 の PR で作ります。間に合わなければ、最後の「手で流すとき」を使います
+- まだないスクリプトは、#203 の PR で作ります。`launch:seed`・`launch:secrets`・`launch:operator` を先に、`deploy:production` を最後に作ります
+- **最初のデプロイは、最後の「手で流すとき」の命令で行います**。`deploy:production` は、12/26 までにステージングで最初から最後まで1回通ったときだけ使います
 
 ## 日程
 
 | 日 | Claude | ユーザー |
 | --- | --- | --- |
-| 12/23（水） | 設計のレビュー。#231 の停止と退会の PR。wrangler を上げる PR | 質問への答え。**A1〜A4 を始める**。弁護士へ書類を渡す |
-| 12/24（木） | #230 のコード、本番の設定の PR。取り込みの引数の PR。手元で読める法律を取り込んでおく | A5（ステージングの値を入れる） |
+| 12/23（水） | 設計の直し。#231 の退会の PR。#230 のコードの PR。`launch:seed` などの道具の PR | 質問への答え。**A1〜A4 を始める**。弁護士へ書類を渡す |
+| 12/24（木） | 本番の設定の PR。wrangler を上げる PR。取り込みの引数の PR。手元で読める法律を取り込んでおく | A5（ステージングの値を入れる） |
 | 12/25（金） | **B1〜B3**：ステージングの更新、remote bindings の試し、読める法律の取り込み | **A6：有料プランに切り替える（取り込みの前）** |
-| 12/26（土） | B4〜B6：本物の D1 の確かめ、復元。デプロイのスクリプトの PR | B4 で、ステージングに本物の Google と LINE でログインする |
+| 12/26（土） | B4〜B6：本物の D1 の確かめ、復元。公開後の確かめの PR。余裕があればデプロイのスクリプト | B4 で、ステージングに本物の Google と LINE でログインする |
 | 12/27（日） | **C1〜C6：本番を上げる** | C1〜C4 の手作業と、デプロイの確認 |
 | 12/28（月） | C7〜C10：最初の運営、確かめ | 本番で登録、窓口のメール、転送 |
 | 12/29（火） | 負荷試験、見つかったものの直し | 招待コードを配り始める（**規約が載ってから**） |
@@ -24,8 +25,8 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 
 **危ない所**
 
-1. **弁護士の確認**。年末で、いちばん読めない。12/31 の 18時に規約がなければ、登録を止めたまま（`SIGNUP_CLOSED`）、閲覧だけで公開する
-2. **読める法律の取り込み**。約50分。有料プランの前に流すと、その日は D1 が止まる
+1. **弁護士の確認**。年末で、いちばん読めない。12/31 の 18時に規約がなければ、登録を止めて（`SIGNUP_CLOSED`。デプロイは要らない）、閲覧だけで公開する。**1月22日を越えて止めると、1月の法案は廃案になる**ので、その前に特例を2月に移すかを決める
+2. **読める法律の取り込み**。手元で約50分。本物の D1 では延びる見込みで、B3 で測る。有料プランの前に流すと、その日は D1 が止まる
 3. **最初のデプロイには戻る先がない**。だから 12/27 に上げ、直す日を3日取る
 4. **本物のログイン**。一度も試していない。12/26 にステージングで通らなければ、本番の前に直す
 
@@ -45,7 +46,7 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 1. **目的**：本物の Google でログインできるようにする。ステージング用と本番用を分け、片方の鍵が漏れても、もう片方が止まらないようにする
 2. **すること**：[Google Cloud Console](https://console.cloud.google.com/) で
    1. プロジェクトを作る（名前は `osrippo`）
-   2. OAuth の同意の画面：対象は「外部」。アプリの名前「オープンソース立法府」、サポートのメールは運営用。**権限は `openid`・`email`・`profile` だけ**。ロゴは入れない（入れると審査が要る）
+   2. OAuth の同意の画面：対象は「外部」。アプリの名前「オープンソース立法府」、サポートのメールは運営用。**権限は `openid` と `profile` だけ**（メールは使わない。#230）。ロゴは入れない（入れると審査が要る）
    3. 認証情報 → OAuth クライアント ID → ウェブアプリケーションを、2つ作る
 
       | 名前 | リダイレクト URI |
@@ -57,7 +58,7 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 3. **成功**：クライアントが2つ並び、ステータスが「本番環境」。ID と秘密の値は、パスワード管理ソフトに置く
 4. **失敗したとき**：止まった画面の画像（秘密の値は隠す）
 
-基本の3つの権限だけなら、審査は必須ではない（[Google の説明](https://support.google.com/cloud/answer/15549945?hl=en)）。同意の画面にサイトの名前を出すには、別の軽い確認（ブランドの確認）が要ることがある。名前が出なくても、ログインはできる。
+基本の権限だけなら、審査は必須ではない（[Google の説明](https://support.google.com/cloud/answer/15549945?hl=en)）。同意の画面にサイトの名前を出すには、別の軽い確認（ブランドの確認）が要ることがある。名前が出なくても、ログインはできる。
 
 ### A3. LINE のログインのチャネルを作る（2つ）
 
@@ -113,7 +114,7 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 ### B1. ステージングを最新にする（Claude。ユーザーの確認のあと）
 
 1. **目的**：本番と同じコードと表にする
-2. **すること**：戻り先を控え、マイグレーションを当て、デプロイする
+2. **すること**：戻り先を控え、マイグレーションを当て、デプロイする（12/27 の「手で流すとき」の練習を兼ねる。かかった時間を控える）
 
    ```sh
    npx wrangler d1 time-travel info DB --env staging
@@ -129,21 +130,26 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 ### B2. 空の D1 に、マイグレーションを全部当てる（Claude。ユーザーの確認のあと）
 
 1. **目的**：本番と同じ「空から全部」が通ることを、先に見る
-2. **すること**：`npx wrangler d1 create osrippo-try --location apac` で作り、`docs/backup.md` の B の4・5と同じ形で当てる。B6 の復元にそのまま使い、終わったら消す（消す前に、もう一度ユーザーに確かめる）
-3. **成功**：0000〜0044 の45件に ✅、トリガーが7つ
+2. **すること**：`npx wrangler d1 create osrippo-try --location apac` で作り、`docs/backup.md` の B の4・5と同じ形で当てる。B6 の復元にそのまま使い（B3 で3法を入れたときは、B6 の前に空のものを作り直す）、終わったら消す（消す前に、もう一度ユーザーに確かめる）
+3. **成功**：当てた件数が `drizzle/` の SQL のファイルの数と同じで、全部 ✅。トリガーが7つ
 4. **失敗したとき**：止まったファイルの名前と、出た文。**本番に進まない**
 
 ### B3. 読める法律を取り込む（Claude。A6 のあと）
 
-1. **目的**：本番の D1 につなぐ道（remote bindings）が使えるかを決める
+1. **目的**：対象3法の SQL が本物の D1 に入ることと、本番の D1 につなぐ道（remote bindings）が使えるかを見る
 2. **すること**
 
    ```sh
-   pnpm sync:laws --env staging --remote       # まず短いほうで試す
-   pnpm sync:readable --env staging --remote   # 約50分
+   npx wrangler d1 execute DB --env staging --remote --command="SELECT count(*) AS n FROM laws"
+   pnpm launch:seed -- --out ~/.osrippo                                        # SQL のファイルを書くだけ
+   npx wrangler d1 execute DB --env staging --remote --file ~/.osrippo/seed.sql   # laws が0行のときだけ
+   pnpm sync:readable --env staging --remote                                   # 最初の数本で、通るかと1本の秒数を見る
+   pnpm sync:laws --env staging --remote
    ```
 
-3. **成功**：「同期が終わりました」「取り込みが終わりました」
+   - ステージングにもう3法があれば、SQL は B2 の空の D1 に流して試す
+   - `sync:readable` を先に流す。`sync:laws` は、改正がないと何も書かず、試しにならない
+3. **成功**：`laws` が3行。「取り込みが終わりました」「同期が終わりました」。**かかった時間を控え、C5 の始める時刻を決める**
 4. **失敗したとき**：出た文。手元の D1 から入れる道に替える（設計書の7）
 
 ### B4. 本物の D1 とログインの確かめ（ユーザーと Claude）
@@ -156,10 +162,18 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
    - 窓口のメールが Gmail に届き、返信先が、入れたアドレスになっている
 4. **失敗したとき**：止まった画面の画像と、そのときの URL の `?` より前
 
+あわせて、登録を止めるスイッチを試す（ユーザーの確認のあと）。
+
+1. `npx wrangler secret put SIGNUP_CLOSED --env staging` で `1` を入れる → ログインの画面に「いま、新しい登録を止めています。」と出て、新しい登録が断られ、登録した人は入れる
+2. もう一度 `npx wrangler deploy --env staging` → **まだ止まっている**
+3. `npx wrangler secret delete SIGNUP_CLOSED --env staging` → 登録できる
+
+すぐ効かないか、2 で消えたら、Claude が設計を直す（設計書の3）。
+
 ### B5. 停止、解除、退会の SQL（Claude。ユーザーの確認のあと）
 
 1. **目的**：消す操作を、本番で初めて流さない
-2. **すること**：試しのアカウントを止めて、解除する。`docs/taikai.md` の1回目を流す。2回目は、早すぎるときに何も変わらないことを見る
+2. **すること**：試しのアカウントを止めて、解除する。`docs/taikai.md`（#231 の退会の PR で入る）の1回目を流す。2回目は、早すぎるときに何も変わらないことを見る
 3. **成功**：1回目のあとの SELECT が0件。2回目は、残っているものの名前が出る
 4. **失敗したとき**：流したファイルの名前と、出た文
 
@@ -212,27 +226,24 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
    pnpm launch:secrets -- --out ~/.osrippo/production.json
    ```
 
-   できたファイルを開き、空の値を埋める：`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`LINE_CLIENT_ID`、`LINE_CLIENT_SECRET`、`TURNSTILE_SECRET_KEY`、`CONTACT_TO`。ほかは埋まっている。**中身をチャットに貼らない**
-3. **成功**：C5 の書き出しで、「空の名前：なし」と出る
+   できたファイルを開き、空の値を埋める：`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`LINE_CLIENT_ID`、`LINE_CLIENT_SECRET`、`TURNSTILE_SECRET_KEY`、`CONTACT_TO`。`BETTER_AUTH_URL`（`https://os-rippo.jp`）、`BETTER_AUTH_SECRET`、`IP_HASH_SECRET`、`MIRROR_TOKEN` の4つは埋まっている。**中身をチャットに貼らない**
+3. **成功**：`pnpm launch:secrets -- --check ~/.osrippo/production.json` で「空の名前：なし」と出る（値は出ない）
 4. **失敗したとき**：出た**名前**だけ
 
-### C5. 出す（Claude。ユーザーの確認のあと。**21:55 までに始める**）
+### C5. 出す（Claude。ユーザーの確認のあと。**昼のうちに始める。遅くとも 20時**）
 
 1. **目的**：本番の表を作り、法律を入れ、サイトを出す
-2. **すること**
+2. **すること**：最後の「手で流すとき」を、上から1つずつ流す。Claude が命令を見せ、ユーザーが「よい」と言ってから流す（この命令には、確認の言葉の守りがない）
+
+   ステージングで `deploy:production` と同じスクリプトが最初から最後まで通っていれば、代わりに次を使える。1回目は、することと確認の言葉が出るだけ
 
    ```sh
    pnpm deploy:production -- --secrets-file ~/.osrippo/production.json
-   ```
-
-   何をするかと、確認の言葉が出る（まだ何も変わっていない）。ユーザーが見て「よい」と言ったら、その言葉を付けて流す
-
-   ```sh
    pnpm deploy:production -- --secrets-file ~/.osrippo/production.json --confirm <出た言葉>
    ```
 
-3. **成功**：約90分で、マイグレーション45件、取り込み、デプロイ、確かめの全部に ✅。`https://os-rippo.jp` が開く
-4. **失敗したとき**：止まった段の名前と、出た文。取り込みの途中で止まったら、D1 を消して C1 からやり直せる（まだ利用者がいないため）
+3. **成功**：当てた件数が `drizzle/` の SQL のファイルの数と同じで、`laws` が3行、取り込みとデプロイが終わり、`https://os-rippo.jp` が開く
+4. **失敗したとき**：止まった命令と、出た文。**何も消さずに**、Claude と相談する。D1 を消して作り直すと決めたら、ID が変わるので、C1 と、ID を入れる PR からやり直す
 
 終わったら、`MIRROR_TOKEN` を自宅サーバーの設定に写し、`~/.osrippo/production.json` を消す。
 
@@ -265,13 +276,13 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 
 ### C8. 本番のログインと窓口（ユーザー）
 
-B4 と同じことを、本番で行う。LINE は、管理者のアカウントで通ることを見てから「公開済み」にする（戻せない）。
+本番では、**ログインと窓口だけ**を見る。課題や「わかる」は書かない（試しの投稿が公開されるため）。Google で登録 → ログアウト → もう一度ログイン、窓口から1通。LINE は、管理者のアカウントで通ることを見てから「公開済み」にする（戻せない）。
 
-- LINE が通らないとき：ボタンを隠して出す。Claude に「LINE は隠す」と伝える
+- LINE が通らないとき：ボタンを隠して出す。Claude に「LINE は隠す」と伝える（`LINE_LOGIN` を `"0"` にして出し直す。**LINE で登録した人が出る前に**決める）
 
 ### C9. 確かめ（Claude）
 
-1. **すること**：`pnpm test:launch -- --base https://os-rippo.jp --redirects`
+1. **すること**：`pnpm test:launch -- --base https://os-rippo.jp --redirects`（まだなければ、設計書の9の項目を手で開いて見る）
 2. **成功**：全部 ✅。1月1日より前なので、`X-Robots-Tag: noindex` が**付いている**のが正しい
 
 ### C10. 自宅サーバーのタイマー（Claude。ユーザーの確認のあと）
@@ -296,11 +307,19 @@ B4 と同じことを、本番で行う。LINE は、管理者のアカウント
 - [ ] バックアップが1回取れた
 - [ ] C9 が全部 ✅
 
-**規約だけがないとき**：`SIGNUP_CLOSED` を `"1"` にして出し直し、閲覧だけで公開する。**ほかがないとき**：Claude と相談する。
+**規約だけがないとき**：次を流して `1` を入れ、閲覧だけで公開する（出し直さない。18時を過ぎてもできる）。ログインの画面に「いま、新しい登録を止めています。」と出ることを見る。
+
+```sh
+npx wrangler secret put SIGNUP_CLOSED --env production
+```
+
+規約が載ったら `npx wrangler secret delete SIGNUP_CLOSED --env production` で戻す。1月21日までに戻せそうになければ、1月の特例を2月に移すかを決める。
+
+**ほかがないとき**：Claude と相談する。
 
 ### D2. 止める（18時から）
 
-ここからは出さない。直すのは、個人情報が漏れる、データが壊れる、サイトが開かない、のときだけ。
+ここからはデプロイしない。直すのは、個人情報が漏れる、データが壊れる、サイトが開かない、のときだけ。
 
 ### D3. 戻り先を控える（Claude）
 
@@ -325,20 +344,25 @@ B4 と同じことを、本番で行う。LINE は、管理者のアカウント
 | 出したあとで壊れた（2回目から） | `npx wrangler rollback --env production`。表は戻さなくてよい |
 | 最初のデプロイで壊れた | 直して出し直す。すぐ隠すなら、Cloudflare の画面で Worker のカスタムドメインを外す |
 | データが壊れた | `docs/backup.md` の A（タイムトラベル）。戻すと、そのあとの書き込みは消える |
-| 登録が荒れた | `SIGNUP_CLOSED` を `"1"` にして出し直す。ひどい人は止める（`docs/teishi-kijun.md`） |
+| 登録が荒れた | `npx wrangler secret put SIGNUP_CLOSED --env production` で `1` を入れる（出し直さない）。ひどい人は止める（`docs/teishi-kijun.md`） |
 | 「Error 1102」が出る | 有料プランに切り替えたあとで、出し直したかを見る |
 | D1 が「daily row write limit」で止まった | 無料プランのまま取り込んだ。有料に切り替えれば、数分で戻る |
 
-## 手で流すとき（スクリプトが間に合わないとき）
+## 手で流すとき（最初のデプロイは、これで行う）
 
-1つずつ流し、出た文を見てから次へ進む。どれも、ユーザーの確認のあと。
+1つずつ流し、出た文を見てから次へ進む。どれも、ユーザーの確認のあと。`main` の最新で、変更がない状態から始める。
 
 ```sh
 npx wrangler d1 migrations apply DB --env production --remote
 npx wrangler d1 execute DB --env production --remote --command="SELECT name FROM sqlite_schema WHERE type = 'trigger'"   # 7つ
-npx wrangler d1 execute DB --env production --remote --file <対象3法の SQL>      # Claude が作る
+npx wrangler d1 execute DB --env production --remote --command="SELECT count(*) AS n FROM laws"                          # 0 のときだけ次へ
+pnpm launch:seed -- --out ~/.osrippo
+npx wrangler d1 execute DB --env production --remote --file ~/.osrippo/seed.sql
 pnpm sync:laws --env production --remote
-pnpm sync:readable --env production --remote                                      # 約50分
+pnpm sync:readable --env production --remote                                      # かかる時間は B3 で測った値
+pnpm backfill:law-refs --env production --remote
 pnpm build
 npx wrangler deploy --env production --secrets-file ~/.osrippo/production.json   # 2回目からは --secrets-file なし
 ```
+
+`pnpm sync:…` と `backfill:law-refs` は、1回目は確認の言葉を出すだけ。その言葉を `--confirm` で付けて、もう一度流す。
