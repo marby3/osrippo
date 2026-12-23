@@ -9,6 +9,7 @@ import { articlePlace, baseToken, changeDiff, DIFF_MAX_EDIT, DIFF_PAGE_BUDGET, f
 import { PAGE_SIZE } from '../domain/issues';
 import { checkBillDraft, checkBillSave, checkBillSupport, DAY, LIMITS } from '../domain/limits';
 import { sessionAt, type Session } from '../domain/session';
+import { SETTLE_GRACE } from '../domain/votes';
 import { isHidden, LISTED, SOLUTION_SHOWN as SHOWN } from '../domain/reports';
 import { refuse, type Actor } from './issues';
 import { mergeBlock, proposeMerged } from './merge';
@@ -497,7 +498,10 @@ export async function billTabCounts(db: Db, before: number, committeeId: number 
 
 // ---- 賛同と発議（Issue #49。設計書 docs/spec/49.md） ----
 
-/** 今月の参加者。その会期の行がなければ、一つ前の会期の行動から数えて固定する。同時に読まれても先に入った行でそろう */
+/**
+ * 今月の参加者。その会期の行がなければ、一つ前の会期の行動から数えて固定する。同時に読まれても先に入った行でそろう。
+ * 会期の始まりから1分（SETTLE_GRACE）は、締切の直前に受け付けた行動がまだ書かれていないことがあるので、いまの数を返すだけで固定しない（docs/spec/231-c.md の2）
+ */
 export async function sessionParticipants(db: Db, committeeId: number, session: Session, previous: Session, now: number): Promise<number> {
 	const fixed = and(eq(sessionParticipantCounts.committeeId, committeeId), eq(sessionParticipantCounts.sessionKey, session.key));
 	const read = async () => (await db.select({ n: sessionParticipantCounts.activeCount }).from(sessionParticipantCounts).where(fixed))[0]?.n;
@@ -515,6 +519,7 @@ export async function sessionParticipants(db: Db, committeeId: number, session: 
 				sql`${actions.userId} NOT IN (${legislatorIds(now)})`
 			)
 		);
+	if (now < previous.endsAt + SETTLE_GRACE) return row.n;
 	await db.insert(sessionParticipantCounts).values({ committeeId, sessionKey: session.key, activeCount: row.n, fixedAt: now }).onConflictDoNothing();
 	return (await read()) as number;
 }

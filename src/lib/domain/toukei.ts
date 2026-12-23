@@ -1,7 +1,7 @@
 // 統計ページのルール（Issue #154、設計書 docs/spec/154.md）。DB にも画面にも触れない
 import { roundRatio } from './bridge';
 import { sessionAt, type Session } from './session';
-import { STATS_MIN, type StanceStatsData } from './stance-stats';
+import { revealsRest, STATS_MIN, type StanceStatsData } from './stance-stats';
 
 /** 順位に出す数 */
 export const RANK_SIZE = 10;
@@ -27,7 +27,7 @@ export function sessionFromKey(key: string, minutes: number | null): Session | n
 
 /**
  * 法案の立場を超えた支持（丸める前）：賛成寄りと反対寄りの、それぞれの数えた票のうち賛成の割合の低いほう。
- * どちらかが STATS_MIN 人に満たなければ null。未定の人は入れない（仕様の2グループ）
+ * どちらかが STATS_MIN 人に満たなければ null。未定の人は入れない（仕様の2グループ）が、未定の人が1〜9人なら、その人の票が分かるので null（docs/spec/231-c.md の3）
  */
 export function billBridge(votes: StanceStatsData['votes']): number | null {
 	const rate = (g: StanceStatsData['votes']['for']) => {
@@ -36,7 +36,7 @@ export function billBridge(votes: StanceStatsData['votes']): number | null {
 	};
 	const a = rate(votes.for);
 	const b = rate(votes.against);
-	return a === null || b === null ? null : Math.min(a, b);
+	return a === null || b === null || revealsRest(votes, ['for', 'against']) ? null : Math.min(a, b);
 }
 
 /** 立場を超えた支持が多い法案：丸めた値の高い順、同じなら番号の順に RANK_SIZE 本。丸める前の値は返さない（並びにも使わない） */

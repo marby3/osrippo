@@ -10,7 +10,7 @@ import { ASSIGNMENT_COUNT, drawAssignments, VOTE_PAGE_SIZE, type VoteChoice, typ
 import { shownBillTitle } from './bill-visibility';
 import { savedBill } from './bills';
 import { refuse, type Actor } from './issues';
-import type { Db } from './law';
+import type { BatchDb, Db } from './law';
 import { activeSuspension } from './suspensions';
 import { legislatorAt } from './verifications';
 
@@ -148,27 +148,41 @@ export async function votableWhileSuspended(db: Db, userId: string, sessionKey: 
 }
 
 /**
+ * 票を書く2つの文：参加の記録（vote_cast）→ 票。1つの batch（1つのトランザクション）で流すので、両方入るか、両方入らない（docs/spec/231-c.md の1）。
+ * from は、入れてよいときだけ1行を返す FROM と WHERE。already は、同じ票がもう入っているか（記録を足さないため、票を書く前に見る）。
+ * D1 の batch に db.run を入れると本物の D1 でだけ落ちるので、insert … select にする
+ */
+export function voteStatements(
+	db: BatchDb,
+	{ table, session, target, billTarget, actor, choice, now, from }: { table: typeof votes | typeof amendmentVotes; session: SQL; target: SQL; billTarget: number | null; actor: Actor; choice: VoteChoice; now: number; from: SQL }
+) {
+	const own = table === votes ? votes.billId : amendmentVotes.amendmentId;
+	const already = sql`EXISTS (SELECT 1 FROM ${table} mine WHERE mine.session_key = ${session} AND mine.${sql.identifier(own.name)} = ${target} AND mine.user_id = ${actor.userId} AND mine.choice = ${choice})`;
+	return [
+		db.insert(actions).select(sql`SELECT NULL, 'vote_cast', ${actor.userId}, ${actor.ipHash}, ${billTarget}, ${now} ${from} AND NOT ${already}`),
+		db
+			.insert(table)
+			.select(sql`SELECT ${session}, ${target}, ${actor.userId}, ${choice}, ${now}, ${now} ${from}`)
+			.onConflictDoUpdate({ target: [table.sessionKey, own, table.userId], set: { choice: sql`excluded.choice`, updatedAt: sql`excluded.updated_at` }, setWhere: sql`${table}.choice <> excluded.choice` })
+			.returning({ choice: table.choice })
+	];
+}
+/** 票の文（2つ目）が行を返したか。同じ票を入れ直したときは返らない */
+export const voteWrote = (results: unknown) => ((results as unknown[][])[1] ?? []).length > 0;
+
+/**
  * 票を入れる。入れられたかを返す。先に割り当てを固定するので、画面を開かずに送っても割り当てを飛ばせない。
  * その会期に採決する法案かと、止められている人なら停止より前の割り当てかは、同じ文で確かめる（廃案の status は proposed のまま）。記録は票が変わったときだけ足す
  */
-export async function castVote(db: Db, actor: Actor, session: Session, previous: Session, billId: number, choice: VoteChoice, now: number, random: () => number): Promise<boolean> {
+export async function castVote(db: BatchDb, actor: Actor, session: Session, previous: Session, billId: number, choice: VoteChoice, now: number, random: () => number): Promise<boolean> {
 	if (!inPeriod(session, now)) return false;
 	await assignedBills(db, actor.userId, session, previous, now, random);
-	const changed = await db.all<{ bill_id: number }>(sql`
-		INSERT INTO ${votes} (session_key, bill_id, user_id, choice, created_at, updated_at)
-		SELECT ${session.key}, id, ${actor.userId}, ${choice}, ${now}, ${now} FROM ${bills}
+	const from = sql`FROM ${bills}
 		WHERE ${eq(bills.id, billId)} AND ${inVote(session, previous)} AND NOT EXISTS (
 			SELECT 1 FROM suspensions s WHERE s.user_id = ${actor.userId} AND s.lifted_at IS NULL AND s.until > ${now} AND NOT ${assignedBefore(session.key, sql`${bills}.id`, actor.userId, sql`s.created_at`)}
-		)
-		ON CONFLICT (session_key, bill_id, user_id) DO UPDATE SET choice = excluded.choice, updated_at = excluded.updated_at
-		WHERE votes.choice <> excluded.choice
-		RETURNING bill_id`);
-	if (changed.length > 0) {
-		await db.insert(actions).values({ kind: 'vote_cast', userId: actor.userId, ipHash: actor.ipHash, targetId: billId, createdAt: now });
-		return true;
-	}
-	// 同じ票を入れ直したときは行が返らない
-	return (await myVote(db, session.key, billId, actor.userId)) === choice;
+		)`;
+	const results = await db.batch(voteStatements(db, { table: votes, session: sql`${session.key}`, target: sql`${bills}.id`, billTarget: billId, actor, choice, now, from }) as never);
+	return voteWrote(results) || (await myVote(db, session.key, billId, actor.userId)) === choice;
 }
 
 export const emptyCounts = (): VoteCounts => ({ yes: 0, no: 0, abstain: 0 });

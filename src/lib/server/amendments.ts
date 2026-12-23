@@ -13,7 +13,7 @@ import { billById, draftInputOf, insertContent, lawTitlesOf, textOf, type Bill }
 import { refuse, type Actor } from './issues';
 import { baseArticlesOf, isHiddenArticle, shownBaseArticlesOf } from './if-world';
 import type { BatchDb, Db } from './law';
-import { assignedBills, countedVote, emptyCounts } from './votes';
+import { assignedBills, countedVote, emptyCounts, voteStatements, voteWrote } from './votes';
 import { personOf, verifiedColumns, verifiedJoin, verifiedTable } from './verifications';
 
 type LoadedBill = NonNullable<Bill>;
@@ -261,24 +261,15 @@ async function supportCounts(db: Db, billId: number) {
  * 先議の票を入れる。入れられたかを返す。先に割り当てを固定するので、修正案だけに投票して割り当てを飛ばせない。
  * 採決の対象かは同じ文で確かめる。required は先議の要件
  */
-export async function castAmendmentVote(db: Db, actor: Actor, session: Session, previous: Session, amendmentId: number, required: number, choice: VoteChoice, now: number, random: () => number) {
+export async function castAmendmentVote(db: BatchDb, actor: Actor, session: Session, previous: Session, amendmentId: number, required: number, choice: VoteChoice, now: number, random: () => number) {
 	if (now < session.voteAt || now >= session.endsAt) return false;
 	await assignedBills(db, actor.userId, session, previous, now, random);
-	const changed = await db.all(sql`
-		INSERT INTO ${amendmentVotes} (session_key, amendment_id, user_id, choice, created_at, updated_at)
-		SELECT a.session_key, a.id, ${actor.userId}, ${choice}, ${now}, ${now} FROM ${amendments} a JOIN ${bills} b ON b.id = a.bill_id
+	const from = sql`FROM ${amendments} a JOIN ${bills} b ON b.id = a.bill_id
 		WHERE a.id = ${amendmentId} AND a.session_key = ${session.key} AND a.status = 'open' AND a.moderation_status IN (${SHOWN_SQL}) AND a.base_rev = b.rev AND ${billShownIn(sql`b`)}
-			AND (SELECT count(*) FROM ${amendmentSupports} s WHERE s.amendment_id = a.id AND s.revision = a.revision) >= ${required}
-		ON CONFLICT (session_key, amendment_id, user_id) DO UPDATE SET choice = excluded.choice, updated_at = excluded.updated_at
-		WHERE amendment_votes.choice <> excluded.choice
-		RETURNING amendment_id`);
-	if (changed.length > 0) {
-		// target_id は入れない（本案の票の記録の番号と意味が混ざらないように）
-		await db.insert(actions).values({ kind: 'vote_cast', userId: actor.userId, ipHash: actor.ipHash, createdAt: now });
-		return true;
-	}
-	// 同じ票を入れ直したときは行が返らない
-	return (await myAmendmentVote(db, session.key, amendmentId, actor.userId)) === choice;
+			AND (SELECT count(*) FROM ${amendmentSupports} s WHERE s.amendment_id = a.id AND s.revision = a.revision) >= ${required}`;
+	// 記録の target_id は入れない（本案の票の記録の番号と意味が混ざらないように）
+	const results = await db.batch(voteStatements(db, { table: amendmentVotes, session: sql`a.session_key`, target: sql`a.id`, billTarget: null, actor, choice, now, from }) as never);
+	return voteWrote(results) || (await myAmendmentVote(db, session.key, amendmentId, actor.userId)) === choice;
 }
 
 /** いま入っている、修正案への自分の票 */
