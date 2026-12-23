@@ -2,12 +2,13 @@
 import { getRequestEvent } from '$app/server';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { APIError } from 'better-auth/api';
+import type { LineIdTokenPayload as LineProfile } from 'better-auth/social-providers';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../db/schema';
-import { pickDisplayName, profileToUser, withoutTokens } from '../domain/auth';
+import { lineLoginOpen, pickDisplayName, profileToUser, signupClosed, withoutTokens } from '../domain/auth';
 import { AGREEMENT_VERSION, isCurrentAgreement } from '../domain/agreement';
 import { inviteRequired, normalizeInviteCode } from '../domain/invites';
 import { recordAgreement } from './agreements';
@@ -23,6 +24,10 @@ export type AuthEnv = {
 	GOOGLE_CLIENT_SECRET: string;
 	LINE_CLIENT_ID: string;
 	LINE_CLIENT_SECRET: string;
+	/** "1" のときだけ LINE で入れる */
+	LINE_LOGIN?: string;
+	/** "1" のとき、新しい登録を断る */
+	SIGNUP_CLOSED?: string;
 };
 
 /** 招待コードの Cookie の名前（ログインの画面で入れ、登録の hook で読む。設計書 docs/spec/199.md 決めたこと2・3） */
@@ -35,6 +40,9 @@ export const AGREEMENT_COOKIE = 'agree';
 const inviteRefused = () => new APIError('FORBIDDEN', { code: 'invite_required', message: 'invite required' });
 /** お約束に同意していない新規登録を断る（error=agreement_required） */
 const agreementRequired = () => new APIError('FORBIDDEN', { code: 'agreement_required', message: 'agreement required' });
+
+/** 登録を止めている（error=signup_closed） */
+const signupRefused = () => new APIError('FORBIDDEN', { code: 'signup_closed', message: 'signup closed' });
 
 /** 使い終わった Cookie を消す。提供元から戻る経路の応答は Better Auth が作るので、そちらにも載せる */
 function clearCookie(
@@ -67,17 +75,27 @@ export function authOptions(env: AuthEnv) {
 			provider: 'sqlite',
 			schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification }
 		}),
+		// 頼む権限は、使うものだけにする（docs/spec/230.md の1）。使うのは ID トークンの sub だけで、名前・メール・画像は読まない
 		socialProviders: {
 			google: {
 				clientId: env.GOOGLE_CLIENT_ID,
 				clientSecret: env.GOOGLE_CLIENT_SECRET,
+				// Google の説明では、openid のほかに profile か email のどちらかを入れる決まり
+				disableDefaultScope: true,
+				scope: ['openid', 'profile'],
 				mapProfileToUser: (profile) => profileToUser('google', profile)
 			},
-			line: {
-				clientId: env.LINE_CLIENT_ID,
-				clientSecret: env.LINE_CLIENT_SECRET,
-				mapProfileToUser: (profile) => profileToUser('line', profile)
-			}
+			// 隠しているあいだは提供元ごと外す（始めることも、LINE から戻ることもできない）
+			...(lineLoginOpen(env.LINE_LOGIN) && {
+				line: {
+					clientId: env.LINE_CLIENT_ID,
+					clientSecret: env.LINE_CLIENT_SECRET,
+					// email は、チャネルごとに LINE への申請が要る
+					disableDefaultScope: true,
+					scope: ['openid'],
+					mapProfileToUser: (profile: LineProfile) => profileToUser('line', profile)
+				}
+			})
 		},
 		// form action などサーバーから auth.api を呼んだときも、Better Auth の Cookie（OAuth の state、セッション）を応答に載せる
 		plugins: [sveltekitCookies(getRequestEvent)],
@@ -89,7 +107,9 @@ export function authOptions(env: AuthEnv) {
 			user: {
 				create: {
 					before: async (data) => {
-						// この hook は新規登録のときだけ動く。要求の外では登録しない
+						// この hook は新規登録のときだけ動く。登録を止めているかを最初に見る（断ったときに、招待コードを使い切らないように）
+						if (signupClosed(env.SIGNUP_CLOSED)) throw signupRefused();
+						// 要求の外では登録しない
 						const event = currentEvent();
 						if (!event) throw agreementRequired();
 						// β版のお約束への同意（Issue #200）。招待コードより先に確かめる（断ったときにコードを使い切らないように）

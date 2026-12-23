@@ -16,6 +16,15 @@ export function safeNext(next: string | null | undefined, origin: string): strin
 export type Provider = 'google' | 'line';
 
 /**
+ * LINE のログインを使えるか（wrangler.jsonc の vars の LINE_LOGIN。設計書 docs/spec/230.md の2）。"1" のときだけ。
+ * 書き忘れたら使えない側に倒す（使えない鍵のまま出すと、押した人が LINE のエラーの画面で止まる）
+ */
+export const lineLoginOpen = (value: string | undefined): boolean => value === '1';
+
+/** 新しい登録を止めているか（wrangler secret put で入れる SIGNUP_CLOSED。設計書 docs/spec/230.md の4）。"1" のときだけ */
+export const signupClosed = (value: string | undefined): boolean => value === '1';
+
+/**
  * 提供元のプロフィールから利用者を作る（決めたこと1・2・4）。
  * 名前・メール・画像は使わない。メールは提供元ごとに分ける。表示名は作るときに pickDisplayName で振る
  */

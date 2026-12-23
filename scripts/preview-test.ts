@@ -31,7 +31,8 @@ const vars: Record<string, string> = {
 	CONTACT_TO: 'test-atesaki@example.test',
 	// 公開ミラーの書き出しの入口（Issue #155）
 	MIRROR_TOKEN: 'test-mirror-token',
-	...(values['test-login'] ? { TEST_LOGIN: '1' } : {})
+	// 2つ目のサーバーでは、LINE を隠し、新しい登録を止めた画面を見る（Issue #230。e2e/login.spec.ts）
+	...(values['test-login'] ? { TEST_LOGIN: '1' } : { LINE_LOGIN: '0', SIGNUP_CLOSED: '1' })
 };
 
 // 別に置いた D1 にも表を作る（ホームは開くたびに DB を読む。Issue #128）。
