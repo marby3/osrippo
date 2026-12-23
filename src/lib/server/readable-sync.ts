@@ -190,6 +190,8 @@ export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Slee
 	/** 法令ごとの文の組 */
 	const toWrite: BatchItem<'sqlite'>[][] = [];
 	const toRead: ListedLaw[] = [];
+	/** 前の回に読めなかったか、途中で止まった法律。ずっと読めない法律が先頭に固まって、新しい法律を待たせないように、後回しにする */
+	const again: ListedLaw[] = [];
 	for (const law of current.values()) {
 		const row = stored.get(law.lawId);
 		const isPlayable = playable.has(law.lawId);
@@ -198,8 +200,9 @@ export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Slee
 		// 名前の行は法令の行のあと（外部キー）。欄が変わったときだけ書き直す
 		if (!row) toWrite.push([db.insert(readableLaws).values({ id: law.lawId, ...fields }), ...writeNames(db, law)]);
 		else if (!sameFields(row, law) || (isPlayable && row.syncedUpdated !== law.updated)) toWrite.push([db.update(readableLaws).set(fields).where(eq(readableLaws.id, law.lawId)), ...writeNames(db, law)]);
-		if (!isPlayable && (!row || row.syncedUpdated !== law.updated || row.articleCount === null)) toRead.push(law);
+		if (!isPlayable && (!row || row.syncedUpdated !== law.updated || row.articleCount === null)) (row?.articleCount === null ? again : toRead).push(law);
 	}
+	toRead.push(...again);
 	for (const batch of packs(toWrite, STATEMENTS_PER_BATCH)) await db.batch(batch as never);
 
 	// 4・5. 読み直す法令ごとに本文を読み、入れ替える。1つの失敗でほかを止めない

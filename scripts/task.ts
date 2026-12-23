@@ -8,13 +8,13 @@ import { runTask, type TaskName, type TaskDeps } from '../src/lib/deploy/target'
 
 const root = join(import.meta.dirname, '..');
 
-/** いまのコミット。git がなければ「不明」、コミットしていない変更があれば印を付ける */
-function commitOf(): string {
+/** いまのコミット。git が使えなければ null */
+function commitOf(): TaskDeps['commit'] {
 	const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 	try {
-		return `${git('rev-parse', '--short=12', 'HEAD')}${git('status', '--porcelain') ? '（コミットしていない変更あり）' : ''}`;
+		return { id: git('rev-parse', '--short=12', 'HEAD'), clean: git('status', '--porcelain') === '' };
 	} catch {
-		return '不明';
+		return null;
 	}
 }
 
@@ -29,6 +29,14 @@ export async function main(task: TaskName, work: Parameters<typeof runTask>[3]):
 			batch: process.env.OSRIPPO_PRODUCTION_BATCH,
 			print: (line) => console.log(line),
 			now: Date.now,
+			onInterrupt: (cleanup) => {
+				const stop = () => {
+					cleanup();
+					process.exit(130);
+				};
+				process.once('SIGINT', stop).once('SIGTERM', stop);
+				return () => void process.off('SIGINT', stop).off('SIGTERM', stop);
+			},
 			open: (options) => getPlatformProxy<{ DB: D1Database }>(options) as unknown as ReturnType<TaskDeps['open']>
 		},
 		work

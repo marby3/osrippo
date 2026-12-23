@@ -3,14 +3,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { openMemoryDb } from '../db/memory';
-import { seedStatements } from '../db/seed';
+import { seedStatements, TARGET_LAWS } from '../db/seed';
 import type { FetchJson } from '../egov/client';
 import type { BatchDb } from '../server/law';
 import { syncReadable } from '../server/readable-sync';
 import { drizzle } from 'drizzle-orm/d1';
 import { meterD1, runTask, type TaskDeps } from './target';
 
-const SHOHISHA = '412AC0000000061';
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../../../tests/fixtures/egov/${name}.json`, import.meta.url), 'utf8'));
 const ID = '12345678-1234-4234-8234-123456789abc';
 
@@ -59,7 +58,7 @@ let disposed: number;
 beforeEach(() => {
 	vi.spyOn(console, 'error').mockImplementation(() => undefined);
 	sqlite = openMemoryDb().sqlite;
-	for (const s of seedStatements([SHOHISHA], fixture)) sqlite.exec(s);
+	for (const s of seedStatements(TARGET_LAWS, fixture)) sqlite.exec(s);
 	opened = [];
 	lines = [];
 	disposed = 0;
@@ -68,7 +67,8 @@ beforeEach(() => {
 const CONFIG = (id = ID) => ({ compatibility_date: '2026-10-30', env: { staging: { d1_databases: [{ binding: 'DB', database_name: 'st', database_id: 'ca1c0d81-d4ea-4b62-a31e-58048ac622c6' }] }, production: { d1_databases: [{ binding: 'DB', database_name: 'pr', database_id: id }] } } });
 const deps = (over: Partial<TaskDeps> = {}): TaskDeps => ({
 	config: CONFIG(),
-	commit: 'abc1234',
+	commit: { id: 'abc1234', clean: true },
+	onInterrupt: () => () => {},
 	batch: undefined,
 	print: (line) => void lines.push(line),
 	now: () => 0,
@@ -120,7 +120,7 @@ test('本番は、確認の言葉がなければ、することを書き出す�
 	expect(await runTask('sync:laws', REMOTE, deps(), run)).toBe(3);
 	expect(run).not.toHaveBeenCalled();
 	expect(JSON.stringify(sqlite.prepare('SELECT * FROM topics').all())).toBe(before);
-	for (const word of ['本番', 'sync:laws', ID, 'abc1234', '遊べる法律 1本']) expect(shown()).toContain(word);
+	for (const word of ['本番', 'sync:laws', ID, 'abc1234', '対象3法 3本']) expect(shown()).toContain(word);
 	const word = wordOf()!;
 	expect(word).toBeDefined();
 	// 違う言葉では動かない
@@ -134,7 +134,7 @@ test('確認の言葉は、コード、つなぐ先、DB の状態、する仕�
 	await runTask('sync:laws', REMOTE, deps(), work());
 	const word = wordOf()!;
 	const again = (over: Partial<TaskDeps>, task: 'sync:laws' | 'sync:readable' = 'sync:laws') => runTask(task, [...REMOTE, '--confirm', word], deps(over), work());
-	expect(await again({ commit: 'abc1235' })).toBe(3);
+	expect(await again({ commit: { id: 'abc1235', clean: true } })).toBe(3);
 	expect(await again({ config: CONFIG('22345678-1234-4234-8234-123456789abc') })).toBe(3);
 	expect(await again({}, 'sync:readable')).toBe(3);
 	sqlite.exec("INSERT INTO readable_laws (id, title, law_num, law_type, promulgation_date, revision_id, updated) VALUES ('x', 'x', 'x', 'Act', 'x', 'x', 'x')");
@@ -196,43 +196,182 @@ const counts = () => sqlite.prepare('SELECT id, article_count AS n FROM readable
 
 test('途中で区切っても、もう一度流すと続きから進み、一度に流したときと同じになる', async () => {
 	const whole = openMemoryDb().sqlite;
-	for (const s of seedStatements([SHOHISHA], fixture)) whole.exec(s);
+	for (const s of seedStatements(TARGET_LAWS, fixture)) whole.exec(s);
 	await syncReadable(drizzle(d1Of(whole)) as unknown as BatchDb, egov().fetchJson, async () => undefined);
 
-	const STAGING = ['--env', 'staging', '--remote'];
 	const first = egov();
 	expect(await runTask('sync:readable', [...STAGING, '--limit', '1'], deps(), readable(first))).toBe(0);
 	expect(first.bodies).toHaveLength(1);
-	expect(shown()).toMatch(/1 \/ 3本/);
+	expect(shown()).toMatch(/1 \/ 2本/);
 	expect(shown()).toContain('もう一度流す');
 	const second = egov();
 	expect(await runTask('sync:readable', STAGING, deps(), readable(second))).toBe(0);
 	// 済んだ法律は読み直さない
-	expect(second.bodies).toHaveLength(2);
+	expect(second.bodies).toHaveLength(1);
 	expect(second.bodies).not.toContain(first.bodies[0]);
 	expect(counts()).toEqual(whole.prepare('SELECT id, article_count AS n FROM readable_laws ORDER BY id').all().map((r) => ({ ...r })));
 	const n = (db: DatabaseSync) => db.prepare("SELECT (SELECT count(*) FROM readable_articles) AS a, (SELECT count(*) FROM readable_search WHERE readable_search MATCH '\"次の各号\"') AS s").get();
 	expect({ ...n(sqlite) }).toEqual({ ...n(whole) });
 });
 
-test('続けて失敗したら、残りを待たずに止まる（つながらないまま、2,000本を試さない）', async () => {
-	const e = egov(() => true);
-	const list = e.fetchJson;
+/** 法律の一覧に、同じ形の法律を足す。bad の法律と、down のあいだは、本文を読めない */
+function manyLaws(ids: string[], bad: (id: string) => boolean, down: () => boolean = () => false) {
+	const base = egov();
 	const tried: string[] = [];
-	const many: FetchJson = async (url) => {
+	const fetchJson: FetchJson = async (url) => {
 		if (!url.includes('/law_data/')) {
-			const l = (await list(url)) as { total_count: number; count: number; laws: Record<string, Record<string, unknown>>[] };
+			const l = (await base.fetchJson(url)) as { total_count: number; count: number; laws: { law_info: { law_id: string } }[] };
 			if (!url.includes('law_type=Act')) return l;
-			const base = l.laws[0];
-			const extra = Array.from({ length: 20 }, (_, i) => JSON.parse(JSON.stringify(base).replaceAll(String(base.law_info.law_id), `9${String(i).padStart(2, '0')}AC0000000001`)));
-			return { ...l, total_count: l.total_count + 20, count: l.count + 20, laws: [...l.laws, ...extra] };
+			const kenpo = JSON.stringify(((await base.fetchJson(url.replace('law_type=Act', 'law_type=Constitution'))) as typeof l).laws[0]);
+			const extra = ids.map((id) => {
+				const law = JSON.parse(kenpo.replaceAll('321CONSTITUTION', id));
+				law.law_info = { ...law.law_info, law_type: 'Act', law_num: id };
+				law.revision_info = { ...law.revision_info, law_type: 'Act' };
+				return law;
+			});
+			return { ...l, total_count: l.total_count + extra.length, count: l.count + extra.length, laws: [...extra, ...l.laws] };
 		}
-		tried.push(url);
-		return list(url);
+		const id = decodeURIComponent(/\/law_data\/([^/_]+)/.exec(url)![1]);
+		tried.push(id);
+		if (down() || bad(id)) throw new Error('読めない');
+		if (!ids.includes(id)) return base.fetchJson(url);
+		return JSON.parse(JSON.stringify(await base.fetchJson(url.replace(id, '321CONSTITUTION'))).replaceAll('321CONSTITUTION', id));
 	};
-	expect(await runTask('sync:readable', ['--env', 'staging', '--remote'], deps(), readable({ fetchJson: many }))).toBe(1);
-	expect(tried.length).toBeLessThanOrEqual(5);
-	expect(shown()).toContain('続けて失敗');
+	return { fetchJson, tried };
+}
+const idsOf = (n: number, head = 9) => Array.from({ length: n }, (_, i) => `${head}${String(i).padStart(2, '0')}AC0000000001`);
+const STAGING = ['--env', 'staging', '--remote'];
+const silent = async (db: BatchDb, e: { fetchJson: FetchJson }, ctx: { report: Parameters<typeof syncReadable>[3] }) => {
+	const r = await syncReadable(db, e.fetchJson, async () => undefined, ctx.report);
+	return { ok: !r.failed.length, r };
+};
+
+test('この回で1本も成功しないまま5本失敗したら、残りを待たずに止まる', async () => {
+	const e = manyLaws(idsOf(30), () => false, () => true);
+	expect(await runTask('sync:readable', STAGING, deps(), async (db, ctx) => (await silent(db, e, ctx)).ok)).toBe(1);
+	expect(e.tried).toHaveLength(5);
+	expect(shown()).toContain('1本も成功しないまま');
+});
+
+test('ずっと読めない法律があっても、その先へ進む。次の回は後回しにして、新しい法律を先に読む', async () => {
+	const ids = idsOf(30);
+	// 一覧の先頭の6本だけ、ずっと読めない
+	const bad = new Set(ids.slice(0, 6));
+	const seen: string[][] = [];
+	const go = (e: ReturnType<typeof manyLaws>) =>
+		runTask('sync:readable', STAGING, deps(), async (db, ctx) => {
+			const { ok, r } = await silent(db, e, ctx);
+			seen.push(r.failed);
+			return ok;
+		});
+	const good = manyLaws(ids.slice(6), () => false);
+	expect(await go(good)).toBe(0);
+	// 読めない6本と、新しい3本が一覧に入る。6本は行があって条がないので、後回しになる
+	const later = manyLaws([...ids, ...idsOf(3, 8)], (id) => bad.has(id));
+	sqlite.exec(`INSERT INTO readable_laws (id, title, law_num, law_type, promulgation_date, revision_id, updated) VALUES ${[...bad].map((id) => `('${id}', 'x', '${id}', 'Act', 'x', 'x', 'x')`).join(', ')}`);
+	expect(await go(later)).toBe(1);
+	expect(later.tried.slice(0, 3)).toEqual(idsOf(3, 8));
+	expect(later.tried).toHaveLength(9);
+	expect(seen[1].sort()).toEqual([...bad].sort());
+	// 失敗だけが残った回：全部を試してから、終了コード1
+	const only = manyLaws([...ids, ...idsOf(3, 8)], (id) => bad.has(id));
+	lines = [];
+	expect(await go(only)).toBe(1);
+	expect(only.tried).toHaveLength(6);
+	expect(shown()).not.toContain('続きから進みます');
+});
+
+test('対象3法が欠けた D1 では、取り込まずに止まる（欠けた法律を、読める法律として入れない）', async () => {
+	for (const some of [[], TARGET_LAWS.slice(0, 1), TARGET_LAWS.slice(0, 2)]) {
+		sqlite = openMemoryDb().sqlite;
+		for (const s of seedStatements(some, fixture)) sqlite.exec(s);
+		const run = work();
+		expect(await runTask('sync:readable', STAGING, deps(), run), String(some.length)).toBe(1);
+		expect(run).not.toHaveBeenCalled();
+	}
+	expect(shown()).toContain('launch:seed');
+});
+
+test('ステージングと本番の D1 の ID が同じなら、どちらの向きでもつながない', async () => {
+	const config = CONFIG();
+	config.env.staging.d1_databases[0].database_id = ID;
+	for (const args of [STAGING, REMOTE]) expect(await runTask('sync:laws', args, deps({ config }), work())).toBe(1);
+	expect(opened).toEqual([]);
+	expect(shown()).toContain('同じ');
+});
+
+test('コミットしていない変更があるか、コミットが分からなければ、本番には流せない（言葉がコードの変化を見つけられないため）', async () => {
+	await runTask('sync:laws', REMOTE, deps(), work());
+	const word = wordOf()!;
+	opened = [];
+	for (const commit of [{ id: 'abc1234', clean: false }, null]) {
+		const run = work();
+		expect(await runTask('sync:laws', REMOTE, deps({ commit }), run)).toBe(1);
+		expect(await runTask('sync:laws', [...REMOTE, '--confirm', word], deps({ commit }), run)).toBe(1);
+		expect(run).not.toHaveBeenCalled();
+		// ステージングと、自宅サーバーの毎日の同期は止めない
+		expect(await runTask('sync:laws', STAGING, deps({ commit }), work())).toBe(0);
+		expect(await runTask('sync:laws', REMOTE, deps({ commit, batch: '1' }), work())).toBe(0);
+	}
+});
+
+test('本数の区切りも、確認の言葉に入る', async () => {
+	await runTask('sync:readable', [...REMOTE, '--limit', '5'], deps(), work());
+	const word = wordOf()!;
+	const run = work();
+	expect(await runTask('sync:readable', [...REMOTE, '--confirm', word], deps(), run)).toBe(3);
+	expect(await runTask('sync:readable', [...REMOTE, '--limit', '6', '--confirm', word], deps(), run)).toBe(3);
+	expect(run).not.toHaveBeenCalled();
+	expect(await runTask('sync:readable', [...REMOTE, '--limit', '5', '--confirm', word], deps(), run)).toBe(0);
+});
+
+test('例外で終わっても、書いた行数と秒数、続きから流せることを出す', async () => {
+	const boom = async (db: BatchDb) => {
+		await db.run("INSERT INTO topics (name, created_at) VALUES ('x', 0)" as never);
+		throw new Error('切れた');
+	};
+	expect(await runTask('sync:laws', STAGING, deps(), boom)).toBe(1);
+	expect(shown()).toContain('切れた');
+	expect(shown()).toMatch(/書いた行 1行、\d+秒/);
+	expect(shown()).toContain('もう一度流す');
+});
+
+test('Ctrl+C で止めても、一時の設定を消し、書いた行数を出す', async () => {
+	let interrupt = () => {};
+	let removed = 0;
+	const onInterrupt = (fn: () => void) => ((interrupt = fn), () => void removed++);
+	await runTask('sync:laws', STAGING, deps({ onInterrupt }), async () => {
+		expect(existsSync(opened[0].path!)).toBe(true);
+		interrupt();
+		expect(existsSync(opened[0].path!)).toBe(false);
+		return true;
+	});
+	expect(shown()).toMatch(/書いた行 0行/);
+	// ふつうに終われば、見張りを外す
+	expect(removed).toBe(1);
+});
+
+test('残りの見込みは、一覧を読む時間を除いた1本あたりの秒数から出す', async () => {
+	let t = 0;
+	await runTask('sync:readable', STAGING, deps({ now: () => t }), async (_, { report }) => {
+		// 一覧と、法律の行を書くのに60秒。そのあとは1本2秒
+		t = 60_000;
+		for (let done = 1; done <= 5; done++) {
+			t += 2000;
+			report({ ok: true, done, total: 605 });
+		}
+		return true;
+	});
+	expect(lines.filter((l) => l.includes('見込み'))).toEqual(['残りの見込み：約20分（1本 2.0秒）']);
+});
+
+test('取り込みが済んだ DB で、条の数を空にした法律だけを読み直す（docs/launch.md の B3 の試し）', async () => {
+	await runTask('sync:readable', STAGING, deps(), readable(egov()));
+	const [sql] = /UPDATE readable_laws SET article_count = NULL[^"]+/.exec(readFileSync(new URL('../../../docs/launch.md', import.meta.url), 'utf8'))!;
+	sqlite.exec(sql.replace('LIMIT 5', 'LIMIT 1'));
+	const again = egov();
+	expect(await runTask('sync:readable', STAGING, deps(), readable(again))).toBe(0);
+	expect(again.bodies).toHaveLength(1);
 });
 
 test('行数を数える D1 は、batch に元の文を渡す', async () => {

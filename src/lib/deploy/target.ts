@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { drizzle } from 'drizzle-orm/d1';
+import { TARGET_LAWS } from '../db/seed';
 import type { BatchDb } from '../server/law';
 import { isRealDatabaseId } from './production';
 
@@ -26,12 +27,14 @@ type Config = { compatibility_date?: string; env?: Record<string, { d1_databases
 export type TaskDeps = {
 	/** wrangler.jsonc の中身 */
 	config: unknown;
-	/** いまのコミット。変更があれば、それと分かる印を付ける */
-	commit: string;
+	/** いまのコミット。分からなければ null。clean は、コミットしていない変更がないこと */
+	commit: { id: string; clean: boolean } | null;
 	/** OSRIPPO_PRODUCTION_BATCH */
 	batch: string | undefined;
 	print: (line: string) => void;
 	now: () => number;
+	/** Ctrl+C で止められたときにすることを決める。返り値で、見張りを外す */
+	onInterrupt: (cleanup: () => void) => () => void;
 	/** wrangler の getPlatformProxy */
 	open: (options: { persist: boolean | { path: string }; remoteBindings?: boolean; configPath?: string; envFiles?: string[] }) => Promise<{ env: { DB: D1Database }; dispose: () => Promise<void> }>;
 };
@@ -39,8 +42,10 @@ export type TaskDeps = {
 /** 無料プランの1日の上限と、知らせ始める行数 */
 const FREE_DAILY_ROWS = 100_000;
 const WARN_ROWS = 80_000;
-/** 続けてこれだけ失敗したら、つながっていないと見て止まる */
+/** 1本も成功しないままこれだけ失敗したら、つながっていないと見て止まる */
 const MAX_FAILURES = 5;
+/** 残りがこれより少なければ、失敗だけが残った回かもしれないので、止まらずに全部を試す */
+const FEW = 20;
 const EXIT = { ok: 0, failed: 1, usage: 2, unconfirmed: 3 };
 
 const comma = (n: number) => n.toLocaleString('en-US');
@@ -92,18 +97,24 @@ function read(task: TaskName, args: string[]) {
 	return { env: env as 'staging' | 'production' | undefined, confirm, persistTo: values['persist-to'], limit: values.limit === undefined ? Infinity : Number(values.limit) };
 }
 
+class Refused extends Error {}
+
 /** その環境の D1 だけを書いた設定。wrangler.jsonc に remote: true を書くと、wrangler dev が本物を開いてしまう */
 function remoteConfig(config: Config, env: string) {
-	const d1 = config.env?.[env]?.d1_databases?.find((d) => d.binding === 'DB');
-	if (!d1?.database_id || !d1.database_name || !isRealDatabaseId(d1.database_id)) return null;
+	const of = (name: string) => config.env?.[name]?.d1_databases?.find((d) => d.binding === 'DB');
+	const d1 = of(env);
+	if (!d1?.database_id || !d1.database_name || !isRealDatabaseId(d1.database_id)) throw new Refused(`wrangler.jsonc の env.${env} の D1 の ID が、まだ仮の値です。つないでいません`);
+	// 貼り間違えると、ステージングのつもりで、確認の言葉なしに本番へ書いてしまう
+	if (of('staging')?.database_id === of('production')?.database_id) throw new Refused('wrangler.jsonc の、ステージングと本番の D1 の ID が同じです。つないでいません');
 	return { name: 'osrippo-torikomi', compatibility_date: config.compatibility_date, d1_databases: [{ binding: 'DB', database_name: d1.database_name, database_id: d1.database_id, remote: true }] };
 }
 
 async function stateOf(db: D1Database) {
 	const row = await db
 		.prepare(
-			'SELECT (SELECT count(*) FROM laws) AS laws, (SELECT count(*) FROM law_revisions) AS revisions, (SELECT count(*) FROM readable_laws) AS readable, (SELECT count(*) FROM readable_laws WHERE article_count IS NULL AND id NOT IN (SELECT id FROM laws)) AS unread'
+			`SELECT (SELECT count(*) FROM laws WHERE id IN (${TARGET_LAWS.map(() => '?').join(', ')})) AS laws, (SELECT count(*) FROM law_revisions) AS revisions, (SELECT count(*) FROM readable_laws) AS readable, (SELECT count(*) FROM readable_laws WHERE article_count IS NULL AND id NOT IN (SELECT id FROM laws)) AS unread`
 		)
+		.bind(...TARGET_LAWS)
 		.first<{ laws: number; revisions: number; readable: number; unread: number }>();
 	if (!row) throw new Error('D1 の状態を読めませんでした');
 	return row;
@@ -127,13 +138,25 @@ export async function runTask(task: TaskName, args: string[], deps: TaskDeps, wo
 		return EXIT.usage;
 	}
 	const { env, limit } = given;
-	const remote = env ? remoteConfig(deps.config as Config, env) : null;
-	if (env && !remote) {
-		print(`wrangler.jsonc の env.${env} の D1 の ID が、まだ仮の値です。つないでいません`);
+	const needsWord = env === 'production' && !(TASKS[task].batch && deps.batch === '1');
+	let remote: ReturnType<typeof remoteConfig> | null = null;
+	try {
+		if (env) remote = remoteConfig(deps.config as Config, env);
+		if (needsWord && !deps.commit?.clean) throw new Refused(`${deps.commit ? 'コミットしていない変更があります' : 'いまのコミットが分かりません'}。確認の言葉が、コードの変化を見つけられないので、本番には流せません。つないでいません`);
+	} catch (e) {
+		if (!(e instanceof Refused)) throw e;
+		print(e.message);
 		return EXIT.failed;
 	}
 
 	const folder = remote ? mkdtempSync(join(tmpdir(), 'osrippo-torikomi-')) : null;
+	const removeFolder = () => folder && rmSync(folder, { recursive: true, force: true });
+	/** 仕事を始めたら、書いた行数と秒数を出す文になる */
+	let summary: (() => string) | null = null;
+	const removeInterrupt = deps.onInterrupt(() => {
+		removeFolder();
+		if (summary) print(`止めました。${summary()}\nもう一度流すと、続きから進みます`);
+	});
 	let proxy: Awaited<ReturnType<TaskDeps['open']>> | null = null;
 	try {
 		if (folder) {
@@ -146,23 +169,25 @@ export async function runTask(task: TaskName, args: string[], deps: TaskDeps, wo
 
 		if (remote) {
 			const state = await stateOf(proxy.env.DB);
-			if (state.laws === 0) {
-				print('対象3法が入っていません。先に、pnpm launch:seed の SQL を流してください（docs/launch.md）。何も変えていません');
+			// 欠けたまま流すと、欠けた法律を、読める法律として入れてしまう
+			if (state.laws !== TARGET_LAWS.length) {
+				print(`対象3法がそろっていません（${state.laws}本）。0本なら、先に pnpm launch:seed の SQL を流してください（docs/launch.md）。1〜2本なら、SQL が途中で止まっています。何も変えていません`);
 				return EXIT.failed;
 			}
 			const { database_name: name, database_id: id } = remote.d1_databases[0];
 			const plan = [
 				`つなぐ先：${env === 'production' ? '本番' : 'ステージング'}の D1（${name}、${id}）`,
 				`すること：${task}：${TASKS[task].what}`,
-				`コミット：${deps.commit}`,
-				`いまの中身：遊べる法律 ${state.laws}本（版 ${state.revisions}）、読める法律 ${state.readable}本（条をまだ読んでいない ${state.unread}本）`
+				...(TASKS[task].limit ? [`本数の区切り：${limit === Infinity ? 'なし' : `${limit}本`}`] : []),
+				`コミット：${deps.commit ? `${deps.commit.id}${deps.commit.clean ? '' : '（コミットしていない変更あり）'}` : '不明'}`,
+				`いまの中身：対象3法 ${state.laws}本（版 ${state.revisions}）、読める法律 ${state.readable}本（条をまだ読んでいない ${state.unread}本）`
 			];
 			plan.forEach(print);
 			if (task === 'sync:readable' && state.readable - state.unread < 1000) print('はじめての取り込みでは、約25万行を書きます。無料プランの D1 は1日10万行で止まるので、有料プランに切り替えてから流してください');
-			if (env === 'production' && !(TASKS[task].batch && deps.batch === '1')) {
+			if (needsWord) {
 				const word = `production-${createHash('sha256').update(plan.join('\n')).digest('hex').slice(0, 8)}`;
 				if (given.confirm !== word) {
-					if (given.confirm !== undefined) print('確認の言葉が違います。書き出したあとで、コードか D1 の中身が変わったかもしれません');
+					if (given.confirm !== undefined) print('確認の言葉が違います。書き出したあとで、コード、引数、D1 の中身のどれかが変わったかもしれません');
 					print(`まだ何も変えていません。上のとおりでよければ、次を付けて、もう一度流してください\n--confirm ${word}`);
 					return EXIT.unconfirmed;
 				}
@@ -170,39 +195,54 @@ export async function runTask(task: TaskName, args: string[], deps: TaskDeps, wo
 		}
 
 		const started = deps.now();
-		const seconds = () => Math.round((deps.now() - started) / 1000);
+		const elapsed = () => (deps.now() - started) / 1000;
 		let warned = false;
 		const metered = meterD1(proxy.env.DB, (total) => {
 			if (!remote || warned || total < WARN_ROWS) return;
 			warned = true;
 			print(`【知らせ】この回で ${comma(total)}行を書きました。無料プランの D1 は、1日${FREE_DAILY_ROWS / 10_000}万行で、その日の読み書きが両方とも止まります。有料プランでなければ、ここで止めてください（Ctrl+C。続きから流せます）`);
 		});
+		summary = () => `書いた行 ${comma(metered.written())}行、${Math.round(elapsed())}秒`;
+		let succeeded = false;
 		let failures = 0;
+		/** 途中で止まった（残りがある） */
+		let rest = false;
 		let gaveUp = false;
+		let firstAt = 0;
 		const report: Report = ({ ok, done, total }) => {
-			failures = ok ? 0 : failures + 1;
+			succeeded ||= ok;
+			if (!ok) failures++;
+			if (done === 1) firstAt = elapsed();
 			// はじめの5本は、つながるかと1本の秒数を見るため
-			if (done <= 5 || done % 100 === 0 || done === total) print(`${done} / ${total}本（${comma(metered.written())}行、${seconds()}秒）`);
-			if (failures >= MAX_FAILURES) {
-				gaveUp = true;
-				print(`${failures}本続けて失敗したので、止まりました`);
+			if (done <= 5 || done % 100 === 0 || done === total) print(`${done} / ${total}本（${comma(metered.written())}行、${Math.round(elapsed())}秒）`);
+			if (done === 5 && total > 5) {
+				// 一覧を読む時間と、法律の行を書く時間は、1本目までに入っている
+				const each = (elapsed() - firstAt) / 4;
+				print(`残りの見込み：約${Math.ceil((each * (total - done)) / 60)}分（1本 ${each.toFixed(1)}秒）`);
+			}
+			if (!succeeded && failures >= MAX_FAILURES && total > FEW) {
+				gaveUp = rest = true;
+				print(`1本も成功しないまま${failures}本失敗したので、止まりました。e-Gov か D1 につながっていないかもしれません`);
 				return false;
 			}
 			if (done >= limit && done < total) {
+				rest = true;
 				print(`${limit}本で区切りました。続きは、同じ命令をもう一度流す`);
 				return false;
 			}
 			return true;
 		};
 		const ok = (await work(drizzle(metered.db) as unknown as BatchDb, { report })) && !gaveUp;
-		print(`書いた行 ${comma(metered.written())}行、${seconds()}秒`);
-		if (!ok) print('途中までの分は残っています。もう一度流すと、続きから進みます');
+		print(summary());
+		if (!ok) print(rest ? '途中までの分は残っています。もう一度流すと、続きから進みます' : '失敗した分は、次に流したときに、もう一度試します。ほかの分は済んでいます');
 		return ok ? EXIT.ok : EXIT.failed;
 	} catch (e) {
 		print(`失敗しました：${e instanceof Error ? e.message : String(e)}`);
+		if (summary) print(`${summary()}\n途中までの分は残っています。もう一度流すと、続きから進みます`);
 		return EXIT.failed;
 	} finally {
+		removeInterrupt();
 		await proxy?.dispose();
-		if (folder) rmSync(folder, { recursive: true, force: true });
+		removeFolder();
 	}
 }
