@@ -19,7 +19,7 @@ const TASKS = {
 export type TaskName = keyof typeof TASKS;
 
 /** 取り込みの1本ごとの知らせ。false を返すと、そこで止まる（syncReadable に渡す） */
-export type Report = (r: { ok: boolean; done: number; total: number }) => boolean;
+export type Report = (r: { ok: boolean; /** つながらない失敗か（その法律だけの失敗なら false） */ disconnected: boolean; done: number; total: number }) => boolean;
 export type TaskContext = { report: Report };
 
 type Database = { binding: string; database_name: string; database_id: string };
@@ -42,7 +42,7 @@ export type TaskDeps = {
 /** 無料プランの1日の上限と、知らせ始める行数 */
 const FREE_DAILY_ROWS = 100_000;
 const WARN_ROWS = 80_000;
-/** 1本も成功しないままこれだけ失敗したら、つながっていないと見て止まる */
+/** 1本も成功しないまま、つながらない失敗がこれだけになったら止まる。その法律だけの失敗は数えない（流し直したときに、先頭に集まって先へ進めなくなるため） */
 const MAX_FAILURES = 5;
 /** 残りがこれより少なければ、失敗だけが残った回かもしれないので、止まらずに全部を試す */
 const FEW = 20;
@@ -112,10 +112,10 @@ function remoteConfig(config: Config, env: string) {
 async function stateOf(db: D1Database) {
 	const row = await db
 		.prepare(
-			`SELECT (SELECT count(*) FROM laws WHERE id IN (${TARGET_LAWS.map(() => '?').join(', ')})) AS laws, (SELECT count(*) FROM law_revisions) AS revisions, (SELECT count(*) FROM readable_laws) AS readable, (SELECT count(*) FROM readable_laws WHERE article_count IS NULL AND id NOT IN (SELECT id FROM laws)) AS unread`
+			`SELECT (SELECT count(*) FROM laws WHERE id IN (${TARGET_LAWS.map(() => '?').join(', ')})) AS laws, (SELECT count(*) FROM committee_laws WHERE law_id IN (${TARGET_LAWS.map(() => '?').join(', ')})) AS finished, (SELECT count(*) FROM law_revisions) AS revisions, (SELECT count(*) FROM readable_laws) AS readable, (SELECT count(*) FROM readable_laws WHERE article_count IS NULL AND id NOT IN (SELECT id FROM laws)) AS unread`
 		)
-		.bind(...TARGET_LAWS)
-		.first<{ laws: number; revisions: number; readable: number; unread: number }>();
+		.bind(...TARGET_LAWS, ...TARGET_LAWS)
+		.first<{ laws: number; /** 最初に入れる SQL の、最後の文で入る行 */ finished: number; revisions: number; readable: number; unread: number }>();
 	if (!row) throw new Error('D1 の状態を読めませんでした');
 	return row;
 }
@@ -169,9 +169,13 @@ export async function runTask(task: TaskName, args: string[], deps: TaskDeps, wo
 
 		if (remote) {
 			const state = await stateOf(proxy.env.DB);
-			// 欠けたまま流すと、欠けた法律を、読める法律として入れてしまう
-			if (state.laws !== TARGET_LAWS.length) {
-				print(`対象3法がそろっていません（${state.laws}本）。0本なら、先に pnpm launch:seed の SQL を流してください（docs/launch.md）。1〜2本なら、SQL が途中で止まっています。何も変えていません`);
+			// 欠けたまま流すと、欠けた法律を読める法律として入れたり、欠けた版の上に改正を重ねたりする
+			if (state.laws !== TARGET_LAWS.length || state.finished !== TARGET_LAWS.length) {
+				print(
+					state.laws === 0
+						? '対象3法が入っていません。先に、pnpm launch:seed の SQL を流してください（docs/launch.md）。何も変えていません'
+						: `対象3法を入れる SQL が、途中で止まっています（法律 ${state.laws}本、終わりの印 ${state.finished} / ${TARGET_LAWS.length}）。何も変えていません。消したり流し直したりせずに、中を見てください`
+				);
 				return EXIT.failed;
 			}
 			const { database_name: name, database_id: id } = remote.d1_databases[0];
@@ -209,9 +213,9 @@ export async function runTask(task: TaskName, args: string[], deps: TaskDeps, wo
 		let rest = false;
 		let gaveUp = false;
 		let firstAt = 0;
-		const report: Report = ({ ok, done, total }) => {
+		const report: Report = ({ ok, disconnected, done, total }) => {
 			succeeded ||= ok;
-			if (!ok) failures++;
+			if (disconnected) failures++;
 			if (done === 1) firstAt = elapsed();
 			// はじめの5本は、つながるかと1本の秒数を見るため
 			if (done <= 5 || done % 100 === 0 || done === total) print(`${done} / ${total}本（${comma(metered.written())}行、${Math.round(elapsed())}秒）`);
@@ -222,7 +226,7 @@ export async function runTask(task: TaskName, args: string[], deps: TaskDeps, wo
 			}
 			if (!succeeded && failures >= MAX_FAILURES && total > FEW) {
 				gaveUp = rest = true;
-				print(`1本も成功しないまま${failures}本失敗したので、止まりました。e-Gov か D1 につながっていないかもしれません`);
+				print(`1本も成功しないまま、${failures}本でつながらなかったので、止まりました。e-Gov か D1 が止まっているかもしれません。時間をおいて、もう一度流してください`);
 				return false;
 			}
 			if (done >= limit && done < total) {

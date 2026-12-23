@@ -28,8 +28,10 @@ export function launchSeedSql(load: (name: string) => unknown): string {
 	return ['-- 対象3法を入れる SQL（Issue #203）', ...HEADER, stopUnlessEmpty, ...seedStatements(TARGET_LAWS, load)].join('\n').concat('\n');
 }
 
+/** 最後に入れる表。3行そろっていれば、SQL が最後まで流れた印になる（src/lib/deploy/target.ts が見る） */
+const LAST_TABLE = 'committee_laws';
 /** 法律の表。外部キーを満たす順 */
-const LAW_TABLES = ['laws', 'law_revisions', 'provisions', 'provision_versions', 'committee_laws', 'readable_laws', 'readable_law_names', 'readable_articles'];
+const LAW_TABLES = ['laws', 'law_revisions', 'provisions', 'provision_versions', 'readable_laws', 'readable_law_names', 'readable_articles', LAST_TABLE];
 /** マイグレーションが行を入れる表。写さない */
 const MIGRATED = ['committees', 'topics'];
 /** 条を読めていなくてもよい法律の数。これより多ければ、取り込みの途中と見る（少しなら、毎週の同期が拾う） */
@@ -51,18 +53,20 @@ export async function launchAllSql(local: DatabaseSync): Promise<{ sql: string; 
 	if (unread.length > MAX_UNREAD) throw new ToolError(`取り込みの途中です（条を読んでいない法律が${unread.length}本）。sync:readable をもう一度流してください`);
 
 	const parts = [`-- 手元で取り込んだ法律を全部入れる SQL（Issue #203）。seed.sql は流さない（これに入っている）\n${HEADER.join('\n')}\n${stopUnlessEmpty}\n`];
-	for (const table of LAW_TABLES) {
+	const copy = (table: string) => {
 		const columns = (local.prepare('SELECT name FROM pragma_table_info(?)').all(table) as { name: string }[]).map((c) => c.name);
 		const select = local.prepare(`SELECT ${columns.map((c) => `"${c}"`).join(', ')} FROM ${table} ORDER BY rowid`);
 		select.setReadBigInts(true);
 		select.setReturnArrays(true);
 		parts.push(...insertStatements('INSERT INTO', table, columns, select.iterate() as unknown as Iterable<unknown[]>));
-	}
+	};
+	LAW_TABLES.filter((t) => t !== LAST_TABLE).forEach(copy);
 	const db = drizzle(async (sql, params) => {
 		const s = local.prepare(sql);
 		s.setReturnArrays(true);
 		return { rows: s.all(...(params as [])) as unknown as unknown[][] };
 	}) as unknown as Db;
 	await writeIndexSql(db, (s) => void parts.push(s));
+	copy(LAST_TABLE);
 	return { sql: parts.join(''), laws, readable, unread };
 }

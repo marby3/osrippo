@@ -4,10 +4,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { openMemoryDb } from '../db/memory';
 import { seedStatements, TARGET_LAWS } from '../db/seed';
-import type { FetchJson } from '../egov/client';
+import { readableSeedStatements } from '../db/seed-readable';
+import { EgovStatusError, type FetchJson } from '../egov/client';
 import type { BatchDb } from '../server/law';
-import { syncReadable } from '../server/readable-sync';
+import { isDisconnected, syncReadable } from '../server/readable-sync';
 import { drizzle } from 'drizzle-orm/d1';
+import { launchAllSql, launchSeedSql } from './seed';
 import { meterD1, runTask, type TaskDeps } from './target';
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../../../tests/fixtures/egov/${name}.json`, import.meta.url), 'utf8'));
@@ -233,7 +235,8 @@ function manyLaws(ids: string[], bad: (id: string) => boolean, down: () => boole
 		}
 		const id = decodeURIComponent(/\/law_data\/([^/_]+)/.exec(url)![1]);
 		tried.push(id);
-		if (down() || bad(id)) throw new Error('読めない');
+		if (down()) throw new EgovStatusError(503, url);
+		if (bad(id)) throw new Error('本文の形が違います');
 		if (!ids.includes(id)) return base.fetchJson(url);
 		return JSON.parse(JSON.stringify(await base.fetchJson(url.replace(id, '321CONSTITUTION'))).replaceAll('321CONSTITUTION', id));
 	};
@@ -249,8 +252,34 @@ const silent = async (db: BatchDb, e: { fetchJson: FetchJson }, ctx: { report: P
 test('この回で1本も成功しないまま5本失敗したら、残りを待たずに止まる', async () => {
 	const e = manyLaws(idsOf(30), () => false, () => true);
 	expect(await runTask('sync:readable', STAGING, deps(), async (db, ctx) => (await silent(db, e, ctx)).ok)).toBe(1);
-	expect(e.tried).toHaveLength(5);
+	// 503 は、1本につき1回だけやり直す
+	expect(new Set(e.tried).size).toBe(5);
 	expect(shown()).toContain('1本も成功しないまま');
+});
+
+test('一部が読めないまま途中で止まっても、流し直すと、まだ試していない法律が読まれる', async () => {
+	const ids = idsOf(40);
+	// 一覧の先頭の8本は、ずっと読めない
+	const bad = new Set(ids.slice(0, 8));
+	const go = (e: ReturnType<typeof manyLaws>, more: string[] = []) => runTask('sync:readable', [...STAGING, ...more], deps(), async (db, ctx) => (await silent(db, e, ctx)).ok);
+	// はじめの回：先頭が読めなくても、つながってはいるので進む。10本で区切る
+	const first = manyLaws(ids, (id) => bad.has(id));
+	await go(first, ['--limit', '10']);
+	expect(first.tried).toHaveLength(10);
+	// 流し直す：行は全部あって条がないので、失敗した法律と、まだ試していない法律が混ざる
+	const again = manyLaws(ids, (id) => bad.has(id));
+	expect(await go(again)).toBe(1);
+	expect(again.tried).toHaveLength(40);
+	expect(counts().filter((c) => c.n === null && !(TARGET_LAWS as string[]).includes(String(c.id))).map((c) => c.id)).toEqual([...bad].sort());
+});
+
+test('つながらない失敗だけを見分ける', () => {
+	const timeout = Object.assign(new Error('x'), { name: 'TimeoutError' });
+	const d1 = (message: string) => Object.assign(new Error('Failed query: insert …'), { query: 'x', cause: new Error(message) });
+	for (const e of [new EgovStatusError(503, 'u'), new EgovStatusError(429, 'u'), timeout, new TypeError('fetch failed'), d1('D1_ERROR: D1 DB is overloaded. Requests queued for too long.'), d1('D1_ERROR: Network connection lost.'), Object.assign(new Error('x'), { cause: Object.assign(new Error('y'), { code: 'ECONNRESET' }) })]) expect(isDisconnected(e), String(e)).toBe(true);
+	const loop = new Error('x');
+	loop.cause = loop;
+	for (const e of [new EgovStatusError(404, 'u'), new Error('本文の形が違います'), new SyntaxError('x'), new TypeError('x is not a function'), d1('D1_ERROR: UNIQUE constraint failed: a.b: SQLITE_CONSTRAINT'), loop, null, 'x']) expect(isDisconnected(e), String(e)).toBe(false);
 });
 
 test('ずっと読めない法律があっても、その先へ進む。次の回は後回しにして、新しい法律を先に読む', async () => {
@@ -291,6 +320,26 @@ test('対象3法が欠けた D1 では、取り込まずに止まる（欠けた
 	}
 	expect(shown()).toContain('launch:seed');
 });
+
+test('seed.sql か zenbu.sql が途中で切れた D1 では、取り込まずに止まる（どの文の前で切れても）', async () => {
+	const local = openMemoryDb().sqlite;
+	for (const s of [...seedStatements(TARGET_LAWS, fixture), ...(await readableSeedStatements(TARGET_LAWS, fixture))]) local.exec(s);
+	for (const sql of [launchSeedSql(fixture), (await launchAllSql(local)).sql]) {
+		const statements = sql.split(/;\n/).filter((s) => s.trim());
+		// 1文目は、空の DB かの確かめ
+		for (const cut of [2, 3, Math.floor(statements.length / 2), statements.length - 1]) {
+			sqlite = openMemoryDb().sqlite;
+			for (const s of statements.slice(0, cut)) sqlite.exec(s);
+			const run = work();
+			expect(await runTask('sync:laws', STAGING, deps(), run), `${cut} / ${statements.length}`).toBe(1);
+			expect(run).not.toHaveBeenCalled();
+		}
+		expect(shown()).toContain('途中で止まって');
+		sqlite = openMemoryDb().sqlite;
+		for (const s of statements) sqlite.exec(s);
+		expect(await runTask('sync:laws', STAGING, deps(), work())).toBe(0);
+	}
+}, 60_000);
 
 test('ステージングと本番の D1 の ID が同じなら、どちらの向きでもつながない', async () => {
 	const config = CONFIG();
@@ -358,7 +407,7 @@ test('残りの見込みは、一覧を読む時間を除いた1本あたりの�
 		t = 60_000;
 		for (let done = 1; done <= 5; done++) {
 			t += 2000;
-			report({ ok: true, done, total: 605 });
+			report({ ok: true, disconnected: false, done, total: 605 });
 		}
 		return true;
 	});
