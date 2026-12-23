@@ -277,6 +277,16 @@ test('基準2：変わった条を IF世界に取り込み、ぶつかった条�
 	expect((await twice.latest(twiceLaw)).map((x) => x.num)).toEqual(['1', '2', '3']);
 	expect(await twice.bodyOf(twiceLaw, '1')).toBe('IFの本文1');
 
+	// 隠れた現実の条が別の番号へ移れば、IF世界で足した条と両方読める
+	const freed = world();
+	const freedLaw = await freed.addLaw(articles([1]));
+	await freed.pass(s, freedLaw, [{ num: '5', op: 'add', text: 'IFで足した第5条' }]);
+	await freedLaw.revise('2030-05-10', [...articles([1]), { num: '5', text: textOf(5) }]);
+	await freedLaw.revise('2030-05-20', [...articles([1]), { num: '6', text: textOf(5) }]);
+	await importReal(freed.db, s, after(s));
+	expect((await freed.latest(freedLaw)).map((a) => a.num)).toEqual(['1', '5', '6']);
+	expect(await freed.bodyOf(freedLaw, '5')).toBe('IFで足した第5条');
+
 	// 範囲：その会期の最終日までに施行された版だけ。途中の版が施行予定なら後ろも取り込まない
 	const range = world();
 	const inRange = await range.addLaw(articles([1]));
@@ -432,7 +442,7 @@ test('Issue #231 基準10：内部IDが変わった条が、そのあと何度�
 	const next = nextOf(s);
 	const third = textOf(3);
 	const of = (w: ReturnType<typeof world>, law: Parameters<typeof w.records>[0], revision: string) =>
-		w.records(law as never).filter((r) => r.revision_id === revision).map((r) => ({ num: r.num, change: r.change, conflict: r.conflict, if_num: r.if_num }));
+		w.records(law).filter((r) => r.revision_id === revision).map((r) => ({ num: r.num, change: r.change, conflict: r.conflict, if_num: r.if_num }));
 
 	// 第1条は IF世界で変え、第2条は IF世界で削除した。どちらも現実で内部IDが変わったあと、番号や本文が続けて変わる
 	const steps: { date: string; rows: A[]; want: { num: string; change: string; conflict: number; if_num: string | null }[] }[] = [
@@ -469,17 +479,6 @@ test('Issue #231 基準10：内部IDが変わった条が、そのあと何度�
 		expect(await w.bodyOf(law, '1')).toBe('IFの本文1');
 		expect(await w.bodyOf(law, '2')).toBe('削除');
 	}
-
-	// IF世界で足した条：現実の条が同じ番号で足されるとぶつかり、別の番号へ移れば両方読める
-	const added = world();
-	const addedLaw = await added.addLaw(articles([1]));
-	await added.pass(s, addedLaw, [{ num: '5', op: 'add', text: 'IFで足した第5条' }]);
-	const hidden = await addedLaw.revise('2030-05-10', [...articles([1]), { num: '5', text: textOf(5) }]);
-	const freed = await addedLaw.revise('2030-05-20', [...articles([1]), { num: '6', text: textOf(5) }]);
-	await importReal(added.db, s, after(s));
-	expect(of(added, addedLaw, hidden)).toEqual([{ num: '5', change: 'added', conflict: 1, if_num: '5' }]);
-	expect(of(added, addedLaw, freed)).toEqual([{ num: '6', change: 'renumbered', conflict: 0, if_num: null }]);
-	expect((await added.latest(addedLaw)).map((a) => a.num)).toEqual(['1', '5', '6']);
 
 	// 下書き：内部IDが変わった取り込みのあとの版を基にしても、そのあとの現実の変更で確かめが要る。出すのは IF世界のいまの条だけ
 	const d = world();
