@@ -122,7 +122,7 @@ export const user = sqliteTable('user', {
 	id: text('id').primaryKey(),
 	/** 表示名（「参加者」＋6桁。一意） */
 	name: text('name').notNull().unique(),
-	/** 提供元ごとの架空のメール（{provider}-{accountId}@users.invalid）。画面に出さない */
+	/** 提供元ごとの架空のメール（{provider}-{account_id}@users.invalid）。画面に出さない */
 	email: text('email').notNull().unique(),
 	emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
 	/** 提供元の画像は保存しない */
@@ -141,6 +141,7 @@ export const session = sqliteTable('session', {
 	expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
 	token: text('token').notNull().unique(),
 	ipAddress: text('ip_address'),
+	/** Better Auth の都合で列を持つが、値は入れない */
 	userAgent: text('user_agent'),
 	userId: text('user_id')
 		.notNull()
@@ -150,7 +151,7 @@ export const session = sqliteTable('session', {
 
 export const account = sqliteTable('account', {
 	id: text('id').primaryKey(),
-	/** 提供元の利用者ID（ID トークンの sub） */
+	/** 提供元の利用者の番号を、秘密の値でハッシュにしたもの（domain/auth.ts の accountKey。docs/spec/254.md） */
 	accountId: text('account_id').notNull(),
 	providerId: text('provider_id').notNull(),
 	userId: text('user_id')

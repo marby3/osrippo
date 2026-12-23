@@ -20,6 +20,7 @@ const root = join(import.meta.dirname, '..');
 const vars: Record<string, string> = {
 	BETTER_AUTH_URL: `http://localhost:${port}`,
 	BETTER_AUTH_SECRET: 'test-secret-not-for-production-0123456789',
+	ACCOUNT_ID_SECRET: 'test-account-id-secret-not-for-production',
 	GOOGLE_CLIENT_ID: 'test-google-client',
 	GOOGLE_CLIENT_SECRET: 'test-google-secret',
 	LINE_CLIENT_ID: 'test-line-client',

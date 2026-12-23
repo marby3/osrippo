@@ -26,6 +26,8 @@
 		"required": [
 			"BETTER_AUTH_URL",
 			"BETTER_AUTH_SECRET",
+			// 提供元の番号をハッシュにする（docs/spec/254.md）。なくすか替えると、だれも元のアカウントに入れなくなる
+			"ACCOUNT_ID_SECRET",
 			"GOOGLE_CLIENT_ID",
 			"GOOGLE_CLIENT_SECRET",
 			"LINE_CLIENT_ID",
@@ -78,7 +80,7 @@
 			],
 			// secrets は環境ごとに書く決まり（上の一覧と同じにする）。書かないと、型では全部が省略できる値になる（Issue #116）
 			"secrets": {
-				"required": ["BETTER_AUTH_URL", "BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LINE_CLIENT_ID", "LINE_CLIENT_SECRET", "TURNSTILE_SECRET_KEY", "IP_HASH_SECRET", "CONTACT_TO"]
+				"required": ["BETTER_AUTH_URL", "BETTER_AUTH_SECRET", "ACCOUNT_ID_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LINE_CLIENT_ID", "LINE_CLIENT_SECRET", "TURNSTILE_SECRET_KEY", "IP_HASH_SECRET", "CONTACT_TO"]
 			},
 			"vars": {
 				// Turnstile のサイトキー（公開してよい値）。ウィジェット osrippo-staging（osrippo-staging.marbyxmax10.workers.dev だけ）
@@ -118,7 +120,7 @@
 			],
 			// ステージングの一覧と、公開ミラーの MIRROR_TOKEN
 			"secrets": {
-				"required": ["BETTER_AUTH_URL", "BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LINE_CLIENT_ID", "LINE_CLIENT_SECRET", "TURNSTILE_SECRET_KEY", "IP_HASH_SECRET", "CONTACT_TO", "MIRROR_TOKEN"]
+				"required": ["BETTER_AUTH_URL", "BETTER_AUTH_SECRET", "ACCOUNT_ID_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LINE_CLIENT_ID", "LINE_CLIENT_SECRET", "TURNSTILE_SECRET_KEY", "IP_HASH_SECRET", "CONTACT_TO", "MIRROR_TOKEN"]
 			},
 			"vars": {
 				// 仮の値。Turnstile のウィジェット osrippo-production を作ったら入れる（公開してよい値）

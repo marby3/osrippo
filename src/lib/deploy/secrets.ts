@@ -8,6 +8,7 @@ const random = () => randomBytes(32).toString('base64url');
 const TEMPLATE = {
 	BETTER_AUTH_URL: () => SITE,
 	BETTER_AUTH_SECRET: random,
+	ACCOUNT_ID_SECRET: random,
 	GOOGLE_CLIENT_ID: () => '',
 	GOOGLE_CLIENT_SECRET: () => '',
 	LINE_CLIENT_ID: () => '',
@@ -37,6 +38,7 @@ export function checkSecrets(text: string): string[] {
 		if (v === undefined || v === '') return [`${name}：空`];
 		if (typeof v !== 'string') return [`${name}：" で囲んでください`];
 		if (v !== v.trim()) return [`${name}：前か後ろに、空白か改行が入っています`];
+		if (name === 'ACCOUNT_ID_SECRET' && v.length < 32) return [`${name}：短すぎます（32文字以上）`];
 		return name === 'BETTER_AUTH_URL' && v !== SITE ? [`${name}：${SITE} ではありません`] : [];
 	});
 	const unknown = Object.keys(given).filter((k) => !(SECRET_NAMES as string[]).includes(k)).length;

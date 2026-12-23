@@ -1,4 +1,5 @@
 // アクセス元の IP（設計書 docs/spec/25.md 決めたこと9）。そのまま保存せず、秘密の値を使ったハッシュにする
+import { hmacHex } from './hmac';
 
 /** IPv6 を8つの16ビットの数に展開する。形が違えば null */
 function expandIpv6(ip: string): number[] | null {
@@ -35,9 +36,4 @@ export function normalizeIp(raw: string): string {
 }
 
 /** HMAC-SHA256(secret, そろえた IP) の16進 */
-export async function hashIp(secret: string, ip: string): Promise<string> {
-	const enc = new TextEncoder();
-	const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-	const mac = await crypto.subtle.sign('HMAC', key, enc.encode(normalizeIp(ip)));
-	return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
+export const hashIp = (secret: string, ip: string): Promise<string> => hmacHex(secret, normalizeIp(ip));

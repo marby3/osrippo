@@ -1,4 +1,5 @@
 // Issue #230：Google と LINE のログイン（設計書 docs/spec/230.md）。提供元には接続せず、トークンの応答だけを差し替えて、最後まで通す
+import { createHmac } from 'node:crypto';
 import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
@@ -25,6 +26,9 @@ const { actions, load } = await import('../../routes/login/+page.server');
 
 const ORIGIN = 'http://localhost:4173';
 const CODE = 'ABCDEFGHJKLM';
+const ACCOUNT_SECRET = 'test-account-id-secret-0123456789abcdef';
+/** 提供元の番号の代わりに保存する値（Issue #254）。実装とは別に計算する */
+const keyOf = (provider: string, sub: string, secret = ACCOUNT_SECRET) => `h1-${createHmac('sha256', secret).update(`${provider}:${sub}`).digest('hex')}`;
 /** 招待コードが要る時期と、一般公開のあと */
 const BEFORE = '2026-12-20T12:00:00+09:00';
 const OPEN = '2027-01-10T12:00:00+09:00';
@@ -61,6 +65,7 @@ beforeEach(() => {
 		DB: d1Of(sqlite),
 		BETTER_AUTH_URL: ORIGIN,
 		BETTER_AUTH_SECRET: 'test-secret-not-for-production-0123456789',
+		ACCOUNT_ID_SECRET: ACCOUNT_SECRET,
 		GOOGLE_CLIENT_ID: 'g-client',
 		GOOGLE_CLIENT_SECRET: 'g-secret',
 		LINE_CLIENT_ID: 'l-client',
@@ -136,9 +141,9 @@ test.each(['google', 'line'] as const)('メールも名前も返らなくても�
 	const go = async (form = {}) => comeBack(p, (await press(p, OPEN, form)) as URL, OPEN, 'abc123');
 	expect(await go(agree)).toBe('/watashi');
 	expect(await go()).toBe('/watashi');
-	expect(people()).toEqual([`${p}-abc123@users.invalid`]);
+	expect(people()).toEqual([`${p}-${keyOf(p, 'abc123')}@users.invalid`]);
 	expect(rows("SELECT name FROM user WHERE id <> 'op'")[0].name).toMatch(/^参加者\d{6}$/);
-	expect(rows('SELECT provider_id, account_id, access_token, refresh_token, id_token FROM account')).toEqual([{ provider_id: p, account_id: 'abc123', access_token: null, refresh_token: null, id_token: null }]);
+	expect(rows('SELECT provider_id, account_id, access_token, refresh_token, id_token FROM account')).toEqual([{ provider_id: p, account_id: keyOf(p, 'abc123'), access_token: null, refresh_token: null, id_token: null }]);
 	expect(rows('SELECT count(*) AS n FROM session WHERE ip_address IS NULL OR ip_address = \'\'')).toEqual([{ n: 2 }]);
 });
 
@@ -174,7 +179,7 @@ test('SIGNUP_CLOSED が "1" なら新しい登録だけを断る。招待コー�
 	expect(await go('new')).toMatch(/^\/login\?error=signup_closed/);
 	expect(rows(`SELECT used_at, used_by FROM invites WHERE code = '${CODE}'`)).toEqual([{ used_at: null, used_by: null }]);
 	expect(await go('old')).toBe('/watashi');
-	expect(people()).toEqual(['google-old@users.invalid']);
+	expect(people()).toEqual([`google-${keyOf('google', 'old')}@users.invalid`]);
 	// 戻すと、残ったコードで登録できる
 	delete held.env.SIGNUP_CLOSED;
 	expect(await go('new', { ...agree, invite: CODE })).toBe('/watashi');
@@ -224,7 +229,7 @@ describe('DB が失敗しても、記録に値を残さない', () => {
 	const check = (token = 'なし') => {
 		const all = shown.join('\n');
 		expect(all, '何かは記録する').not.toBe('');
-		for (const secret of ['SUB777', 'users.invalid', 'UA-himitsu', token, 'secret-access', 'params:']) expect(all.includes(secret), `${secret}：${all.slice(0, 600)}`).toBe(false);
+		for (const secret of ['SUB777', keyOf('google', 'SUB777'), 'users.invalid', 'UA-himitsu', token, 'secret-access', 'params:']) expect(all.includes(secret), `${secret}：${all.slice(0, 600)}`).toBe(false);
 		expect(all).toContain('no such table: kowareta');
 	};
 
@@ -263,5 +268,62 @@ describe('DB が失敗しても、記録に値を残さない', () => {
 		failOn(/insert into "verification"/i);
 		await press('google', OPEN, agree).then(() => {}, (e) => logFailure('handleError の代わり', e));
 		check();
+	});
+});
+
+describe('Issue #254：DB が流出しても、ログインや本人の特定に使えない', () => {
+	/** DB の全部の表の、全部の文字の値 */
+	const everyText = () => {
+		const tables = rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").map((t: { name: string }) => t.name) as string[];
+		return tables.flatMap((t) => (rows(`SELECT * FROM "${t}"`) as Record<string, unknown>[]).flatMap((r) => Object.values(r).filter((v): v is string => typeof v === 'string' && v !== '')));
+	};
+	const whoIs = async (cookie: string) => (await createAuth(held.env as never).api.getSession({ headers: new Headers({ cookie }) }))?.user.id ?? null;
+	const NAME = 'better-auth.session_token';
+
+	test('DB の中の値だけでは、だれのアカウントにもログインできない。本人の Cookie では入れる', async () => {
+		expect(await comeBack('google', (await press('google', OPEN, agree)) as URL, OPEN, 'SUB777')).toBe('/watashi');
+		const real = jar.get(NAME)!;
+		expect(await whoIs(`${NAME}=${encodeURIComponent(real)}`)).not.toBeNull();
+
+		const values = [...new Set(everyText())];
+		const [{ token }] = rows('SELECT token FROM session');
+		expect(values).toContain(token);
+		// Cookie は「トークン.署名」。署名には BETTER_AUTH_SECRET が要り、DB にはない
+		expect(real.startsWith(`${token}.`)).toBe(true);
+		const sign = (secret: string) => createHmac('sha256', secret).update(token).digest('base64');
+		const forged = [...values, `${token}.`, ...values.map((v) => `${token}.${v}`), ...values.filter((v) => v.length > 8).map((v) => `${token}.${sign(v)}`)];
+		for (const value of forged) for (const name of [NAME, `__Secure-${NAME}`]) expect(await whoIs(`${name}=${encodeURIComponent(value)}`), value.slice(0, 80)).toBeNull();
+		// 署名の作り方が合っていること（秘密の値があれば作れてしまう。DB と同時に漏らさない）
+		expect(await whoIs(`${NAME}=${encodeURIComponent(`${token}.${sign(String(held.env.BETTER_AUTH_SECRET))}`)}`)).not.toBeNull();
+	});
+
+	test.each(['google', 'line'] as const)('提供元の番号、ブラウザの情報、IP アドレスは、どの表にも残らない（%s）', async (p) => {
+		for (let i = 0; i < 2; i++) expect(await comeBack(p, (await press(p, OPEN, agree)) as URL, OPEN, 'SUB777')).toBe('/watashi');
+		const all = everyText().join('\n').toLowerCase();
+		for (const secret of ['sub777', 'ua-himitsu', '203.0.113.1', '127.0.0.1']) expect(all.includes(secret), secret).toBe(false);
+		expect(rows('SELECT DISTINCT user_agent AS a FROM session')).toEqual([{ a: null }]);
+	});
+
+	test('同じ番号でも、提供元が違えば、別の値になる。秘密の値がなければ、登録もログインもしない', async () => {
+		for (const p of ['google', 'line'] as const) await comeBack(p, (await press(p, OPEN, agree)) as URL, OPEN, 'SUB777');
+		expect(new Set(rows('SELECT account_id AS a FROM account').map((r: { a: string }) => r.a)).size).toBe(2);
+		const before = rows('SELECT count(*) AS n FROM user');
+		const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+		for (const missing of [undefined, '', 'short']) {
+			held.env.ACCOUNT_ID_SECRET = missing;
+			const to = (await press('google', OPEN, agree)) as URL;
+			await expect(comeBack('google', to, OPEN, 'NEW888'), String(missing)).rejects.toThrow(/ACCOUNT_ID_SECRET/);
+		}
+		quiet.mockRestore();
+		expect(rows('SELECT count(*) AS n FROM user')).toEqual(before);
+	});
+
+	test('番号の形が違う応答では、登録しない（信頼の境界）', async () => {
+		const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+		for (const sub of ['', 5, null, undefined, { a: 1 }]) {
+			expect(await comeBack('google', (await press('google', OPEN, agree)) as URL, OPEN, sub as string), String(sub)).toMatch(/^\/login\?error=/);
+		}
+		quiet.mockRestore();
+		expect(people()).toEqual([]);
 	});
 });

@@ -94,8 +94,10 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
    npx wrangler secret put LINE_CLIENT_ID --env staging
    npx wrangler secret put LINE_CLIENT_SECRET --env staging
    npx wrangler secret put CONTACT_TO --env staging
+   openssl rand -base64 32 | npx wrangler secret put ACCOUNT_ID_SECRET --env staging
    ```
 
+   - `ACCOUNT_ID_SECRET` は、でたらめな値を作って、そのまま入れる（聞かれない）。**B1 のデプロイの前に要る**。ないと、デプロイが止まる。あとで替えると、ステージングで登録した人は入れなくなる
    - `CONTACT_TO` は、Cloudflare の Email Routing で「確認済み」の宛先
 3. **成功**：1つごとに `Success! Uploaded secret …`
 4. **失敗したとき**：出た文（値は貼らない）
@@ -216,7 +218,7 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
    そのあと、課題を書く、「わかる」を押す、窓口から1通送る。Claude が D1 を読み、設計書の10の表を埋める
 3. **成功**
    - 2回目のログインで、同じ表示名になる
-   - `account` のトークンの列と `session.ip_address` が空
+   - `account` のトークンの列、`session.ip_address`、`session.user_agent` が空。`account.account_id` が `h1-` で始まる（提供元の番号が残っていない）
    - 窓口のメールが Gmail に届き、返信先が、入れたアドレスになっている
 4. **失敗したとき**：止まった画面の画像と、そのときの URL の `?` より前
 
@@ -286,7 +288,9 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
    pnpm launch:secrets -- --out ~/.osrippo/production.json
    ```
 
-   できたファイルを開き、空の値を埋める：`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`LINE_CLIENT_ID`、`LINE_CLIENT_SECRET`、`TURNSTILE_SECRET_KEY`、`CONTACT_TO`。`BETTER_AUTH_URL`（`https://os-rippo.jp`）、`BETTER_AUTH_SECRET`、`IP_HASH_SECRET`、`MIRROR_TOKEN` の4つは埋まっている。**中身をチャットに貼らない**
+   できたファイルを開き、空の値を埋める：`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`LINE_CLIENT_ID`、`LINE_CLIENT_SECRET`、`TURNSTILE_SECRET_KEY`、`CONTACT_TO`。`BETTER_AUTH_URL`（`https://os-rippo.jp`）、`BETTER_AUTH_SECRET`、`ACCOUNT_ID_SECRET`、`IP_HASH_SECRET`、`MIRROR_TOKEN` の5つは埋まっている。**中身をチャットに貼らない**
+
+   **`ACCOUNT_ID_SECRET` の値を、パスワード管理ソフトに控える**（ほかの値も、一緒に控えておくとよい）。Cloudflare に入れたあとは読み出せず、なくすと、Worker を作り直したときに、**登録した人が全員、元のアカウントに入れなくなる**
 3. **成功**：`pnpm launch:secrets -- --check ~/.osrippo/production.json` で「空の名前：なし」と出る（値は出ない）
 4. **失敗したとき**：出た**名前**だけ
 
@@ -305,7 +309,7 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 3. **成功**：当てた件数が `drizzle/` の SQL のファイルの数と同じで、`laws` が3行、取り込みとデプロイが終わり、`https://os-rippo.jp` が開く
 4. **失敗したとき**：止まった命令と、出た文。**何も消さずに**、Claude と相談する。D1 を消して作り直すと決めたら、ID が変わるので、C1 と、ID を入れる PR からやり直す
 
-終わったら、`MIRROR_TOKEN` を自宅サーバーの設定に写し、`~/.osrippo/production.json` を消す。
+終わったら、`MIRROR_TOKEN` を自宅サーバーの設定に写し、**`ACCOUNT_ID_SECRET` がパスワード管理ソフトにあることを見てから**、`~/.osrippo/production.json` を消す。
 
 ### C6. 転送を作る（ユーザー）
 
