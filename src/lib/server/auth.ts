@@ -144,7 +144,7 @@ export function authOptions(env: AuthEnv) {
 						return {
 							data: {
 								...data,
-								// 提供元の画像は保存しない（mapProfileToUser でも外しているが、念のためここでも）
+								// 提供元の画像は保存しない（identityOf でも外しているが、念のためここでも）
 								image: null,
 								// 表示名は「参加者」＋6桁。重なったら振り直す（docs/spec/23.md 決めたこと1）
 								name: await pickDisplayName(async (name) =>

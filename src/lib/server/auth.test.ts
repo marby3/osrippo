@@ -304,7 +304,7 @@ describe('Issue #254：DB が流出しても、ログインや本人の特定に
 		expect(rows('SELECT DISTINCT user_agent AS a FROM session')).toEqual([{ a: null }]);
 	});
 
-	test('同じ番号でも、提供元と秘密の値が違えば、別の値になる。秘密の値がなければ、登録もログインもしない', async () => {
+	test('同じ番号でも、提供元が違えば、別の値になる。秘密の値がなければ、登録もログインもしない', async () => {
 		for (const p of ['google', 'line'] as const) await comeBack(p, (await press(p, OPEN, agree)) as URL, OPEN, 'SUB777');
 		expect(new Set(rows('SELECT account_id AS a FROM account').map((r: { a: string }) => r.a)).size).toBe(2);
 		const before = rows('SELECT count(*) AS n FROM user');

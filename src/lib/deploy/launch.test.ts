@@ -204,6 +204,10 @@ describe('launch:secrets', () => {
 		writeFileSync(path, JSON.stringify(filled()));
 		const ok = run('secrets', '--check', path);
 		expect([ok.status, ok.shown.includes('空の名前：なし')]).toEqual([0, true]);
+		// 短いと、デプロイのあとで全員のログインが失敗する（domain/auth.ts）
+		writeFileSync(path, JSON.stringify({ ...filled(), ACCOUNT_ID_SECRET: 'mijikai' }));
+		const short = run('secrets', '--check', path);
+		expect([short.status, short.shown.includes('ACCOUNT_ID_SECRET'), short.shown.includes('mijikai')]).toEqual([1, true, false]);
 		writeFileSync(path, '{"GOOGLE_CLIENT_SECRET": himitsu-2}');
 		const broken = run('secrets', '--check', path);
 		expect(broken.status).toBe(1);
