@@ -1,4 +1,5 @@
 // ログインの決まり（設計書 docs/spec/23.md）。DB にも画面にも触れない
+import { hmacHex } from './hmac';
 
 /**
  * ログインのあとに戻るパス。自サイトの中だけを許し、それ以外は "/"（決めたこと6）。
@@ -24,9 +25,30 @@ export const lineLoginOpen = (value: string | undefined): boolean => value === '
 /** 新しい登録を止めているか（wrangler secret put で入れる SIGNUP_CLOSED。設計書 docs/spec/230.md の4）。"1" のときだけ */
 export const signupClosed = (value: string | undefined): boolean => value === '1';
 
+/** ID トークンの sub（提供元の利用者の番号）。形が違えば null。署名は確かめない（提供元から TLS で直に受け取るため。Better Auth と同じ） */
+export function subjectOf(idToken: string | undefined): string | null {
+	try {
+		const payload = (idToken ?? '').split('.')[1].replaceAll('-', '+').replaceAll('_', '/');
+		const { sub } = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload), (c) => c.charCodeAt(0)))) as { sub?: unknown };
+		return typeof sub === 'string' && sub.trim() ? sub : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * 提供元の番号の代わりに保存する値（Issue #254。設計書 docs/spec/254.md）。DB が流出しても、ほかのサービスの利用者と結び付けられない。
+ * 提供元も混ぜるので、同じ番号でも提供元ごとに違う。頭の h1 は作り方の番号（変えるときに見分けるため）。
+ * 秘密の値をなくすか替えると、だれも元のアカウントに入れなくなる
+ */
+export async function accountKey(secret: string | undefined, provider: Provider, sub: string): Promise<string> {
+	if (!secret || secret.length < 32) throw new Error('ACCOUNT_ID_SECRET がないか、短すぎます');
+	return `h1-${await hmacHex(secret, `${provider}:${sub}`)}`;
+}
+
 /**
  * 提供元のプロフィールから利用者を作る（決めたこと1・2・4）。
- * 名前・メール・画像は使わない。メールは提供元ごとに分ける。表示名は作るときに pickDisplayName で振る
+ * sub には、提供元の番号そのものではなく accountKey の値を渡す。名前・メール・画像は使わない。メールは提供元ごとに分ける。表示名は作るときに pickDisplayName で振る
  */
 export function profileToUser<P extends { sub: string }>(provider: Provider, profile: P) {
 	// 提供元から届く値なので、型を信じず確かめる。sub がないと別の人とメールが重なる

@@ -8,6 +8,7 @@ const random = () => randomBytes(32).toString('base64url');
 const TEMPLATE = {
 	BETTER_AUTH_URL: () => SITE,
 	BETTER_AUTH_SECRET: random,
+	ACCOUNT_ID_SECRET: random,
 	GOOGLE_CLIENT_ID: () => '',
 	GOOGLE_CLIENT_SECRET: () => '',
 	LINE_CLIENT_ID: () => '',

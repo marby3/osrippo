@@ -2,6 +2,8 @@
 # 本番とステージングは wrangler secret put で入れる
 BETTER_AUTH_URL=http://localhost:5173
 BETTER_AUTH_SECRET=
+# 提供元の番号をハッシュにする（32文字以上。docs/spec/254.md）
+ACCOUNT_ID_SECRET=
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 LINE_CLIENT_ID=

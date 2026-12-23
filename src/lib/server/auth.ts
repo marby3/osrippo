@@ -2,13 +2,13 @@
 import { getRequestEvent } from '$app/server';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { APIError } from 'better-auth/api';
-import type { LineIdTokenPayload as LineProfile } from 'better-auth/social-providers';
+import type { GoogleProfile, LineIdTokenPayload as LineProfile } from 'better-auth/social-providers';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../db/schema';
-import { lineLoginOpen, pickDisplayName, profileToUser, signupClosed, withoutTokens } from '../domain/auth';
+import { accountKey, lineLoginOpen, pickDisplayName, profileToUser, signupClosed, subjectOf, withoutTokens, type Provider } from '../domain/auth';
 import { AGREEMENT_VERSION, isCurrentAgreement } from '../domain/agreement';
 import { inviteRequired, normalizeInviteCode } from '../domain/invites';
 import { recordAgreement } from './agreements';
@@ -21,6 +21,8 @@ export type AuthEnv = {
 	DB: D1Database;
 	BETTER_AUTH_URL: string;
 	BETTER_AUTH_SECRET: string;
+	/** 提供元の番号をハッシュにする秘密の値（docs/spec/254.md）。なくすと、だれも入れなくなる */
+	ACCOUNT_ID_SECRET: string;
 	GOOGLE_CLIENT_ID: string;
 	GOOGLE_CLIENT_SECRET: string;
 	LINE_CLIENT_ID: string;
@@ -64,6 +66,16 @@ function currentEvent() {
 	}
 }
 
+/** 提供元から戻った人。Better Auth には、提供元の番号の代わりに accountKey の値だけを渡す。形が違えば null（ログインの画面に戻る） */
+async function identityOf<Profile>(env: AuthEnv, provider: Provider, idToken: string | undefined) {
+	const sub = subjectOf(idToken);
+	if (sub === null) return null;
+	const key = await accountKey(env.ACCOUNT_ID_SECRET, provider, sub);
+	// data は、Better Auth が account_id にする sub だけを読む
+	const { image: _, ...person } = profileToUser(provider, { sub: key });
+	return { user: person, data: { sub: key } as Profile };
+}
+
 export function authOptions(env: AuthEnv) {
 	const db = drizzle(env.DB, { schema });
 	// 招待コードの読み書き（server/invites.ts は schema なしの Db を受け取る）
@@ -76,7 +88,8 @@ export function authOptions(env: AuthEnv) {
 			provider: 'sqlite',
 			schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification }
 		}),
-		// 頼む権限は、使うものだけにする（docs/spec/230.md の1）。使うのは ID トークンの sub だけで、名前・メール・画像は読まない
+		// 頼む権限は、使うものだけにする（docs/spec/230.md の1）。使うのは ID トークンの sub だけで、名前・メール・画像は読まない。
+		// sub もそのまま渡さず、ハッシュにしてから Better Auth に渡す（identityOf）。Better Auth はこの値で account を探し、保存する
 		socialProviders: {
 			google: {
 				clientId: env.GOOGLE_CLIENT_ID,
@@ -84,7 +97,7 @@ export function authOptions(env: AuthEnv) {
 				// Google の説明では、openid のほかに profile か email のどちらかを入れる決まり
 				disableDefaultScope: true,
 				scope: ['openid', 'profile'],
-				mapProfileToUser: (profile) => profileToUser('google', profile)
+				getUserInfo: ({ idToken }) => identityOf<GoogleProfile>(env, 'google', idToken)
 			},
 			// 隠しているあいだは提供元ごと外す（始めることも、LINE から戻ることもできない）
 			...(lineLoginOpen(env.LINE_LOGIN) && {
@@ -94,7 +107,7 @@ export function authOptions(env: AuthEnv) {
 					// email は、チャネルごとに LINE への申請が要る
 					disableDefaultScope: true,
 					scope: ['openid'],
-					mapProfileToUser: (profile: LineProfile) => profileToUser('line', profile)
+					getUserInfo: ({ idToken }: { idToken?: string }) => identityOf<LineProfile>(env, 'line', idToken)
 				}
 			})
 		},
@@ -159,6 +172,8 @@ export function authOptions(env: AuthEnv) {
 					}
 				}
 			},
+			// ブラウザの情報は使わないので、保存しない（docs/spec/254.md）
+			session: { create: { before: async (data) => ({ data: { ...data, userAgent: null } }) } },
 			account: {
 				create: { before: async (data) => ({ data: withoutTokens(data) }) },
 				update: { before: async (data) => ({ data: withoutTokens(data) }) }

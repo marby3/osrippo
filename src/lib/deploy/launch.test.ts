@@ -163,17 +163,17 @@ describe('launch:seed --from（手元で取り込んだ D1 から、読める法
 describe('launch:secrets', () => {
 	const filled = () => ({ ...JSON.parse(secretsTemplate()), GOOGLE_CLIENT_ID: 'himitsu-1', GOOGLE_CLIENT_SECRET: 'himitsu-2', LINE_CLIENT_ID: 'himitsu-3', LINE_CLIENT_SECRET: 'himitsu-4', TURNSTILE_SECRET_KEY: 'himitsu-5', CONTACT_TO: 'himitsu-6@example.test' });
 
-	test('ひな形は、作れる4つを埋めて、残りの6つを空にする。毎回違う値になる', () => {
+	test('ひな形は、作れる5つを埋めて、残りの6つを空にする。毎回違う値になる', () => {
 		const [a, b] = [JSON.parse(secretsTemplate()), JSON.parse(secretsTemplate())];
 		expect(Object.keys(a)).toEqual([...SECRET_NAMES]);
 		expect(Object.keys(a).filter((k) => a[k] === '')).toEqual(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'LINE_CLIENT_ID', 'LINE_CLIENT_SECRET', 'TURNSTILE_SECRET_KEY', 'CONTACT_TO']);
 		expect(a.BETTER_AUTH_URL).toBe('https://os-rippo.jp');
-		const made = ['BETTER_AUTH_SECRET', 'IP_HASH_SECRET', 'MIRROR_TOKEN'];
+		const made = ['BETTER_AUTH_SECRET', 'ACCOUNT_ID_SECRET', 'IP_HASH_SECRET', 'MIRROR_TOKEN'];
 		for (const k of made) {
 			expect(Buffer.from(a[k], 'base64url').length, k).toBeGreaterThanOrEqual(32);
 			expect(a[k], k).not.toBe(b[k]);
 		}
-		expect(new Set(made.map((k) => a[k])).size).toBe(3);
+		expect(new Set(made.map((k) => a[k])).size).toBe(4);
 	});
 
 	test('名前の一覧は、本番の設定で必ず要るものと同じ', () => {
