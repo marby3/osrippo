@@ -16,6 +16,7 @@ import { adjustmentOf, adjustmentRowOf, applySession, ifPlacesOf, importReal, no
 import type { BatchDb, Db } from './law';
 import { notifyBillOutcomes } from './notifications';
 import { countedCondition, inVote, tallyVotes } from './votes';
+import { logFailure } from './log';
 
 /** 本案より先に採決した修正案のうち、結果のページに並べる数 */
 const AMENDMENT_ROWS = 50;
@@ -123,7 +124,7 @@ export async function settleSession(db: BatchDb, session: Session, previous: Ses
 			participants.set(bill.committeeId, n);
 			await settleBill(db, session, bill.id, n, baseline, now);
 		} catch (e) {
-			console.error(e);
+			logFailure(`法案 ${bill.id} の結果を出せませんでした（会期 ${session.key}）`, e);
 			failed.push(bill.id);
 			causes.push(e);
 		}
@@ -141,7 +142,7 @@ export async function settleOnRead(db: BatchDb, session: Session, previous: Sess
 	try {
 		await settleSession(db, session, previous, now, minutes);
 	} catch (e) {
-		console.error(e);
+		logFailure('読むときの会期の処理に失敗しました', e);
 	}
 }
 
@@ -233,7 +234,7 @@ export async function runSessionEnd(db: BatchDb, now: number) {
 			const done = await settleSession(db, session, sessionAt(session.startsAt - 1, null), now, null);
 			if (session.key === last.key) lastDone = done;
 		} catch (e) {
-			console.error(e);
+			logFailure(`会期 ${session.key} を処理できませんでした`, e);
 			causes.push(e);
 		}
 	}

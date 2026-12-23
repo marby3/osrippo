@@ -39,7 +39,7 @@ describe('書き出す先', () => {
 		for (const inside of ['/repo', '/repo/x', '/repo/..x', '/repo/..x/y', '/repo/...', '/repo/x/../y']) expect(isOutside('/repo', inside), inside).toBe(false);
 		for (const outside of ['/', '/other', '/repo-2', '/repo/../other', '/..repo']) expect(isOutside('/repo', outside), outside).toBe(true);
 
-		symlinkSync(root, join(dir, 'link'));
+		symlinkSync(root, join(dir, 'link'), 'junction');
 		// ほかの作業ツリー（.git がファイル）と、ふつうのリポジトリ
 		mkdirSync(join(dir, 'tree'));
 		writeFileSync(join(dir, 'tree/.git'), 'gitdir: x');
@@ -176,9 +176,9 @@ describe('launch:secrets', () => {
 		expect(new Set(made.map((k) => a[k])).size).toBe(3);
 	});
 
-	test('名前の一覧は、ステージングで必ず要るものと MIRROR_TOKEN', () => {
+	test('名前の一覧は、本番の設定で必ず要るものと同じ', () => {
 		const { config } = ts.parseConfigFileTextToJson('wrangler.jsonc', readFileSync(join(root, 'wrangler.jsonc'), 'utf8'));
-		expect([...SECRET_NAMES].sort()).toEqual([...config.env.staging.secrets.required, 'MIRROR_TOKEN'].sort());
+		expect([...SECRET_NAMES].sort()).toEqual([...config.env.production.secrets.required].sort());
 	});
 
 	test('確かめは、空、足りない、形の違うものを、名前だけで知らせる', () => {

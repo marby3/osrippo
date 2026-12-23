@@ -15,6 +15,7 @@ import { fields, insertContent, savedBill, type DraftInput } from './bills';
 import { refuse, type Actor } from './issues';
 import { articlesOfRevision, currentRevision, type BatchDb, type Db } from './law';
 import { billMembers, notify, notifyProposed } from './notifications';
+import { logFailure } from './log';
 
 const JST = 9 * 60 * 60 * 1000;
 const DELETED: Paragraph[] = [{ num: '1', text: '削除', items: [] }];
@@ -329,11 +330,11 @@ export async function notifyConflicts(db: Db, now: number): Promise<void> {
 				const reasons = await Promise.all(contents.map((l) => conflictOf(db, bill.id, l)));
 				if (reasons.some((r) => r !== null)) await notify(db, billMembers(bill.id), 'bill_conflict', bill.id, bill.rev, now);
 			} catch (e) {
-				console.error(e);
+				logFailure(`法案 ${bill.id} の条文のぶつかりを調べられませんでした`, e);
 			}
 		}
 	} catch (e) {
-		console.error(e);
+		logFailure('条文のぶつかりを調べられませんでした', e);
 	}
 }
 
@@ -474,7 +475,7 @@ export async function importReal(db: BatchDb, session: Session, now: number, law
 			await importLaw(db, session, id, lastDay, now);
 			await db.insert(ifImportRuns).values({ sessionKey: session.key, lawId: id, createdAt: now }).onConflictDoNothing();
 		} catch (e) {
-			console.error(e);
+			logFailure(`法令 ${id} の現実の改正を取り込めませんでした`, e);
 			causes.push(e);
 		}
 	}

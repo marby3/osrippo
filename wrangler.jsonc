@@ -83,9 +83,54 @@
 			"vars": {
 				// Turnstile のサイトキー（公開してよい値）。ウィジェット osrippo-staging（osrippo-staging.marbyxmax10.workers.dev だけ）
 				"TURNSTILE_SITE_KEY": "0x4AAAAAAF4cryiiv6FIHZHg",
-				// 検索に載せない（Issue #156）。すべての応答に X-Robots-Tag: noindex, nofollow を付ける。本番には置かない
+				// 検索に載せない（Issue #156）。すべての応答に X-Robots-Tag: noindex, nofollow を付ける。本番は、下のとおり日時を書く
 				"NOINDEX": "1",
 				"LINE_LOGIN": "1"
+			},
+			"triggers": {
+				"crons": ["1 15 * * *"]
+			}
+		},
+		// 本番（Issue #203。設計書 docs/spec/203.md の4、手順は docs/launch.md）。出すのは、毎回、運営者の確認のあと
+		"production": {
+			// 出す前に、下の仮の値が残っていないかなどを見て、だめなら止まる。手で wrangler deploy を流しても走る
+			"build": {
+				"command": "node node_modules/tsx/dist/cli.mjs scripts/check-production.ts"
+			},
+			"d1_databases": [
+				{
+					"binding": "DB",
+					"database_name": "osrippo-production",
+					// 仮の値。D1 を作ったら入れる（秘密ではない）
+					"database_id": "00000000-0000-0000-0000-000000000000",
+					"migrations_dir": "drizzle"
+				}
+			],
+			"routes": [{ "pattern": "os-rippo.jp", "custom_domain": true }],
+			// 別の URL で開くと、ログインの戻り先と合わない。書かないと、上の true を引き継ぐ
+			"workers_dev": false,
+			"preview_urls": false,
+			"send_email": [
+				{
+					"name": "CONTACT_EMAIL",
+					"allowed_sender_addresses": ["noreply@os-rippo.jp"]
+				}
+			],
+			// ステージングの一覧と、公開ミラーの MIRROR_TOKEN
+			"secrets": {
+				"required": ["BETTER_AUTH_URL", "BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LINE_CLIENT_ID", "LINE_CLIENT_SECRET", "TURNSTILE_SECRET_KEY", "IP_HASH_SECRET", "CONTACT_TO", "MIRROR_TOKEN"]
+			},
+			"vars": {
+				// 仮の値。Turnstile のウィジェット osrippo-production を作ったら入れる（公開してよい値）
+				"TURNSTILE_SITE_KEY": "undecided",
+				// 一般公開の時刻まで、検索に載せない。時刻が来れば、デプロイなしで外れる
+				"NOINDEX": "2027-01-01T00:00:00+09:00",
+				"LINE_LOGIN": "1"
+			},
+			// console に書いたものだけを残す。invocation_logs は、開いた URL などが残るので入れない
+			"observability": {
+				"enabled": true,
+				"logs": { "invocation_logs": false }
 			},
 			"triggers": {
 				"crons": ["1 15 * * *"]

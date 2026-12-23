@@ -8,6 +8,7 @@ import { issues, LAW_REF_KINDS, lawRefs, laws, lawRevisions, posts, provisions, 
 import { articleBodyText, articleLabel, compareNum, type Paragraph } from '../domain/law';
 import { lawNameTable, lawRefNames, lawRefTargets, type LawNameHit, type LawRefIndex } from '../domain/law/refs';
 import { currentRevision, type Db } from './law';
+import { logFailure } from './log';
 
 /** 列の値が、JSON の配列のどれかに当たる（値の数が多くても、渡す値は1つ。D1 の1文の値は100個まで） */
 const inJson = (column: SQLiteColumn, values: string[]): SQL => sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(values)}))`;
@@ -23,7 +24,7 @@ export async function lawRefsFor(db: Db, texts: string[]): Promise<LawRefIndex |
 	try {
 		return await findLawRefs(db, texts);
 	} catch (e) {
-		console.error('本文の条へのリンクを作れませんでした', e);
+		logFailure('本文の条へのリンクを作れませんでした', e);
 		return undefined;
 	}
 }
@@ -116,7 +117,7 @@ export async function articlesTouchedBy(db: Db, texts: string[]): Promise<Articl
 	try {
 		return (await articlesTouched(db, [texts]))[0];
 	} catch (e) {
-		console.error('本文が触れている条を引けませんでした', e);
+		logFailure('本文が触れている条を引けませんでした', e);
 		return [];
 	}
 }
@@ -132,7 +133,7 @@ export async function saveLawRefs(db: Db, kind: LawRefKind, refId: number, refs:
 	try {
 		await insertLawRefs(db, kind, refId, refs);
 	} catch (e) {
-		console.error('本文が触れている条を入れられませんでした', e);
+		logFailure('本文が触れている条を入れられませんでした', e);
 	}
 }
 
