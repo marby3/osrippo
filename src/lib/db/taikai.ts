@@ -1,6 +1,7 @@
 // 退会の SQL を作る（Issue #231 基準6。設計書 docs/spec/231-b.md の W〜FF、手順は docs/taikai.md）。DB にはつながない。
 // 流すのは運営者が手で行う。書き出すのは scripts/taikai-sql.ts。
 // user の行は消さず、だれのものでもない行に変える（行1）。公開の数に入る評価や「わかる」は、つながりのない行（行2）へ移す。
+import { WITHDRAWN_EMAIL } from '../domain/auth';
 import { sessionAt } from '../domain/session';
 import { literal } from './seed';
 
@@ -174,15 +175,17 @@ function remaining(steps: Step[]): string {
 /** どれも済んでいる条件 */
 const allDone = (steps: Step[]) => steps.flatMap((s) => (s.left ? [`NOT EXISTS (${s.left.sql})`] : [])).join(' AND ');
 
-const headerOf = (what: string, v: Who, deadline: number, withdrawnAt?: number) =>
+/** deadline が null なら、流し直し用（もとの期限は過ぎている） */
+const headerOf = (what: string, v: Who, deadline: number | null, withdrawnAt?: number) =>
 	[
 		`-- ${what}。作り方と流し方は docs/taikai.md`,
 		`-- 対象（内部の番号）：${v.user}`,
 		`-- 本人の確かめ：${v.identity === 'login' ? 'ログイン中の送信' : '記録との照らし合わせ'}`,
 		`-- 作った時刻：${jst(v.madeAt)}（日本時間）`,
 		...(withdrawnAt === undefined ? [] : [`-- 退会の時刻：${jst(withdrawnAt)}（日本時間）`]),
-		`-- 流す期限：${jst(deadline)}（日本時間）より前。まだ1文も流していなければ、過ぎたら作り直す`,
-		'-- 途中で止まったら、期限を過ぎていても、同じファイルをもう一度流す（作り直さない）',
+		...(deadline === null
+			? ['-- 流し直し用（前と同じ退会の時刻で作ったもの）。期限はない。途中で止まったら、同じファイルをもう一度流す']
+			: [`-- 流す期限：${jst(deadline)}（日本時間）より前。まだ1文も流していなければ、過ぎたら作り直す`, '-- 途中で止まったら、期限を過ぎていても、同じファイルをもう一度流す（作り直さない）']),
 		'-- 流す前に、運営者の確認を取る'
 	].join('\n');
 
@@ -194,6 +197,9 @@ const targetCheck = (v: Who, u: string) => ({
 			: '対象の人。1件で、本人の答えと記録を照らし合わせた人と同じこと（控えの内部の番号と比べる。メールの件名や本文の名前は、証拠にしない）',
 	sql: `SELECT id, name, role, datetime(created_at / 1000, 'unixepoch', '+9 hours') AS registered FROM user WHERE id = ${u}`
 });
+
+/** 控えの表がないと、1回目の1文目で止まる */
+const tableCheck = { what: '0件であること。あれば、マイグレーション 0044_verified_speakers がまだ当たっていない。当ててから進める', sql: "SELECT 'verified_speakers' AS nai WHERE NOT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'verified_speakers')" };
 
 /** 本人に伝えることを調べる SELECT（docs/taikai.md の3）。sessionKey は、いまの会期 */
 const effectsOf = (v: Who, u: string, now: number) => {
@@ -211,13 +217,13 @@ const effectsOf = (v: Who, u: string, now: number) => {
 export function shirabeSql(v: Who): TaikaiSql {
 	checkWho(v);
 	const u = literal(v.user);
-	return { header: headerOf('退会の前に調べる SELECT（何も変えない）', v, sessionAt(v.madeAt, null).endsAt), before: [targetCheck(v, u), ...effectsOf(v, u, v.madeAt)], statements: [], after: [] };
+	return { header: headerOf('退会の前に調べる SELECT（何も変えない）', v, sessionAt(v.madeAt, null).endsAt), before: [targetCheck(v, u), tableCheck, ...effectsOf(v, u, v.madeAt)], statements: [], after: [] };
 }
 
 export function taikaiSql(v: TaikaiInput): TaikaiSql {
 	const { session, next, deadline } = check(v);
-	const header = headerOf(`退会の SQL（${v.step}回目。全部で2回）`, v, deadline, v.withdrawnAt);
-	const steps = firstSteps(v, session.key, next.endsAt);
+	const header = headerOf(`退会の SQL（${v.step}回目。全部で2回）`, v, v.step === 1 && v.retry ? null : deadline, v.withdrawnAt);
+	const steps = firstSteps(v, next.endsAt);
 	return { header, ...(v.step === 1 ? first(v, steps) : second(v, steps, session.key, next.key)) };
 }
 
@@ -225,7 +231,7 @@ export function taikaiSql(v: TaikaiInput): TaikaiSql {
  * どこまで済んだかの印。user.email の頭に付ける（架空のアドレスなので、ほかに使う所がない）。
  * a：1回目の途中 → b：1回目が全部済んだ → c：2回目の途中 → d：2回目が全部済んだ
  */
-const MARK = { started: 'taikai-a-', first: 'taikai-b-', moving: 'taikai-c-', done: 'taikai-d-' } as const;
+const MARK = { started: `${WITHDRAWN_EMAIL}a-`, first: `${WITHDRAWN_EMAIL}b-`, moving: `${WITHDRAWN_EMAIL}c-`, done: `${WITHDRAWN_EMAIL}d-` } as const;
 const marked = (u: string, ...marks: string[]) => `EXISTS (SELECT 1 FROM user m WHERE m.id = ${u} AND (${marks.map((m) => `m.email LIKE '${m}%'`).join(' OR ')}))`;
 /** 印を次に進める文。steps が全部済んでいるときだけ動く */
 const advance = (u: string, from: string, to: string, what: string, conditions: string): Step => ({
@@ -237,7 +243,7 @@ const advance = (u: string, from: string, to: string, what: string, conditions: 
 const unfinished = (column: string) => `EXISTS (SELECT 1 FROM bills b WHERE b.id = ${column} AND b.status IN ('draft', 'proposed') AND NOT EXISTS (SELECT 1 FROM bill_results r WHERE r.bill_id = b.id))`;
 
 /** 1回目の文。ログインと、本人につながるものを消す。票と行動の記録は、会期の結果が出るまで残す */
-function firstSteps(v: TaikaiInput, sessionKey: string, until: number): Step[] {
+function firstSteps(v: TaikaiInput, until: number): Step[] {
 	const u = literal(v.user);
 	const at = v.withdrawnAt;
 	const gone = literal(GONE);
@@ -252,13 +258,17 @@ function firstSteps(v: TaikaiInput, sessionKey: string, until: number): Step[] {
 		sql: `UPDATE ${table} SET ${set} WHERE user_id = ${u} AND ${dirty}${extra} AND ${open}`,
 		left: { what, sql: `SELECT 1 FROM ${table} WHERE user_id = ${u} AND ${dirty}` }
 	});
-	const running = (c: string) => `${c}.user_id = ${u} AND ${c}.session_key = ${literal(sessionKey)} AND NOT EXISTS (SELECT 1 FROM chair_elections e WHERE e.committee_id = ${c}.committee_id AND e.session_key = ${c}.session_key)`;
+	/** 確定の前の立候補。確定が遅れている前の会期の分も入れる（残すと、いない人が委員長になりうる） */
+	const running = (c: string) => `${c}.user_id = ${u} AND NOT EXISTS (SELECT 1 FROM chair_elections e WHERE e.committee_id = ${c}.committee_id AND e.session_key = ${c}.session_key)`;
 	const votesForMe = `candidate_id IN (SELECT c.id FROM chair_candidates c WHERE ${running('c')})`;
 
+	/** 本人が提出した法案 */
+	const own = (column: string) => `EXISTS (SELECT 1 FROM bills o WHERE o.id = ${column} AND o.user_id = ${u})`;
+
 	const speakers = 'INSERT INTO verified_speakers (user_id, kind, display_name, field, granted_at, expires_at, revoked_at, withdrawn_at)';
-	/** 控えのない、いまの認証と前の認証 */
+	/** 控えのない、いまの認証と前の認証。いまの認証の控えには期限が入る。期限の一致は見ない（あとで延長されると、進まなくなるため） */
 	const noRecord = {
-		current: `SELECT 1 FROM user_verifications c WHERE c.user_id = ${u} AND NOT EXISTS (SELECT 1 FROM verified_speakers s WHERE s.user_id = c.user_id AND s.kind = c.kind AND s.granted_at = c.granted_at AND s.expires_at = c.expires_at)`,
+		current: `SELECT 1 FROM user_verifications c WHERE c.user_id = ${u} AND NOT EXISTS (SELECT 1 FROM verified_speakers s WHERE s.user_id = c.user_id AND s.kind = c.kind AND s.granted_at = c.granted_at AND s.expires_at IS NOT NULL)`,
 		past: `SELECT 1 FROM user_verification_logs l WHERE l.user_id = ${u} AND l.action = 'grant' AND NOT EXISTS (SELECT 1 FROM verified_speakers s WHERE s.user_id = l.user_id AND s.kind = l.kind AND s.granted_at = l.created_at)`
 	};
 	/** 控えができるまで、氏名を消さない */
@@ -267,7 +277,7 @@ function firstSteps(v: TaikaiInput, sessionKey: string, until: number): Step[] {
 	const steps: Step[] = [
 		// 議員・有識者の控え。氏名を消す前に、DB の中の値を写す（FF）。いまの認証 → 前の認証の順
 		{
-			sql: `${speakers} SELECT user_id, kind, display_name, field, granted_at, expires_at, revoked_at, ${at} FROM user_verifications WHERE user_id = ${u} AND display_name <> ${gone} AND ${open} ON CONFLICT DO NOTHING`,
+			sql: `${speakers} SELECT user_id, kind, display_name, field, granted_at, expires_at, revoked_at, ${at} FROM user_verifications WHERE user_id = ${u} AND display_name <> ${gone} AND ${open} ON CONFLICT (user_id, kind, display_name, granted_at) DO UPDATE SET expires_at = excluded.expires_at, revoked_at = excluded.revoked_at`,
 			left: { what: '控え（いまの認証）', sql: noRecord.current }
 		},
 		{
@@ -307,11 +317,12 @@ function firstSteps(v: TaikaiInput, sessionKey: string, until: number): Step[] {
 			left: { what: '立候補', sql: `SELECT 1 FROM chair_candidates WHERE ${running('chair_candidates')}` }
 		},
 		change('toben_events', 'これからの答弁イベント', `cancelled_at = ${at}`, `cancelled_at IS NULL AND ends_at > ${at}`),
-		// 結果の出ていない法案の共同提出者から抜ける（撤回や統合の同意が、そろわなくならないように）
+		// 結果の出ていない法案の共同提出者から抜ける（撤回や統合の同意が、そろわなくならないように）。
+		// 提出者は抜けられず、同意が要るままなので、本人が提出した法案の同意は残す。統合案の席も、その同意があるあいだは残す（席がないと、統合の発議が通らない）
 		removal('bill_cosponsors', '共同提出の申し出', "status = 'requested'"),
-		change('bill_cosponsors', '共同提出者', "status = 'left'", `status = 'accepted' AND ${unfinished('bill_cosponsors.bill_id')}`),
-		removal('bill_withdraw_consents', '撤回の同意', unfinished('bill_withdraw_consents.bill_id')),
-		removal('bill_merge_consents', '統合の同意', unfinished('bill_merge_consents.merged_bill_id')),
+		change('bill_cosponsors', '共同提出者', "status = 'left'", `status = 'accepted' AND ${unfinished('bill_cosponsors.bill_id')} AND NOT EXISTS (SELECT 1 FROM bill_merge_consents k WHERE k.merged_bill_id = bill_cosponsors.bill_id AND k.user_id = ${u} AND ${own('k.origin_bill_id')})`),
+		removal('bill_withdraw_consents', '撤回の同意', `${unfinished('bill_withdraw_consents.bill_id')} AND NOT ${own('bill_withdraw_consents.bill_id')}`),
+		removal('bill_merge_consents', '統合の同意', `${unfinished('bill_merge_consents.merged_bill_id')} AND NOT ${own('bill_merge_consents.origin_bill_id')}`),
 		// 本人が書いた説明と、本人あての文
 		...REPORT_TABLES.map((t) => change(t, `通報の説明（${t}）`, 'note = NULL', 'note IS NOT NULL')),
 		change('suspensions', '停止のメモ', "note = '', staff_note = NULL, lift_note = NULL", "(note <> '' OR staff_note IS NOT NULL OR lift_note IS NOT NULL)")
@@ -325,6 +336,7 @@ function first(v: TaikaiInput, steps: Step[]) {
 	return {
 		before: [
 			targetCheck(v, u),
+			tableCheck,
 			{ what: '新しい表示名がまだ使われていないこと（0件。あれば作り直す）', sql: `SELECT id FROM user WHERE name = ${literal(`${GONE}${v.number}`)} AND id <> ${u}` },
 			...effectsOf(v, u, v.withdrawnAt).map((c) => ({ ...c, what: `伝えたあとで変わっていないこと：${c.what}` }))
 		],
@@ -346,8 +358,8 @@ function second(v: TaikaiInput, firsts: Step[], sessionKey: string, nextKey: str
 		{ what: '前に票か立場を入れた法案が、確認中のまま', sql: `SELECT 1 FROM vote_reviews w WHERE w.status = 'open' AND (EXISTS (SELECT 1 FROM votes v WHERE v.user_id = ${u} AND v.session_key = w.session_key AND v.bill_id = w.bill_id) OR EXISTS (SELECT 1 FROM stance_log s WHERE s.user_id = ${u} AND s.session_key = w.session_key AND s.bill_id = w.bill_id))` },
 		{ what: '票を入れた法案の結果が、まだ出ていない', sql: `SELECT 1 FROM votes v WHERE v.user_id = ${u} AND NOT EXISTS (SELECT 1 FROM bill_results r WHERE r.session_key = v.session_key AND r.bill_id = v.bill_id)` },
 		{ what: '票を入れた修正案の法案の結果が、まだ出ていない', sql: `SELECT 1 FROM amendment_votes v JOIN amendments m ON m.id = v.amendment_id WHERE v.user_id = ${u} AND NOT EXISTS (SELECT 1 FROM bill_results r WHERE r.session_key = v.session_key AND r.bill_id = m.bill_id)` },
-		{ what: '票か立場を入れた法案の、立場別の分布がまだ作られていない（/saiketsu/<番号>/kekka を開く）', sql: `SELECT r.bill_id FROM bill_results r WHERE NOT EXISTS (SELECT 1 FROM stance_stats t WHERE t.session_key = r.session_key AND t.bill_id = r.bill_id) AND NOT EXISTS (SELECT 1 FROM vote_reviews w WHERE w.session_key = r.session_key AND w.bill_id = r.bill_id AND w.status = 'voided') AND (EXISTS (SELECT 1 FROM votes v WHERE v.user_id = ${u} AND v.session_key = r.session_key AND v.bill_id = r.bill_id) OR EXISTS (SELECT 1 FROM stance_log s WHERE s.user_id = ${u} AND s.session_key = r.session_key AND s.bill_id = r.bill_id))` },
-		{ what: '次の会期の「今月の参加者」がまだ固定されていない（発議の前の法案のページを開く）', sql: `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM session_participants WHERE session_key = ${literal(nextKey)})` },
+		{ what: '票か立場を入れた法案の、立場別の分布がまだ作られていない（/saiketsu/<番号>/kekka を開く。要調整で発議し直した法案は、/toukei?kaiki=<session_key> を開く）', sql: `SELECT r.session_key, r.bill_id FROM bill_results r WHERE NOT EXISTS (SELECT 1 FROM stance_stats t WHERE t.session_key = r.session_key AND t.bill_id = r.bill_id) AND NOT EXISTS (SELECT 1 FROM vote_reviews w WHERE w.session_key = r.session_key AND w.bill_id = r.bill_id AND w.status = 'voided') AND (EXISTS (SELECT 1 FROM votes v WHERE v.user_id = ${u} AND v.session_key = r.session_key AND v.bill_id = r.bill_id) OR EXISTS (SELECT 1 FROM stance_log s WHERE s.user_id = ${u} AND s.session_key = r.session_key AND s.bill_id = r.bill_id))` },
+		{ what: '次の会期の「今月の参加者」がまだ固定されていない委員会がある（発議の前の法案のページを開く）', sql: `SELECT c.id FROM committees c WHERE NOT EXISTS (SELECT 1 FROM session_participants p WHERE p.committee_id = c.id AND p.session_key = ${literal(nextKey)})` },
 		{ what: '票を入れた委員長選挙が、まだ確定していない', sql: `SELECT 1 FROM chair_votes v WHERE v.user_id = ${u} AND NOT EXISTS (SELECT 1 FROM chair_elections e WHERE e.committee_id = v.committee_id AND e.session_key = v.session_key)` }
 	].map((left) => ({ sql: '', left }));
 	/** 1回目で済んでいるはずのもの（あとから増える通知は除く） */
@@ -387,26 +399,36 @@ function second(v: TaikaiInput, firsts: Step[], sessionKey: string, nextKey: str
 }
 
 /**
- * 退会せずに、自分の票の履歴だけを消す（EE）。結果と立場別の分布が決まった法案の分だけを消す（採決中と確認中の分は、結果が変わるので残す）。
- * 割り当て、行動の記録、アカウントは残す
+ * 退会せずに、自分の票の履歴だけを消す（EE）。結果と立場別の分布が決まった会期の分だけを消す。
+ * 1本でも決まっていない会期の分は、1つも消さない：決まった法案の票だけを消すと「割り当ての全部に投票」（votes.ts の countedCondition）を満たさなくなり、
+ * 残した票が参考の票に変わる。割り当て、行動の記録、アカウントは残す
  */
 export function rirekiSql(v: Who): TaikaiSql {
 	checkWho(v);
 	const u = literal(v.user);
 	const settled = (session: string, bill: string) =>
-		`(EXISTS (SELECT 1 FROM bills b WHERE b.id = ${bill} AND b.status = 'withdrawn') OR EXISTS (SELECT 1 FROM bill_results r LEFT JOIN vote_reviews w ON w.session_key = r.session_key AND w.bill_id = r.bill_id WHERE r.session_key = ${session} AND r.bill_id = ${bill} AND w.status IS NOT 'open' AND (w.status IS 'voided' OR EXISTS (SELECT 1 FROM stance_stats t WHERE t.session_key = r.session_key AND t.bill_id = r.bill_id))))`;
-	const bills = { votes: 'votes.bill_id', amendment_votes: '(SELECT m.bill_id FROM amendments m WHERE m.id = amendment_votes.amendment_id)', stances: 'stances.bill_id', stance_log: 'stance_log.bill_id' };
-	const steps = Object.entries(bills).map(([t, bill]): Step => {
-		const where = `user_id = ${u} AND ${settled(`${t}.session_key`, bill)}`;
+		`(EXISTS (SELECT 1 FROM bills b WHERE b.id = ${bill} AND b.status = 'withdrawn' AND NOT EXISTS (SELECT 1 FROM bill_results r WHERE r.session_key = ${session} AND r.bill_id = b.id)) OR EXISTS (SELECT 1 FROM bill_results r LEFT JOIN vote_reviews w ON w.session_key = r.session_key AND w.bill_id = r.bill_id WHERE r.session_key = ${session} AND r.bill_id = ${bill} AND w.status IS NOT 'open' AND (w.status IS 'voided' OR EXISTS (SELECT 1 FROM stance_stats t WHERE t.session_key = r.session_key AND t.bill_id = r.bill_id))))`;
+	const erased = ['votes', 'amendment_votes', 'stances', 'stance_log'];
+	/** 本人の票、立場、割り当てがある、まだ決まっていない法案。割り当ても見る（まだ入れていない票が、同じ会期の票の数え方を決めるため） */
+	const waiting = [
+		...['votes', 'stances', 'stance_log', 'vote_assignments'].map((t) => ({ from: `${t} x`, bill: 'x.bill_id' })),
+		{ from: 'amendment_votes x JOIN amendments m ON m.id = x.amendment_id', bill: 'm.bill_id' }
+	].map(({ from, bill }) => ({ bill, rest: `FROM ${from} WHERE x.user_id = ${u} AND NOT ${settled('x.session_key', bill)}` }));
+	const steps = erased.map((t): Step => {
+		const where = `user_id = ${u} AND ${waiting.map((w) => `NOT EXISTS (SELECT 1 ${w.rest} AND x.session_key = ${t}.session_key)`).join(' AND ')}`;
 		return { sql: `DELETE FROM ${t} WHERE ${where}`, left: { what: t, sql: `SELECT 1 FROM ${t} WHERE ${where}` } };
 	});
 	return {
 		header: headerOf('票の履歴を消す SQL（アカウントは残す）', v, sessionAt(v.madeAt, null).endsAt),
 		before: [
 			targetCheck(v, u),
-			{ what: 'まだ消えないもの。採決中と確認中の分は、結果が出てからもう一度流す。結果の出た法案があれば、/saiketsu/<番号>/kekka を開いて分布を作る', sql: `SELECT session_key, bill_id FROM votes WHERE user_id = ${u} AND NOT ${settled('votes.session_key', 'votes.bill_id')}` }
+			{
+				what: 'まだ決まっていない法案。1件でもある会期（session_key）の票と立場は、1つも消えない。採決中と確認中なら、結果が出てからもう一度作って流す。結果が出ていれば、/saiketsu/<番号>/kekka（要調整で発議し直した法案は /toukei?kaiki=<session_key>）を開いて分布を作る',
+				// D1 がつなげられるのは5つまで
+				sql: waiting.map((w) => `SELECT x.session_key, ${w.bill} AS bill_id ${w.rest}`).join(' UNION ')
+			}
 		],
 		statements: steps.map((s) => s.sql),
-		after: [{ what: '結果の出た分が残っていない（残っていれば、名前が出る）', sql: remaining(steps) }]
+		after: [{ what: '全部決まった会期の分が残っていない（残っていれば、名前が出る）', sql: remaining(steps) }]
 	};
 }

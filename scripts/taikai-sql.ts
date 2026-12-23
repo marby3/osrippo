@@ -36,15 +36,14 @@ function realOf(path: string): string {
 try {
 	const { values } = parseArgs({
 		args,
-		options: { step: { type: 'string' }, rireki: { type: 'boolean', default: false }, shirabe: { type: 'boolean', default: false }, nagashinaoshi: { type: 'boolean', default: false }, user: { type: 'string' }, honnin: { type: 'string' }, withdrawn: { type: 'string' }, 'made-at': { type: 'string' }, out: { type: 'string' } }
+		options: { step: { type: 'string' }, rireki: { type: 'boolean', default: false }, shirabe: { type: 'boolean', default: false }, nagashinaoshi: { type: 'boolean', default: false }, user: { type: 'string' }, honnin: { type: 'string' }, withdrawn: { type: 'string' }, out: { type: 'string' } }
 	});
 	if (!values.out) usage('--out がありません');
 	const out = realOf(resolve(values.out));
 	if (!isOutside(root, out)) usage('--out は、このリポジトリの外のフォルダにしてください（内部の番号が入るため）');
 	if ([values.rireki, values.shirabe, values.step !== undefined].filter(Boolean).length !== 1) usage('--step、--shirabe、--rireki の、どれか1つを付けてください');
 	if (values.step !== undefined && values.withdrawn === undefined) usage('--withdrawn（退会の時刻）が要ります。1回目は流す時刻、2回目は1回目と同じ時刻です');
-	const madeAt = values['made-at'] === undefined ? Date.now() : timeOf(values['made-at'], 'made-at');
-	const who = { user: values.user ?? '', madeAt, identity: values.honnin as TaikaiInput['identity'] };
+	const who = { user: values.user ?? '', madeAt: Date.now(), identity: values.honnin as TaikaiInput['identity'] };
 	const made: TaikaiSql = values.rireki
 		? rirekiSql(who)
 		: values.shirabe

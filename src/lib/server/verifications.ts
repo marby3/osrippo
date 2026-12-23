@@ -1,6 +1,7 @@
 // 議員・有識者の認証（設計書 docs/spec/157.md）
 import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { user, userVerificationLogs, userVerifications } from '../db/schema';
+import { WITHDRAWN_EMAIL } from '../domain/auth';
 import { isLegislator, verificationExpiry, type Person, type Verified, type VerificationAction, type VerificationInput, type VerificationKind } from '../domain/verification';
 import type { BatchDb, Db } from './law';
 import { ja } from '../copy/ja';
@@ -12,6 +13,12 @@ export type { Person, Verified };
 export function activeVerification(now: number): SQL {
 	return and(isNull(userVerifications.revokedAt), gt(userVerifications.expiresAt, now))!;
 }
+
+/**
+ * 退会していない人。退会した人の認証の行は、会期の集計のために2回目の SQL まで残る（docs/spec/231-b.md の表）。
+ * そのあいだに運営が延ばしたり取り消したりすると、控えの期限や「今月の参加者」の数がずれる
+ */
+const notWithdrawn = sql`NOT EXISTS (SELECT 1 FROM ${user} w WHERE w.id = ${userVerifications.userId} AND w.email LIKE ${`${WITHDRAWN_EMAIL}%`})`;
 
 /** user を読む select に左結合して、有効な認証を足す */
 export function verifiedJoin(now: number): SQL {
@@ -146,7 +153,7 @@ export async function grantVerification(
 	return ok ? { ok: true } : { ok: false, error: 'active' };
 }
 
-/** 1年延ばす・取り消す。有効な認証にだけ効く。効いたかを返す */
+/** 1年延ばす・取り消す。有効な認証にだけ効く。退会した人には効かない。効いたかを返す */
 export async function changeVerification(db: BatchDb, action: 'renew' | 'revoke', userId: string, actorId: string, now: number): Promise<boolean> {
 	const op = crypto.randomUUID();
 	const set = action === 'renew' ? { expiresAt: verificationExpiry(now), updatedAt: now, op } : { revokedAt: now, updatedAt: now, op };
@@ -154,14 +161,14 @@ export async function changeVerification(db: BatchDb, action: 'renew' | 'revoke'
 		db
 			.update(userVerifications)
 			.set(set)
-			.where(and(eq(userVerifications.userId, userId), activeVerification(now)))
+			.where(and(eq(userVerifications.userId, userId), activeVerification(now), notWithdrawn))
 			.returning({ userId: userVerifications.userId }),
 		logFromOp(db, action, actorId, now, op)
 	] as never);
 	return firstWrote(results);
 }
 
-/** 運営の画面の一覧：いま有効な認証を、期限の近い順に */
+/** 運営の画面の一覧：いま有効な認証を、期限の近い順に（退会した人は出さない） */
 export async function activeVerificationList(db: Db, now: number) {
 	return db
 		.select({
@@ -174,7 +181,7 @@ export async function activeVerificationList(db: Db, now: number) {
 		})
 		.from(userVerifications)
 		.innerJoin(user, eq(user.id, userVerifications.userId))
-		.where(activeVerification(now))
+		.where(and(activeVerification(now), notWithdrawn))
 		.orderBy(asc(userVerifications.expiresAt), asc(userVerifications.userId));
 }
 

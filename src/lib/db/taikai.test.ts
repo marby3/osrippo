@@ -1,6 +1,8 @@
 // Issue #231 基準6：退会の SQL（設計書 docs/spec/231-b.md の W〜FF、手順は docs/taikai.md）。
 // 全部の表に行を持つ人を作って流し、消えるもの・残るもの・変わらないものを見る
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
@@ -17,7 +19,7 @@ import { settleSession } from '../server/results';
 import { stanceStatsOf } from '../server/stance-stats';
 import { suspensionCounts } from '../server/suspension-staff';
 import { sessionResults } from '../server/toukei';
-import { verificationLogPage } from '../server/verifications';
+import { activeVerificationList, changeVerification, verificationLogPage } from '../server/verifications';
 import { openMemoryDb, type MemoryDb } from './memory';
 import { rirekiSql, shirabeSql, TAIKAI_COLUMNS, taikaiSql, type TaikaiInput } from './taikai';
 import { isOutside } from './taikai-out';
@@ -291,7 +293,76 @@ describe('会期の途中の退会', () => {
 	});
 });
 
+describe('会期の途中の退会：確定の遅れた選挙と、提出者の同意', () => {
+	test('前の会期の選挙がまだ確定していなければ、その立候補と入った票も消す', () => {
+		const w = world(null);
+		w.sqlite.exec(`DELETE FROM chair_elections WHERE session_key = '${P.key}'; UPDATE chair_votes SET user_id = 'voter-6' WHERE session_key = '${P.key}'`);
+		const made = taikaiSql(input(1));
+		apply(w, 1);
+		expect(all(w, 'SELECT session_key AS s FROM chair_candidates WHERE user_id = ?', U)).toEqual([]);
+		expect(all(w, 'SELECT count(*) AS n FROM chair_votes WHERE session_key = ?', P.key)).toEqual([{ n: 0 }]);
+		expect(all(w, "SELECT count(*) AS n FROM notifications WHERE user_id = 'voter-6' AND kind = 'chair_vote_removed'")).toEqual([{ n: 1 }]);
+		expect(made.after.some((c) => all(w, c.sql).length > 0)).toBe(false);
+	});
+
+	test('提出者本人の撤回と統合の同意、統合案の共同提出者の席は残す（残りの人だけで、撤回と統合ができるように）', () => {
+		const w = world(null);
+		// U が提出して審議中の法案（4）と、それをまとめる、ほかの人の統合案（5）
+		w.sqlite.exec(`INSERT INTO bills (id, user_id, committee_id, kind, status, rev, next_rev, title, affected, side_effects, proposed_rev, proposed_at, created_at, updated_at) VALUES (4, '${U}', 1, 'amend', 'proposed', 1, 2, 'U の法案', 'a', 's', 1, ${W.startsAt + 1}, 1, 1), (5, 'author-0001', 1, 'amend', 'draft', 1, 2, '統合案', 'a', 's', NULL, NULL, 1, 1);
+			INSERT INTO bill_withdraw_consents (bill_id, proposed_rev, user_id, created_at) VALUES (4, 1, '${U}', 1);
+			INSERT INTO bill_relations (merged_bill_id, origin_bill_id, created_at) VALUES (5, 4, 1), (5, 1, 1);
+			INSERT INTO bill_merge_consents (merged_bill_id, origin_bill_id, user_id, rev, created_at) VALUES (5, 4, '${U}', 1, 1), (5, 1, '${U}', 1, 1);
+			INSERT INTO bill_cosponsors (bill_id, user_id, status, created_at, accepted_at) VALUES (5, '${U}', 'accepted', 1, 1)`);
+		const made = taikaiSql(input(1));
+		apply(w, 1);
+		expect(all(w, 'SELECT bill_id AS b FROM bill_withdraw_consents WHERE user_id = ? ORDER BY bill_id', U)).toEqual([{ b: 3 }, { b: 4 }]);
+		// 共同提出者としての同意（元の法案 1）は消える
+		expect(all(w, 'SELECT origin_bill_id AS o FROM bill_merge_consents WHERE user_id = ? AND merged_bill_id = 5', U)).toEqual([{ o: 4 }]);
+		expect(all(w, 'SELECT status AS s FROM bill_cosponsors WHERE user_id = ? AND bill_id = 5', U)).toEqual([{ s: 'accepted' }]);
+		expect(made.after.some((c) => all(w, c.sql).length > 0)).toBe(false);
+	});
+});
+
 describe('議員・有識者の控え', () => {
+	test('1回目の途中で認証が延びても、流し直せば進み、控えは新しい期限になる', async () => {
+		const w = world('legislator');
+		const { statements } = taikaiSql(input(1));
+		w.sqlite.exec(statements[0]);
+		expect(await changeVerification(w.db, 'renew', U, 'op-000001', FIRST)).toBe(true);
+		const [{ e }] = all(w, 'SELECT expires_at AS e FROM user_verifications WHERE user_id = ?', U);
+		expect(e).not.toBe(N.endsAt);
+		apply(w, 1);
+		expect(all(w, 'SELECT display_name AS d FROM user_verifications WHERE user_id = ?', U)).toEqual([{ d: '退会したユーザー' }]);
+		expect(all(w, "SELECT expires_at AS e FROM verified_speakers WHERE display_name = '本名 太郎'")).toEqual([{ e }]);
+	});
+
+	test('1回目の途中で認証が取り消されたら、流し直しで控えに取り消しの日が入る', async () => {
+		const w = world('legislator');
+		w.sqlite.exec(taikaiSql(input(1)).statements[0]);
+		expect(await changeVerification(w.db, 'revoke', U, 'op-000001', FIRST)).toBe(true);
+		apply(w, 1);
+		expect(all(w, "SELECT revoked_at AS r FROM verified_speakers WHERE display_name = '本名 太郎'")).toEqual([{ r: FIRST }]);
+	});
+
+	test('1回目のあとで認証の期限が変わっていても、2回目は進む', async () => {
+		const w = world('legislator');
+		apply(w, 1);
+		w.sqlite.exec(`UPDATE user_verifications SET expires_at = expires_at + ${DAY} WHERE user_id = '${U}'`);
+		await settle(w);
+		apply(w, 2);
+		expect(all(w, 'SELECT email AS e FROM user WHERE id = ?', U)).toEqual([{ e: 'taikai-d-abc123@users.invalid' }]);
+	});
+
+	test('退会した人は、運営の認証の一覧に出ず、延長も取り消しもできない', async () => {
+		const w = world('legislator');
+		expect((await activeVerificationList(w.db, FIRST)).map((v) => v.userId)).toEqual([U]);
+		apply(w, 1);
+		expect(await activeVerificationList(w.db, FIRST)).toEqual([]);
+		const before = JSON.stringify(dump(w));
+		for (const action of ['renew', 'revoke'] as const) expect(await changeVerification(w.db, action, U, 'op-000001', FIRST), action).toBe(false);
+		expect(JSON.stringify(dump(w))).toBe(before);
+	});
+
 	test.each(['legislator', 'expert'] as const)('退会のあとも、控えの内部の番号から、だれの発言かをたどれる（%s）', async (kind) => {
 		const w = await finish(kind);
 		const early = P.startsAt + DAY;
@@ -359,6 +430,61 @@ describe('流し方', () => {
 			expect(await unchanged(async (w) => (await until(w), void w.sqlite.exec(sql))), sql.slice(0, 50)).toBe(true);
 		}
 		expect(await unchanged(until)).toBe(false);
+	});
+
+	test('委員会が増えたら、全部の委員会の「今月の参加者」が固定されるまで、2回目は動かない', async () => {
+		const w = world(null);
+		apply(w, 1);
+		w.sqlite.exec("INSERT INTO committees (id, name, created_at) VALUES (2, '2つ目', 0)");
+		await settle(w);
+		const before = JSON.stringify(dump(w));
+		apply(w, 2);
+		expect(JSON.stringify(dump(w))).toBe(before);
+		await sessionParticipants(w.db, 2, N, W, SECOND);
+		apply(w, 2);
+		expect(all(w, 'SELECT count(*) AS n FROM actions WHERE user_id = ?', U)).toEqual([{ n: 0 }]);
+	});
+
+	test('分布がまだない法案は、会期も出す（発議し直した法案は、/toukei のその会期で作る）', async () => {
+		const w = world(null);
+		apply(w, 1);
+		await settle(w);
+		w.sqlite.exec(`DELETE FROM stance_stats WHERE session_key = '${W.key}'`);
+		const [check] = taikaiSql(input(2)).before.filter((c) => c.what.includes('分布'));
+		expect(check.what).toContain('/toukei?kaiki=');
+		expect(all(w, check.sql)).toEqual([{ session_key: W.key, bill_id: 1 }]);
+	});
+
+	test('控えの表がまだない DB では、流す前の確かめに出る', () => {
+		const w = world(null);
+		const missing = (made: { before: { what: string; sql: string }[] }) => made.before.filter((c) => c.what.includes('0044')).flatMap((c) => all(w, c.sql));
+		const makes = [() => taikaiSql(input(1)), () => shirabeSql({ user: U, madeAt: FIRST, identity: 'login' })];
+		for (const make of makes) expect(missing(make())).toEqual([]);
+		w.sqlite.exec('DROP TABLE verified_speakers');
+		for (const make of makes) expect(missing(make())).toHaveLength(1);
+	});
+
+	test('流し直し用のファイルには、過ぎた期限を書かない', () => {
+		const { header } = taikaiSql({ ...input(1, FIRST + 3 * DAY), retry: true });
+		expect(header).not.toMatch(/流す期限|作り直す/);
+		expect(header).toMatch(/流し直し用/);
+	});
+
+	test('作った時刻は、引数で変えられない（時期の確かめを外せないように）', () => {
+		const out = mkdtempSync(join(tmpdir(), 'taikai-'));
+		try {
+			const run = (...more: string[]) => spawnSync('node_modules/.bin/tsx', ['scripts/taikai-sql.ts', '--shirabe', '--user', U, '--honnin', 'login', '--out', join(out, 'x'), ...more], { encoding: 'utf8' });
+			expect(run('--made-at', '2050-01-01T00:00:00+09:00').status).toBe(2);
+			expect(existsSync(join(out, 'x'))).toBe(false);
+			expect(run().status).toBe(0);
+		} finally {
+			rmSync(out, { recursive: true });
+		}
+	}, 60_000);
+
+	test('バックアップから戻す2つの手順の両方に、退会のやり直しへの案内がある', () => {
+		const [, a, b] = readFileSync('docs/backup.md', 'utf8').split(/^## [AB]\. /m);
+		for (const part of [a, b]) expect(part).toContain('taikai.md#バックアップから戻したとき');
 	});
 
 	/** 「流したあと」の確かめが、1つでも行を返すか */
@@ -529,6 +655,31 @@ describe('票の履歴だけを消す（設計書の EE）', () => {
 		expect(all(w, 'SELECT session_key AS s FROM votes WHERE user_id = ?', U)).toEqual([{ s: W.key }]);
 		const same = tablesOf(w).filter((t) => !['votes', 'amendment_votes', 'stances', 'stance_log'].includes(t));
 		expect(dump(w, same)).toEqual(Object.fromEntries(same.map((t) => [t, before[t]])));
+	});
+
+	// 決まった分だけを消すと「割り当ての全部に投票」を満たさなくなり、残した票が参考の票に変わる
+	test.each([
+		['票', `INSERT INTO votes (session_key, bill_id, user_id, choice, created_at, updated_at) VALUES ('${W.key}', 2, '${U}', 'yes', 1, 1)`],
+		['立場', `INSERT INTO stances (session_key, bill_id, user_id, stance, changes, updated_at) VALUES ('${W.key}', 2, '${U}', 'for', 1, 1)`],
+		['修正案の票', `INSERT INTO amendments (id, bill_id, session_key, user_id, base_rev, law_seq, num, body, status, created_at, updated_at) VALUES (90, 2, '${W.key}', 'author-0001', 1, 0, '1', '[]', 'failed', 1, 1); INSERT INTO amendment_votes (session_key, amendment_id, user_id, choice, created_at, updated_at) VALUES ('${W.key}', 90, '${U}', 'yes', 1, 1)`],
+		['割り当て', `INSERT INTO vote_assignments (session_key, user_id, seq, bill_id, created_at) VALUES ('${W.key}', '${U}', 1, 2, 1)`]
+	])('同じ会期に、まだ決まっていない法案（%s）があれば、その会期の分は1つも消さず、流す前の確かめに出る', async (_, sql) => {
+		const w = world(null);
+		await settle(w);
+		w.sqlite.exec(sql);
+		const mine = () => ['votes', 'amendment_votes', 'stances', 'stance_log'].map((t) => all(w, `SELECT * FROM ${t} WHERE user_id = ? AND session_key = ?`, U, W.key));
+		const before = mine();
+		const waiting = () => rirekiSql({ user: U, madeAt: SECOND, identity: 'login' }).before.slice(1).flatMap((c) => all(w, c.sql));
+		expect(waiting()).toEqual([{ session_key: W.key, bill_id: 2 }]);
+		rireki(w, SECOND);
+		expect(mine()).toEqual(before);
+		// 前の会期の分は、決まっているので消える
+		expect(all(w, 'SELECT count(*) AS n FROM votes WHERE user_id = ? AND session_key = ?', U, P.key)).toEqual([{ n: 0 }]);
+		// 決まれば、全部消える
+		w.sqlite.exec(`INSERT INTO bill_results (session_key, bill_id, outcome, yes, no, abstain, ref_yes, ref_no, ref_abstain, participants, quorum, rev, settled_at) VALUES ('${W.key}', 2, 'lapsed', 1, 0, 0, 0, 0, 0, 1, 10, 1, 1); INSERT INTO stance_stats (session_key, bill_id, data, created_at) VALUES ('${W.key}', 2, '{}', 1)`);
+		expect(waiting()).toEqual([]);
+		rireki(w, SECOND);
+		expect(left(w)).toEqual([0, 0, 0, 0]);
 	});
 
 	test('会期の結果と分布が決まったあとなら全部消え、結果も分布も変わらない。流し直しても同じ', async () => {
