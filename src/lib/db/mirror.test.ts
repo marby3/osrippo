@@ -210,8 +210,8 @@ test('基準4：バッチは法令ごとのフォルダに1条1ファイルと R
 	let now = after(b);
 	const { dir, remote } = mirrorRepo();
 
-	expect(await runMirror({ dir, fetchJson: serve(w.db, () => now), push: false })).toEqual(['2303-04', '2303-05']);
-	expect(subjects(dir)).toEqual(['2303年4月の会期', '2303年5月の会期']);
+	expect(await runMirror({ dir, fetchJson: serve(w.db, () => now), push: false })).toEqual(['start', '2303-04', '2303-05']);
+	expect(subjects(dir)).toEqual(['最初の会期の前の現行法', '2303年4月の会期', '2303年5月の会期']);
 	expect(git(dir, 'log', '-1', '--format=%an')).toBe('オープンソース立法府 投稿者一同\n');
 	expect(git(dir, 'status', '--porcelain')).toBe('');
 	expect(readFileSync(join(dir, law.lawId, '第1条.md'), 'utf8')).toBe('# 第1条　（見出し）\n\n4月の本文\n');
@@ -229,7 +229,7 @@ test('基準4：バッチは法令ごとのフォルダに1条1ファイルと R
 	await w.close(c);
 	now = after(c);
 	expect(await runMirror({ dir, fetchJson: serve(w.db, () => now), push: false })).toEqual(['2303-06']);
-	expect(subjects(dir)).toEqual(['2303年4月の会期', '2303年5月の会期', '2303年6月の会期']);
+	expect(subjects(dir)).toEqual(['最初の会期の前の現行法', '2303年4月の会期', '2303年5月の会期', '2303年6月の会期']);
 	expect(git(remote, 'for-each-ref')).toBe('');
 });
 
@@ -262,3 +262,42 @@ test('基準5：改正した条はファイルが変わり、廃止した法令�
 	expect(readFileSync(join(dir, newLaw, '第1条.md'), 'utf8')).toBe('# 第1条　（見出し）\n\n新法の本文\n');
 	expect(readFileSync(join(dir, 'README.md'), 'utf8')).toContain('5月の新法');
 });
+
+test('Issue #232 基準3：空のリポジトリには、はじめに最初の会期の前の現行法を書き出す。次の会期の差分に出る条は、その会期で変わった条だけ', async () => {
+	const w = world();
+	const law = w.addLaw();
+	const repealed = w.addLaw();
+	const [a, b] = ['2305-04', '2305-05'].map(monthOf);
+	const { dir, remote } = mirrorRepo();
+	const serveAt = (now: number) => ({ dir, fetchJson: serve(w.db, () => now) });
+
+	// 確定した会期がまだなくても、現行法だけを1つ目のコミットにして押す
+	expect(await runMirror({ ...serveAt(a.startsAt), push: true })).toEqual(['start']);
+	expect(subjects(remote)).toEqual(['最初の会期の前の現行法']);
+	for (const num of ['1', '2', '3']) expect(readFileSync(join(dir, law.lawId, `第${num}条.md`), 'utf8')).toBe(`# 第${num}条　（見出し）\n\n第${num}条のもとの本文\n`);
+	const readme = readFileSync(join(dir, 'README.md'), 'utf8');
+	expect(readme).toContain('最初の会期の前の現行法');
+	expect(readme).toContain(law.title);
+	// もう一度流しても、会期が確定するまでは何もしない
+	expect(await runMirror({ ...serveAt(a.startsAt), push: true })).toEqual([]);
+
+	w.passBill(a, law, [{ num: '2', op: 'amend', provisionId: law.ids['2'], text: '4月に書きかえた本文' }]);
+	await w.close(a);
+	expect(await runMirror({ ...serveAt(after(a)), push: true })).toEqual(['2305-04']);
+	const changed = git(dir, 'diff', '--name-status', 'HEAD~1', 'HEAD').trim().split('\n').filter((line) => !/\.osrippo-mirror$|^M\tREADME\.md$/.test(line));
+	expect(changed).toEqual([`M\t${law.lawId}/第2条.md`]);
+
+	// 会期のあとで初めて流しても、1つ目は改正の入っていない現行法（のちに廃止された法令も入る）
+	w.passBill(b, repealed, [], { action: 'repeal' });
+	await w.close(b);
+	const late = mirrorRepo();
+	expect(await runMirror({ dir: late.dir, fetchJson: serve(w.db, () => after(b)), push: false })).toEqual(['start', '2305-04', '2305-05']);
+	const first = git(late.dir, 'rev-list', '--max-parents=0', 'HEAD').trim();
+	expect(git(late.dir, 'show', `${first}:${law.lawId}/第2条.md`)).toContain('第2条のもとの本文');
+	expect(git(late.dir, 'ls-tree', '-r', '--name-only', first)).toContain(`${repealed.lawId}/第1条.md`);
+
+	// 法律の入っていない DB では、空の1つ目を残さない
+	const empty = mirrorRepo();
+	await expect(runMirror({ dir: empty.dir, fetchJson: serve(world().db, () => after(b)), push: false })).rejects.toThrow();
+	expect(existsSync(join(empty.dir, 'README.md'))).toBe(false);
+}, 60_000);

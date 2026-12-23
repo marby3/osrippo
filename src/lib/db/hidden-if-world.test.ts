@@ -323,7 +323,7 @@ test('基準2・S：書き出したあとで隠すと、次の会期の書き出
 		const left = () => git('ls-files').split('\n').filter(Boolean).some((f) => readFileSync(join(dir, f), 'utf8').includes(SECRET));
 		await close(S);
 		await close(NEXT);
-		expect(await runMirror({ dir, fetchJson, push })).toEqual([S.key, NEXT.key]);
+		expect(await runMirror({ dir, fetchJson, push })).toEqual(['start', S.key, NEXT.key]);
 		expect(left()).toBe(true);
 		for (const id of HIDDEN()) hide(id);
 

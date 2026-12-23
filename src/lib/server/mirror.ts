@@ -3,7 +3,7 @@
 import { and, asc, count, eq, lt, lte, sql } from 'drizzle-orm';
 import { billChanges, billLaws, billResults, ifImportRuns, ifLaws, ifRevisions, voteReviews } from '../db/schema';
 import { compareNum, type Paragraph } from '../domain/law';
-import { isSessionKey, type MirrorLaw, type MirrorSnapshot } from '../domain/mirror';
+import { isSessionKey, START, type MirrorLaw, type MirrorSnapshot } from '../domain/mirror';
 import { sessionAt } from '../domain/session';
 import { billIdShown, maskArticle, maskText, newLawTitleOf } from './bill-visibility';
 import { ifArticles, ifBranchOf, ifHeadOf } from './if-world';
@@ -74,8 +74,21 @@ export async function mirrorSessions(db: Db, now: number, after: string | null, 
 	return out;
 }
 
-/** 確定した会期の、その会期の処理を終えた時点の IF世界の法令（#155 の A・E）。運営が隠している条と新法は、ファイルを残して中身を伏せる（docs/spec/231.md の S）。確定していなければ undefined */
+/** 最初の会期の前の現行法：対象の法令の、IF世界が分岐した版の条（Issue #232）。のちに廃止された法令も入る。法律がまだ入っていなければ undefined（空の1つ目を公開しない） */
+async function mirrorStart(db: Db): Promise<MirrorSnapshot | undefined> {
+	const out: MirrorLaw[] = [];
+	for (const law of await committeeLawList(db)) {
+		const branch = await ifBranchOf(db, law.id);
+		if (!branch) continue;
+		const articles = (await ifArticles(db, law.id, branch, 0)).map((a) => ({ num: a.num, caption: a.caption, paragraphs: a.paragraphs }));
+		out.push({ id: law.id, title: law.title, enacted: false, articles });
+	}
+	return out.length ? { key: START, laws: out } : undefined;
+}
+
+/** 確定した会期の、その会期の処理を終えた時点の IF世界の法令（#155 の A・E）。運営が隠している条と新法は、ファイルを残して中身を伏せる（docs/spec/231.md の S）。確定していなければ undefined。START なら最初の会期の前の現行法 */
 export async function mirrorSession(db: Db, key: string, now: number): Promise<MirrorSnapshot | undefined> {
+	if (key === START) return mirrorStart(db);
 	if (!isSessionKey(key) || !(await mirrorSessions(db, now, null, key)).includes(key)) return undefined;
 	const out: MirrorLaw[] = [];
 	for (const law of await committeeLawList(db)) {
