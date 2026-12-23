@@ -5,10 +5,10 @@
 	import DiffText from '#lib/components/DiffText.svelte';
 	import DisplaySettings from '#lib/components/DisplaySettings.svelte';
 	import LawParagraphs from '#lib/components/LawParagraphs.svelte';
-	import LawGuide from '#lib/components/LawGuide.svelte';
 	import LawTitle from '#lib/components/LawTitle.svelte';
 	import LawSwitch from '#lib/components/LawSwitch.svelte';
 	import LawToc from '#lib/components/LawToc.svelte';
+	import LawGuide from '#lib/components/LawGuide.svelte';
 	import ReadableLaw from './ReadableLaw.svelte';
 	import { changedLines, type DiffPart } from '#lib/domain/law/compare.ts';
 	import type { PageProps } from './$types';
