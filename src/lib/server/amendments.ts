@@ -2,7 +2,7 @@
 import { and, asc, count, countDistinct, eq, getTableColumns, gt, inArray, ne, sql } from 'drizzle-orm';
 import { actions, amendments, amendmentSupports, amendmentVotes, billChanges, billLaws, bills, user } from '../db/schema';
 import { adoptedAmendments, AMENDMENT_PAGE_SIZE, AMENDMENT_SHOWN, applyAmendments, articleKey, inPriorVote, priorVoteRequirement, type AmendmentStatus } from '../domain/amendments';
-import { articleBodyText, articleLabel, compareNum, type DiffPart, type Paragraph } from '../domain/law';
+import { articleBodyText, articleLabel, compareNum, isNumRange, type DiffPart, type Paragraph } from '../domain/law';
 import { changeDiff, DIFF_MAX_EDIT, DIFF_PAGE_BUDGET } from '../domain/bills';
 import { checkAmendment, checkAmendmentSupport, DAY, LIMITS } from '../domain/limits';
 import { isHidden } from '../domain/reports';
@@ -63,8 +63,8 @@ export async function amendableArticles(db: Db, bill: LoadedBill) {
 		const base = law.baseRevisionId ? await baseArticlesOf(db, law) : [];
 		for (const a of base) {
 			const change = changes.get(a.num);
-			// 法案が削除した条は選べない
-			if (change?.op === 'delete') continue;
+			// 法案が削除した条と、まとめて削除された条（docs/spec/251.md）は選べない
+			if (change?.op === 'delete' || isNumRange(a.num)) continue;
 			// 運営が隠している条は、本案が変えた条だけを選べる。隠した本文は渡さない（docs/spec/231.md の N・P）
 			const hidden = isHiddenArticle(a);
 			if (hidden && !change) continue;

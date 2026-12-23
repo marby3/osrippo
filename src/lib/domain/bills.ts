@@ -2,7 +2,7 @@
 import { diffChars } from 'diff';
 import { checkText, CONTROL, type IssueError } from './issues';
 import { DAY } from './limits';
-import { articleBodyText, compareNum, type DiffPart, type Paragraph } from './law';
+import { articleBodyText, compareNum, isNumRange, itemLabel, rangeCovers, type DiffPart, type Paragraph } from './law';
 import { sessionAt, type Session } from './session';
 
 export { articleBodyText };
@@ -36,8 +36,8 @@ export type BodyError = 'required' | 'tooLong' | 'control' | 'paragraphOrder' | 
 export type BodyResult = { ok: true; paragraphs: Paragraph[] } | { ok: false; line: number; error: BodyError };
 
 const KANJI_DIGITS: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
-/** 号の行：漢数字（枝番は「の」）＋全角空白。説明の図（Issue #225）も使う */
-export const ITEM_LINE = /^([一二三四五六七八九十百]+(?:の[一二三四五六七八九十百]+)*)　([\s\S]*)$/;
+/** 号の行：漢数字（枝番は「の」）＋全角空白。まとめて削除された号は「三及び四」「十から十五まで」。説明の図（Issue #225）も使う */
+export const ITEM_LINE = /^((?:[一二三四五六七八九十百]+(?:の[一二三四五六七八九十百]+)*)(?:(?:及び|から)[一二三四五六七八九十百]+(?:の[一二三四五六七八九十百]+)*(?:まで)?)?)　([\s\S]*)$/;
 /** 項の行：半角の算用数字＋全角空白（全角の数字は項の行にしない） */
 export const PARAGRAPH_LINE = /^([0-9]+)　([\s\S]*)$/;
 
@@ -55,8 +55,18 @@ function kanjiNumber(s: string): number {
 	return total + digit;
 }
 
-/** 「十二の二」→ "12_2" */
-const itemNum = (label: string) => label.split('の').map(kanjiNumber).join('_');
+/** 「十二の二」→ "12_2"、「三及び四」→ "3:4"（itemLabel の逆） */
+const itemNum = (label: string) =>
+	label
+		.replace(/まで$/, '')
+		.split(/及び|から/)
+		.map((n) => n.split('の').map(kanjiNumber).join('_'))
+		.join(':');
+
+const isItemRange = (num: string, label: string) => {
+	const [start, end] = num.split(':');
+	return compareNum(start, end) < 0 && itemLabel(num) === label;
+};
 
 /**
  * 書く画面の「変更後の条文」の欄を、項と号の木にする。形は articleBodyText と同じで、その逆。
@@ -85,10 +95,11 @@ export function parseArticleBody(raw: string): BodyResult {
 			continue;
 		}
 		const item = ITEM_LINE.exec(line);
-		if (item) {
-			const num = itemNum(item[1]);
+		const num = item ? itemNum(item[1]) : '';
+		// 範囲の形でも、逆の順や、続いていない「及び」は、号の番号ではない（続きの行）
+		if (item && (!isNumRange(num) || isItemRange(num, item[1]))) {
 			const last = current.items[current.items.length - 1];
-			if (last && compareNum(last.num, num) >= 0) return { ok: false, line: at, error: 'itemOrder' };
+			if (last && compareNum(last.num.split(':').pop() ?? '', num) >= 0) return { ok: false, line: at, error: 'itemOrder' };
 			if (!item[2].trim()) return { ok: false, line: at, error: 'empty' };
 			current.items.push({ num, text: item[2] });
 			continue;
@@ -150,6 +161,8 @@ export function checkChanges(
 	if (action === 'repeal') return changes.length ? { ok: false, errors: [{ index: -1, error: 'repealHasChanges' }] } : { ok: true };
 	const byId = new Map((base ?? []).map((a) => [a.id, a]));
 	const baseNums = new Set((base ?? []).map((a) => a.num));
+	const ranges = [...baseNums].filter(isNumRange);
+	const inBase = (num: string) => baseNums.has(num) || ranges.some((r) => rangeCovers(r, num));
 	const addNums = new Set(changes.filter((c) => c.op === 'add').map((c) => c.num));
 	const seenNums = new Set<string>();
 	const seenIds = new Set<number>();
@@ -171,14 +184,16 @@ export function checkChanges(
 		if (c.op === 'add') {
 			const parts = c.num.split('_');
 			if (!/^\d+(_\d+)+$/.test(c.num)) return 'addNotBranch';
-			if (baseNums.has(c.num)) return 'addExists';
+			if (inBase(c.num)) return 'addExists';
 			const parent = parts.slice(0, -1).join('_');
-			if (!baseNums.has(parent) && !addNums.has(parent)) return 'addNoParent';
+			if (!inBase(parent) && !addNums.has(parent)) return 'addNoParent';
 			return c.paragraphs ? null : 'bodyMissing';
 		}
 		const target = c.provisionId === null ? undefined : byId.get(c.provisionId);
 		if (!target) return 'unknownProvision';
 		if (target.num !== c.num) return 'numMismatch';
+		// まとめて削除された条は、変えることも消すこともできない（設計書 docs/spec/251.md）
+		if (isNumRange(target.num)) return 'deleteDeleted';
 		if (c.op === 'delete') {
 			if (c.paragraphs !== null) return 'deleteHasBody';
 			return isDeleted(target) ? 'deleteDeleted' : null;

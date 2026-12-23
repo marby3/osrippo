@@ -1,5 +1,7 @@
 // e-Gov法令API v2 の法令本文（law_full_text）を、本則の条・項・号に分ける
 
+import { rangeLabel } from './display';
+
 export type EgovNode = { tag: string; attr?: Record<string, string>; children?: (EgovNode | string)[] };
 
 export type Item = { num: string; text: string };
@@ -13,14 +15,70 @@ const elements = (node: EgovNode, tag: string) =>
 function textOf(node: EgovNode | string, skip: string[] = []): string {
 	if (typeof node === 'string') return node;
 	if (skip.includes(node.tag)) return '';
+	if (node.tag === 'TableStruct') return tableText(node);
 	const text = (node.children ?? []).map((c) => textOf(c, skip)).join('');
 	if (/^Subitem\d+$/.test(node.tag)) return `\n${text}`;
 	if (/^Subitem\d+Title$/.test(node.tag)) return `${text}　`;
 	return text;
 }
 
-/** "6_2" → "第6条の2" */
+/** 文の中の、文字に続く要素 */
+const INLINE = ['Ruby', 'Line', 'Sup', 'Sub', 'QuoteStruct', 'ArithFormula'];
+
+/**
+ * 条の中の表（設計書 docs/spec/251.md）：1行を1行の文字にして、前の文に続ける。セルは「｜」で始める。
+ * 行の頭にも「｜」を置くのは、「一　…」のセルを号の行と読まないため（parseArticleBody）。空のセルだけの行は出さない
+ */
+function tableText(struct: EgovNode): string {
+	const lines: string[] = [];
+	const add = (cells: string[]) => {
+		if (cells.some((c) => c)) lines.push(`\n${cells.map((c) => `｜${c}`).join('')}`);
+	};
+	const cellText = (cell: EgovNode) =>
+		(cell.children ?? [])
+			// 文（Sentence）どうしは空けて、文字とルビなどは続ける
+			.map((c) => (typeof c === 'string' || INLINE.includes(c.tag) ? textOf(c) : `\n${textOf(c)}\n`))
+			.join('')
+			.split('\n')
+			.map((s) => s.trim())
+			.filter(Boolean)
+			.join('　');
+	for (const child of struct.children ?? []) {
+		// 表の題名と備考
+		if (typeof child === 'string' || child.tag !== 'Table') {
+			add([textOf(child).trim().replaceAll('\n', '　')]);
+			continue;
+		}
+		// 縦につながったセルの下は、データに出てこないので空ける。列の位置 → 残りの行の数
+		let below = new Map<number, number>();
+		for (const row of (child.children ?? []).filter((c): c is EgovNode => typeof c !== 'string')) {
+			const cells: string[] = [];
+			const next = new Map<number, number>();
+			let column = 0;
+			const fill = () => {
+				for (let left = below.get(column); left; left = below.get(column)) {
+					cells.push('');
+					if (left > 1) next.set(column, left - 1);
+					column++;
+				}
+			};
+			for (const cell of (row.children ?? []).filter((c): c is EgovNode => typeof c !== 'string')) {
+				fill();
+				cells.push(cellText(cell));
+				const rows = Number(cell.attr?.rowspan ?? 1);
+				for (let i = Number(cell.attr?.colspan ?? 1); i > 0; i--, column++) if (rows > 1) next.set(column, rows - 1);
+			}
+			fill();
+			below = next;
+			add(cells);
+		}
+	}
+	return lines.join('');
+}
+
+/** "6_2" → "第6条の2"。まとめて削除された条の "29:31" → "第29条から第31条まで" */
 export function articleLabel(num: string): string {
+	if (num.includes(':')) return rangeLabel(num, articleLabel);
 	const [head, ...branches] = num.split('_');
 	return `第${head}条${branches.map((b) => `の${b}`).join('')}`;
 }
@@ -32,7 +90,8 @@ function parseArticle(node: EgovNode): Article {
 		caption: elements(node, 'ArticleCaption').map((c) => textOf(c)).join(''),
 		paragraphs: elements(node, 'Paragraph').map((p) => ({
 			num: p.attr?.Num ?? '',
-			text: elements(p, 'ParagraphSentence').map((s) => textOf(s)).join(''),
+			// 表は項の本文に続ける
+			text: ['ParagraphSentence', 'TableStruct'].flatMap((tag) => elements(p, tag)).map((s) => textOf(s)).join(''),
 			items: elements(p, 'Item').map((i) => ({ num: i.attr?.Num ?? '', text: textOf(i, ['ItemTitle']) }))
 		}))
 	};

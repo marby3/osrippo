@@ -1,7 +1,7 @@
 // e-Gov 法令 API v2 に触るのはここだけ（設計書 docs/spec/74.md 決めたこと1・2）。応答は信頼の境界なので、使う値だけ形を確かめる。
 // 自宅サーバーの同期から読むので、cloudflare:workers、import.meta.env、#lib に頼らない
 import { parseHeadings, parseLaw, type EgovNode } from '../domain/law';
-import { revisionStatus, type EgovRevision } from './revision';
+import { oldestFirst, revisionStatus, type EgovRevision } from './revision';
 
 const API = 'https://laws.e-gov.go.jp/api/2';
 const TIMEOUT = 30_000;
@@ -32,8 +32,8 @@ export const isRetryable = (e: unknown) =>
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isTextOrNull = (v: unknown) => v === null || v === undefined || typeof v === 'string';
 
-/** 版の一覧の生の行。古い順（一覧は新しい順で、同じ施行日の順も一覧の位置で決まるので、日付で並べ直さない） */
-export type ListedRevision = Record<string, unknown> & { law_revision_id: string };
+/** 版の一覧の生の行。古い順（並べ方は oldestFirst） */
+export type ListedRevision = Record<string, unknown> & { law_revision_id: string; amendment_enforcement_date?: unknown; current_revision_status?: unknown };
 
 export async function readRevisionList(fetchJson: FetchJson, lawId: string): Promise<ListedRevision[]> {
 	const body = await fetchJson(`${API}/law_revisions/${encodeURIComponent(lawId)}`);
@@ -42,7 +42,7 @@ export async function readRevisionList(fetchJson: FetchJson, lawId: string): Pro
 	for (const row of rows) {
 		if (!isObject(row) || typeof row.law_revision_id !== 'string' || !row.law_revision_id) throw new Error(`${lawId}：版の一覧の行の形が違います`);
 	}
-	return [...(rows as ListedRevision[])].reverse();
+	return oldestFirst(rows as ListedRevision[]);
 }
 
 /** 使う版の値を確かめる。古い版の値では止めないよう、呼ぶ側が使う版だけ渡す */

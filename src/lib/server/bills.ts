@@ -4,7 +4,7 @@ import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, lt, ne, sql
 import { billShown, maskArticle, shownBillTitle } from './bill-visibility';
 import { notify, notifyProposed } from './notifications';
 import { actions, billChanges, billLaws, bills, lawRevisions, billSolutions, billSupports, committeeLaws, issues, laws, sessionParticipantCounts, solutions, user, billCosponsors, billRelations } from '../db/schema';
-import { articleBodyText, articleLabel, compareNum, headingPaths, type DiffPart, type Paragraph } from '../domain/law';
+import { articleBodyText, articleLabel, compareNum, headingPaths, isNumRange, type DiffPart, type Paragraph } from '../domain/law';
 import { articlePlace, baseToken, changeDiff, DIFF_MAX_EDIT, DIFF_PAGE_BUDGET, formalName, PARTICIPANT_KINDS, referralSession, type BillChange, type BillKind, type BillTab } from '../domain/bills';
 import { PAGE_SIZE } from '../domain/issues';
 import { checkBillDraft, checkBillSave, checkBillSupport, DAY, LIMITS } from '../domain/limits';
@@ -203,7 +203,8 @@ export async function draftArticles(db: Db, committeeId: number, lawId: string) 
 		.where(and(eq(committeeLaws.committeeId, committeeId), eq(committeeLaws.lawId, lawId)));
 	const head = allowed && (await ifHeadOf(db, lawId));
 	if (!head || !head.branchRevisionId || head.repealed) return undefined;
-	const articles = (await ifArticles(db, lawId, head.branchRevisionId, head.seq)).map(maskArticle);
+	// まとめて削除された条（第29条から第31条まで）は選べない（docs/spec/251.md）
+	const articles = (await ifArticles(db, lawId, head.branchRevisionId, head.seq)).filter((a) => !isNumRange(a.num)).map(maskArticle);
 	return {
 		revisionId: baseToken(head.branchRevisionId, head.seq),
 		articles: articles.map((a) => ({ num: a.num, label: a.label, caption: a.caption, body: articleBodyText(a.paragraphs), hidden: isHiddenArticle(a) }))

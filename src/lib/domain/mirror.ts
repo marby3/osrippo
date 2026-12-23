@@ -1,6 +1,6 @@
 // 公開ミラーの書き出しの形（Issue #155。#147 決めること22）。DB にも画面にも触れない純粋な関数。
 // 書き出す先は GitHub の公開リポジトリで、画面ではないので、文言はここに置く
-import { articleBodyText, articleLabel } from './law';
+import { articleBodyText, articleLabel, isArticleNum } from './law';
 import type { Paragraph } from './law';
 
 export type MirrorArticle = { num: string; caption: string; paragraphs: Paragraph[] };
@@ -72,7 +72,7 @@ export function mirrorFiles(snapshot: MirrorSnapshot): Map<string, string> {
 	if (!isSessionKey(snapshot.key)) throw new Error(`会期の形が違います：${snapshot.key}`);
 	for (const law of snapshot.laws) {
 		if (!/^[A-Za-z0-9-]+$/.test(law.id)) throw new Error(`法令の ID の形が違います：${law.id}`);
-		for (const a of law.articles) if (!/^\d+(_\d+)*$/.test(a.num)) throw new Error(`条の番号の形が違います：${law.id} ${a.num}`);
+		for (const a of law.articles) if (!isArticleNum(a.num)) throw new Error(`条の番号の形が違います：${law.id} ${a.num}`);
 	}
 	const files = new Map<string, string>([
 		['README.md', rootReadme(snapshot)],

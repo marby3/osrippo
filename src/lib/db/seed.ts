@@ -1,7 +1,7 @@
 // e-Gov のデータ（今はテストデータ）から、法令と版の DB に入れる SQL を作る（設計書 docs/spec/8.md）
 import { BASELINE_DATE, buildHistory, parseHeadings, parseLaw, type EgovNode } from '../domain/law';
 import { provisionSearchSource, searchTexts } from '../domain/search';
-import { revisionStatus, type EgovRevision } from '../egov/revision';
+import { oldestFirst, revisionStatus, type EgovRevision } from '../egov/revision';
 
 /** 対象3法：景品表示法、特定商取引法、消費者契約法（法令ID順） */
 export const TARGET_LAWS = ['337AC0000000134', '351AC0000000057', '412AC0000000061'];
@@ -69,12 +69,11 @@ export function seedStatements(lawIds: string[], load: (name: string) => unknown
 	let nextVersionId = start.versionId;
 	for (const lawId of [...lawIds].sort()) {
 		const data = load(`law_revisions_${lawId}`) as { law_info: { law_num: string }; revisions: EgovRevision[] };
-		// 一覧は新しい順（同じ施行日の版も新しいものが前）なので、逆にすると古い順になる
-		const all = [...data.revisions].reverse();
+		const all = oldestFirst(data.revisions);
 		const base = all.findLastIndex((r) => r.amendment_enforcement_date <= BASELINE_DATE);
 		const chosen = all.slice(Math.max(base, 0));
 		// 題名は施行済みのうち最新の版から取る（施行予定の改正で題名が変わることがある）
-		const latest = data.revisions.find((r) => revisionStatus(r.current_revision_status) === 'enforced')!;
+		const latest = all.findLast((r) => revisionStatus(r.current_revision_status) === 'enforced')!;
 		laws.rows.push([lawId, latest.law_title, latest.law_title_kana, data.law_info.law_num]);
 		const texts = chosen.map((r) => (load(`law_data_${r.law_revision_id}`) as { law_full_text: EgovNode }).law_full_text);
 		chosen.forEach((r, seq) =>
