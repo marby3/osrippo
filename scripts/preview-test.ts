@@ -1,17 +1,22 @@
 // 画面のテストのサーバー。ビルド済みの Worker を、ダミーの秘密の値で起動する（設計書 docs/spec/23.md）
 //   tsx scripts/preview-test.ts --port 4173 --test-login   … テスト用のログインを有効にする
+//   tsx scripts/preview-test.ts --port 4175 --test-login --persist-to .wrangler/state-mittsu --committees
+//     … 委員会が3つの形（Issue #251）。db:reset が作った seed.sql に、足す道具の SQL をテストデータで作って重ねる
 //   tsx scripts/preview-test.ts --port 4174 --persist-to .wrangler/state-nologin … 無効（404 を確かめる）。LINE を隠し、新しい登録も止める
 // シェルの機能に頼らず Node だけで動かす（PowerShell と Linux で同じ）
 import { execFileSync, spawn } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { addedFixture } from '../src/lib/db/added-fixture';
+import { addCommitteeSql } from '../src/lib/deploy/add-law';
 
 const { values } = parseArgs({
 	options: {
 		port: { type: 'string' },
 		'test-login': { type: 'boolean', default: false },
-		'persist-to': { type: 'string' }
+		'persist-to': { type: 'string' },
+		committees: { type: 'boolean', default: false }
 	}
 });
 const port = values.port ?? '4173';
@@ -40,10 +45,18 @@ const vars: Record<string, string> = {
 // 毎回空から作る（課題のないサーバーとして使うテストがある。Issue #130）
 if (values['persist-to']) {
 	rmSync(join(root, values['persist-to'], 'v3/d1'), { recursive: true, force: true });
-	execFileSync(process.execPath, [join(root, 'node_modules/wrangler/bin/wrangler.js'), 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', values['persist-to']], {
-		cwd: root,
-		stdio: ['ignore', 'inherit', 'inherit']
-	});
+	const d1 = (...args: string[]) =>
+		execFileSync(process.execPath, [join(root, 'node_modules/wrangler/bin/wrangler.js'), 'd1', ...args, '--local', '--persist-to', values['persist-to'] as string], {
+			cwd: root,
+			stdio: ['ignore', 'inherit', 'inherit']
+		});
+	d1('migrations', 'apply', 'DB');
+	if (values.committees) {
+		const load = addedFixture();
+		const added = join(root, '.wrangler/seed-mittsu.sql');
+		writeFileSync(added, addCommitteeSql(2, load).sql + addCommitteeSql(3, load, { asOf: '2027-01-01' }).sql);
+		for (const file of [join(root, '.wrangler/seed.sql'), added]) d1('execute', 'DB', '--file', file);
+	}
 }
 
 const args = [

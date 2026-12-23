@@ -1,7 +1,7 @@
 // 全文検索の DB（設計書 docs/spec/38.md）。MATCH の言葉はバインド変数で渡す
 import { sql, type SQL } from 'drizzle-orm';
 import { laws } from '../db/schema';
-import { TARGET_LAWS } from '../db/seed';
+import { PLAYABLE_ORDER } from '../db/added-laws';
 import { articleLabel, compareNum, itemLabel } from '../domain/law';
 import { matchPhrase, normalizeText, searchTexts, type Word } from '../domain/search';
 import type { Db } from './law';
@@ -33,7 +33,7 @@ export async function searchLaws(db: Db, words: Word[], also: string[] = []) {
 	const rows = await db.select({ id: laws.id, title: laws.title }).from(laws);
 	return rows
 		.filter((l) => also.includes(l.id) || words.every((w) => normalizeText(l.title).includes(w.norm)))
-		.sort((a, b) => TARGET_LAWS.indexOf(a.id) - TARGET_LAWS.indexOf(b.id));
+		.sort((a, b) => PLAYABLE_ORDER.indexOf(a.id) - PLAYABLE_ORDER.indexOf(b.id));
 }
 
 /** 条文を並べるために読む行の上限（設計書 決めたこと4） */
@@ -99,7 +99,7 @@ function sortProvisions(rows: ProvisionRow[]) {
 	});
 	keyed.sort(
 		(a, b) =>
-			TARGET_LAWS.indexOf(a.lawId) - TARGET_LAWS.indexOf(b.lawId) ||
+			PLAYABLE_ORDER.indexOf(a.lawId) - PLAYABLE_ORDER.indexOf(b.lawId) ||
 			compareNum(a.article, b.article) ||
 			compareNum(a.paragraph ?? '0', b.paragraph ?? '0') ||
 			compareNum(a.item ?? '0', b.item ?? '0')

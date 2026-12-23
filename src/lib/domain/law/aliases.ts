@@ -14,7 +14,11 @@ export type LawAlias = {
 export const LAW_ALIASES: readonly LawAlias[] = [
 	{ lawId: '351AC0000000057', alias: 'tokushoho', nicknames: ['特商法'] },
 	{ lawId: '412AC0000000061', alias: 'shohishakeiyaku', nicknames: ['消契法'] },
-	{ lawId: '337AC0000000134', alias: 'keihyoho', nicknames: ['景表法'] }
+	{ lawId: '337AC0000000134', alias: 'keihyoho', nicknames: ['景表法'] },
+	// あとから足す法律（Issue #251）。足す前は、読める法律のページへ送る
+	{ lawId: '322AC0000000049', alias: 'rodokijun', nicknames: ['労基法'] },
+	{ lawId: '345AC0000000048', alias: 'chosakuken', nicknames: [] },
+	{ lawId: '323AC1000000194', alias: 'seijishikin', nicknames: ['規正法'] }
 ];
 
 /** 英数字の別名 → 法令ID。表にない別名は undefined（大文字・小文字は区別する） */
