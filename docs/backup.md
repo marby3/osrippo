@@ -86,7 +86,7 @@ pnpm backup --env staging --bucket osrippo-backup
 
 - 会期の処理（Worker の Cron）：日本時間の 0時1分
 - 公開ミラー（`pnpm mirror`）：3時（[docs/mirror.md](mirror.md)）
-- 現実の改正の同期（`pnpm sync:laws`）と読める法律の取り込み（`pnpm sync:readable`、週1回・約50分）：時刻は #203 で決める。バックアップと重ねない
+- 現実の改正の同期（`pnpm sync:laws`）と読める法律の取り込み（`pnpm sync:readable`、週1回・約50分）：2時と、日曜の5時30分（[docs/launch.md](launch.md) の C10）。バックアップと重ねない
 
 バックアップは、会期の処理が終わったあと、利用の少ない時間に流します（D1 の書き出しは、終わるまでほかの問い合わせを待たせることがあります）。たとえば 4時30分にする場合、`crontab -e` に次を足します（パスは自宅サーバーの置き場所に合わせる。1行目の PATH は docs/mirror.md と同じ。すでにあれば足さない）。
 

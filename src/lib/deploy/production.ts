@@ -12,6 +12,9 @@ const DOMAIN = 'os-rippo.jp';
 /** 会期の終わりの処理。日本時間の 0時1分（docs/spec/71.md） */
 const CRON = '1 15 * * *';
 
+/** 本物の D1 の ID の形か（仮の値の 0 だけの ID は違う） */
+export const isRealDatabaseId = (id: string): boolean => UUID.test(id) && !/^[0-]+$/.test(id);
+
 export function readConfig(text: string): unknown {
 	const { config, error } = ts.parseConfigFileTextToJson('wrangler.jsonc', text);
 	if (error) throw new Error('wrangler.jsonc を読めません');
@@ -46,7 +49,7 @@ export function productionProblems(config: unknown, now: number): string[] {
 	const key = vars.TURNSTILE_SITE_KEY ?? '';
 	const missing = SECRET_NAMES.filter((n) => !p.secrets?.required?.includes(n));
 	const problems: [boolean, string][] = [
-		[!UUID.test(id) || /^[0-]+$/.test(id) || id === staging?.d1_databases?.[0]?.database_id, 'D1 の ID（database_id）が、仮の値か、ステージングのものです'],
+		[!isRealDatabaseId(id) || id === staging?.d1_databases?.[0]?.database_id, 'D1 の ID（database_id）が、仮の値か、ステージングのものです'],
 		[!SITE_KEY.test(key) || key === staging?.vars?.TURNSTILE_SITE_KEY, 'Turnstile のサイトキー（TURNSTILE_SITE_KEY）が、仮の値か、テスト用か、ステージングのものです'],
 		[p.workers_dev !== false, 'workers_dev を false にしてください'],
 		[p.preview_urls !== false, 'preview_urls を false にしてください'],

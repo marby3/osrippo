@@ -64,6 +64,20 @@ function packs<T>(sets: T[][], size: number): T[][] {
 	return result;
 }
 
+const D1_DOWN = /D1 DB is overloaded|Network connection lost|storage operation exceeded timeout|Requests queued for too long|daily row (?:read|write) limit/i;
+const SOCKET = /^(?:ECONN|ENOTFOUND$|EAI_AGAIN$|ETIMEDOUT$|EPIPE$|EHOSTUNREACH$|ENETUNREACH$|UND_ERR_)/;
+
+/**
+ * つながらない失敗か（e-Gov の 429・5xx・時間切れ・通信、D1 の過負荷・切断・1日の上限）。どの法律でも同じに失敗するもの。
+ * 本文の形が違うなど、その法律だけの失敗は false。drizzle は元の失敗を cause に入れるので、5段までたどる
+ */
+export function isDisconnected(e: unknown): boolean {
+	for (let i = 0; i < 5 && e instanceof Error; i++, e = e.cause) {
+		if (isRetryable(e) || D1_DOWN.test(e.message) || SOCKET.test(String((e as { code?: unknown }).code ?? '')) || (e instanceof TypeError && e.message === 'fetch failed')) return true;
+	}
+	return false;
+}
+
 /** 1件ずつ間をあけて読み、429・5xx・タイムアウトは1回だけやり直す */
 function paced(fetchJson: FetchJson, wait: Sleep): FetchJson {
 	let first = true;
@@ -163,11 +177,13 @@ export type ReadableSyncResult = {
 	empty: string[];
 	/** 消した法令（一覧から消えた） */
 	removed: string[];
+	/** report が止めたので、残りを読んでいない。次に流すと続きから進む */
+	stopped: boolean;
 };
 
 /** 読める法律を取り込む。fetchJson は e-Gov の JSON を読む関数、wait は待つ関数（テストは待たない） */
-export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Sleep): Promise<ReadableSyncResult> {
-	const result: ReadableSyncResult = { listError: null, failed: [], read: [], empty: [], removed: [] };
+export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Sleep, report?: (r: { ok: boolean; disconnected: boolean; done: number; total: number }) => boolean): Promise<ReadableSyncResult> {
+	const result: ReadableSyncResult = { listError: null, failed: [], read: [], empty: [], removed: [], stopped: false };
 	const egov = paced(fetchJson, wait);
 
 	// 1. 一覧を全部読む（全ページと2つの種類が、そろって形を通ったときだけ次へ進む）
@@ -188,6 +204,8 @@ export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Slee
 	/** 法令ごとの文の組 */
 	const toWrite: BatchItem<'sqlite'>[][] = [];
 	const toRead: ListedLaw[] = [];
+	/** 前の回に読めなかったか、途中で止まった法律。ずっと読めない法律が先頭に固まって、新しい法律を待たせないように、後回しにする */
+	const again: ListedLaw[] = [];
 	for (const law of current.values()) {
 		const row = stored.get(law.lawId);
 		const isPlayable = playable.has(law.lawId);
@@ -196,20 +214,29 @@ export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Slee
 		// 名前の行は法令の行のあと（外部キー）。欄が変わったときだけ書き直す
 		if (!row) toWrite.push([db.insert(readableLaws).values({ id: law.lawId, ...fields }), ...writeNames(db, law)]);
 		else if (!sameFields(row, law) || (isPlayable && row.syncedUpdated !== law.updated)) toWrite.push([db.update(readableLaws).set(fields).where(eq(readableLaws.id, law.lawId)), ...writeNames(db, law)]);
-		if (!isPlayable && (!row || row.syncedUpdated !== law.updated || row.articleCount === null)) toRead.push(law);
+		if (!isPlayable && (!row || row.syncedUpdated !== law.updated || row.articleCount === null)) (row?.articleCount === null ? again : toRead).push(law);
 	}
+	toRead.push(...again);
 	for (const batch of packs(toWrite, STATEMENTS_PER_BATCH)) await db.batch(batch as never);
 
 	// 4・5. 読み直す法令ごとに本文を読み、入れ替える。1つの失敗でほかを止めない
-	for (const law of toRead) {
+	for (const [i, law] of toRead.entries()) {
+		let ok = false;
+		let disconnected = false;
 		try {
 			const body = await readLawBody(egov, law.revisionId);
 			await replaceArticles(db, law, body);
 			result.read.push(law.lawId);
 			if (!body.articles.length) result.empty.push(law.lawId);
+			ok = true;
 		} catch (e) {
 			console.error(`${law.lawId} の取り込みに失敗しました`, e);
 			result.failed.push(law.lawId);
+			disconnected = isDisconnected(e);
+		}
+		if (report && !report({ ok, disconnected, done: i + 1, total: toRead.length })) {
+			result.stopped = true;
+			return result;
 		}
 	}
 

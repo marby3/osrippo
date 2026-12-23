@@ -143,7 +143,8 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
    npx wrangler d1 execute DB --env staging --remote --command="SELECT count(*) AS n FROM laws"
    pnpm launch:seed -- --out ~/.osrippo/staging                                # SQL のファイルを書くだけ
    npx wrangler d1 execute DB --env staging --remote --file ~/.osrippo/staging/seed.sql   # laws が0行のときだけ
-   pnpm sync:readable --env staging --remote                                   # 最初の数本で、通るかと1本の秒数を見る
+   pnpm sync:readable --env staging --remote --limit 5                         # 試し。5本だけ。通るかと、1本の秒数を見る
+   pnpm sync:readable --env staging --remote                                   # 残り。済んだ5本は読み直さない
    pnpm sync:laws --env staging --remote
    ```
 
@@ -154,6 +155,18 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
      npx wrangler d1 execute DB --remote -c ~/try.jsonc --command="SELECT count(*) AS n FROM laws"
      ```
 
+   - **本物の D1 につなぐのは、`--limit 5` の1回が初めて**（手元の D1 でしか確かめていない）。次を見て、控える
+     - つながるか。権限が足りないと出たら、`npx wrangler whoami` の権限の一覧と、出た文。自宅サーバーで API トークンを使うときに要る権限（D1 の編集のほかに、Workers の権限が要るかもしれない）も、このとき決めて、ここに書く
+     - 5本目のあとに出る「残りの見込み：約○分」。C5 の始める時刻は、これで決める（一覧を読む時間は除いてある）。`db.batch` が通らなければ、本文を読む前の、法律の行を書く所で「失敗しました」と出て止まる。e-Gov か D1 につながらなければ、5本で止まる
+     - **`1 / N本` が出ずに終わったら**、もう取り込みが済んでいて、試しになっていない。次で5本だけを「まだ読んでいない」に戻してから流す（戻した法律は、読み直すまで画面で開けない）。このとき読むのは5本だけなので、「残りの見込み」は出ない。`1 / 5本` と `5 / 5本` の秒数の差を4で割って、1本あたりの秒数を出し、本番の本数（約2,100）をかける
+
+       ```sh
+       npx wrangler d1 execute DB --env staging --remote --command="UPDATE readable_laws SET article_count = NULL WHERE id IN (SELECT id FROM readable_laws WHERE article_count IS NOT NULL ORDER BY id LIMIT 5)"
+       ```
+
+     - 途中で `Ctrl+C` で止めて、もう一度流し、続きから進むこと
+     - 「書いた行」の数と、Cloudflare の画面の D1 の Metrics の「Rows written」が、大きく違わないこと
+   - 本番の確認の言葉は、ステージングでは試せない（求められない）。手元のテストだけで見ている。12/27 に、言葉なしで1回流して、何も変わらず言葉だけが出ることを、最初に見る
    - `sync:readable` を先に流す。`sync:laws` は、改正がないと何も書かず、試しにならない
 3. **成功**：`laws` が3行。「取り込みが終わりました」「同期が終わりました」。**かかった時間を控え、C5 の始める時刻を決める**
 4. **失敗したとき**：出た文。最後の「手で流すとき」の **道2**（手元で取り込んで入れる）に替え、`zenbu.sql` を B2 の空の D1 に流して試す
@@ -366,10 +379,57 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 
 ### C10. 自宅サーバーのタイマー（Claude。ユーザーの確認のあと）
 
-1. **目的**：バックアップと、法律の同期を毎日流す
-2. **すること**：この自宅サーバー（MS-R1）の `crontab` に足す。時刻は設計書の14。API トークンはユーザーが作り、本人だけが読めるファイルに置く
-3. **成功**：翌朝、R2 に日付のファイルがある
-4. **失敗したとき**：記録のファイル（`~/osrippo-backup.log`）の最後の数行（トークンは隠す）。間に合わないときは、毎日1回、手でバックアップを流す
+1. **目的**：バックアップを毎晩、法律の同期を毎日（読める法律は週1回）、人の手なしで流す
+2. **すること**
+   1. **動かす場所を分ける**。開発の作業ツリーは、ブランチや書きかけの変更で中身が変わるので使わない。`main` だけを置く場所を作る（コードを上げるときは、ここで `git fetch && git switch --detach origin/main && pnpm install --frozen-lockfile`）
+
+      ```sh
+      git -C ~/osrippo worktree add --detach ~/osrippo-batch origin/main
+      cd ~/osrippo-batch && pnpm install --frozen-lockfile
+      ```
+
+   2. **同期の設定ファイルを作る**（ユーザー）。API トークンの権限は、B3 で控えたもの。値は画面に出ない
+
+      ```sh
+      install -m 600 /dev/null ~/.osrippo-sync.env
+      read -rs token && printf 'CLOUDFLARE_API_TOKEN=%s\n' "$token" > ~/.osrippo-sync.env && unset token
+      printf 'CLOUDFLARE_ACCOUNT_ID=%s\nOSRIPPO_PRODUCTION_BATCH=1\n' '<アカウント ID>' >> ~/.osrippo-sync.env
+      ```
+
+      - **`OSRIPPO_PRODUCTION_BATCH=1` は、このファイルだけに書く**。`.bashrc` やバックアップの設定には書かない（手で流すときまで、確認の言葉がいらなくなるため）。効くのは `sync:laws` と `sync:readable` だけ
+      - バックアップの設定（`~/.osrippo-backup.env`）は、[backup.md](backup.md) の1で作る
+   3. **先に、手で1回ずつ流す**（ユーザーの確認のあと。タイマーと同じ命令。かっこの中だけに設定が効く）
+
+      ```sh
+      cd ~/osrippo-batch
+      (set -a; . ~/.osrippo-sync.env; set +a; pnpm sync:laws --env production --remote); echo "終了コード $?"
+      (set -a; . ~/.osrippo-sync.env; set +a; pnpm sync:readable --env production --remote); echo "終了コード $?"
+      ```
+
+   4. `crontab -e` に足す。1行目の PATH は、`dirname "$(command -v pnpm)"` で出たフォルダを先頭に書く（Node も同じ所にある。すでに PATH の行があれば、そこに足す）
+
+      ```
+      PATH=<pnpm のあるフォルダ>:/usr/local/bin:/usr/bin:/bin
+      0 2 * * * cd ~/osrippo-batch && set -a && . ~/.osrippo-sync.env && set +a && pnpm sync:laws --env production --remote >> ~/osrippo-sync.log 2>&1 || echo "失敗 $(date)" >> ~/osrippo-sync.log
+      30 5 * * 0 cd ~/osrippo-batch && set -a && . ~/.osrippo-sync.env && set +a && pnpm sync:readable --env production --remote >> ~/osrippo-sync.log 2>&1 || echo "失敗 $(date)" >> ~/osrippo-sync.log
+      30 4 * * * cd ~/osrippo-batch && set -a && . ~/.osrippo-backup.env && set +a && pnpm backup --env production --bucket osrippo-backup >> ~/osrippo-backup.log 2>&1 || echo "失敗 $(date)" >> ~/osrippo-backup.log
+      ```
+
+3. **成功**
+   - 3 で、`つなぐ先：本番の D1` のあとに `同期が終わりました`（読める法律は `取り込みが終わりました`）、`書いた行 ○行、○秒`、`終了コード 0`。変わった法律がなければ、0行でも正しい
+   - 翌朝、`tail -n 20 ~/osrippo-sync.log` に同じ表示があり、「失敗」の行がない。R2 に、日付のファイルがある
+4. **失敗したとき**：`tail -n 40 ~/osrippo-sync.log`（バックアップは `~/osrippo-backup.log`）の中身（トークンが出ていれば隠す）。間に合わないときは、毎日1回、手でバックアップを流す
+
+   | 記録に出た文 | 意味と、すること |
+   | --- | --- |
+   | `--confirm production-…` | 印が効いていない。`~/.osrippo-sync.env` に `OSRIPPO_PRODUCTION_BATCH=1` があるかを見る |
+   | `pnpm: not found`、`node: not found` | crontab の PATH が違う |
+   | `D1 の ID が、まだ仮の値です` | `~/osrippo-batch` の `main` が古い。1 の命令で上げる |
+   | `つながらなかったので、止まりました` | e-Gov か D1 が止まっている。次の回を待つ。続くなら相談する |
+   | `同期に失敗した法令`、`取り込みに失敗した法令` | その法律だけの失敗。ほかは済んでいる。2回続けて同じ法律が出たら相談する |
+   | 認証や権限の失敗（`Authentication`、`10000` など） | トークンの期限か権限。B3 で控えた権限と比べる |
+
+   1月のあいだは、週に1回、この2つの記録を見る（自動の知らせは、まだない）
 
 ---
 
@@ -477,7 +537,7 @@ pnpm sync:laws --env production --remote
 pnpm sync:readable --env production --remote
 ```
 
-`pnpm sync:…` は、1回目は確認の言葉を出すだけ。その言葉を `--confirm` で付けて、もう一度流す。
+`pnpm sync:…` は、1回目は、することと確認の言葉を出すだけ（D1 は読むだけ）。ユーザーが見て「よい」と言ったら、その言葉を `--confirm` で付けて、もう一度流す。`--limit` も言葉に入るので、同じ引数で流す。途中で止まったら、もう一度言葉なしで流して、出た言葉を使う（D1 の行の数が変わっていれば、前の言葉は使えない）。コミットしていない変更があると、本番には流せない。済んだ分は飛ばして、続きから進む。
 
 道2。上の5つは手元だけで動き、本番には触れない（12月24日に始めておく）：
 
