@@ -30,11 +30,14 @@ test('基準1：Google・LINE の認可の URL へ、client_id と戻り先付�
 	expect(google.host).toBe('accounts.google.com');
 	expect(google.searchParams.get('client_id')).toBe('test-google-client');
 	expect(google.searchParams.get('redirect_uri')).toBe('http://localhost:4173/api/auth/callback/google');
+	// 使わない権限（メール）は頼まない（Issue #230）
+	expect(google.searchParams.get('scope')).toBe('openid profile');
 
 	const line = await authorizeUrl(page, 'LINEでログイン', 'line');
 	expect(line.host).toBe('access.line.me');
 	expect(line.searchParams.get('client_id')).toBe('test-line-client');
 	expect(line.searchParams.get('redirect_uri')).toBe('http://localhost:4173/api/auth/callback/line');
+	expect(line.searchParams.get('scope')).toBe('openid');
 });
 
 test('基準2：テスト用のログインで入ると表示名が出て、ログアウトするとログインに送られる', async ({ page }, info) => {
@@ -95,4 +98,39 @@ test('信頼の境界（Issue #25）：テスト用のログインの days が 0
 		expect((await request.get(`/test-login?name=days-check&days=${days}`)).status(), days).toBe(400);
 	}
 	expect((await request.get('/test-login?name=days-check&days=365')).status()).toBe(200);
+});
+
+test('#230 基準2：ログインの画面に、次回も同じボタンで入るよう書いてある', async ({ page }) => {
+	await page.goto('/login');
+	const note = page.getByText('次回も同じボタンでログインしてください。別のボタンで入ると、別のアカウントになります。', { exact: true });
+	await expect(note).toBeVisible();
+	// ボタンを押す前に読める
+	const [noteBox, buttonBox] = [await note.boundingBox(), await page.getByRole('button', { name: 'Googleでログイン' }).boundingBox()];
+	expect(noteBox && buttonBox && noteBox.y + noteBox.height <= buttonBox.y).toBe(true);
+	await expect(page.getByText('新しい登録を止めています')).toHaveCount(0);
+});
+
+test('#230 基準3：LINE を隠し、登録を止めたサーバーでは、LINE の文字もボタンも登録の欄も出ず、LINE の送信は断る', async ({ browser }) => {
+	// 2つ目のサーバー（scripts/preview-test.ts が LINE_LOGIN=0、SIGNUP_CLOSED=1 で起動する）
+	const origin = 'http://localhost:4174';
+	const context = await browser.newContext({ baseURL: origin });
+	const page = await context.newPage();
+	await stubTurnstile(page);
+	await page.goto('/login');
+	const main = page.getByRole('main');
+	await expect(page.getByText('いま、新しい登録を止めています。すでにアカウントのある方は、いままでどおりログインできます。')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Googleでログイン' })).toBeVisible();
+	const html = await main.innerHTML();
+	for (const word of ['LINE', '招待コード', '同意します', '次回も同じボタン']) expect(html.includes(word), word).toBe(false);
+
+	const post = (action: string) =>
+		page.request.post(`/login?/${action}`, { form: { next: '/', 'cf-turnstile-response': 'test-pass' }, headers: { origin, accept: 'text/html' }, maxRedirects: 0 });
+	const refused = await post('line');
+	expect(refused.status()).toBe(403);
+	expect(await refused.text()).toContain('いま、LINEではログインできません。');
+
+	// 登録を断られて戻ったときの理由
+	await page.goto('/login?error=signup_closed');
+	await expect(page.getByRole('alert')).toHaveText('新しい登録を止めているため、登録できませんでした。');
+	await context.close();
 });

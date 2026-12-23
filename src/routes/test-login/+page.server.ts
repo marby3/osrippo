@@ -46,7 +46,7 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 			userId = (await test.saveUser({ id: crypto.randomUUID(), email, name, emailVerified: false, createdAt, updatedAt: createdAt })).id;
 		} catch (e) {
 			const code = (e as { body?: { code?: unknown } } | null)?.body?.code;
-			if (code === 'invite_required' || code === 'agreement_required') redirect(303, `/login?error=${code}`);
+			if (code === 'invite_required' || code === 'agreement_required' || code === 'signup_closed') redirect(303, `/login?error=${code}`);
 			throw e;
 		}
 	} else if (!userId) {

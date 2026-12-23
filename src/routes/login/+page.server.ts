@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
 import { ja } from '#lib/copy/ja.ts';
-import { safeNext, type Provider } from '#lib/domain/auth.ts';
+import { lineLoginOpen, safeNext, signupClosed, type Provider } from '#lib/domain/auth.ts';
 import { AGREEMENT_VERSION, isCurrentAgreement } from '#lib/domain/agreement.ts';
 import { inviteRequired, isInviteCode, normalizeInviteCode } from '#lib/domain/invites.ts';
 import { AGREEMENT_COOKIE, INVITE_COOKIE } from '#lib/server/auth.ts';
@@ -15,13 +15,18 @@ export const load: PageServerLoad = (event) => {
 	if (locals.user) redirect(303, next);
 	// 提供元から戻ったときの理由（docs/spec/199.md 決めたこと3）。招待コードとお約束（Issue #200）で断ったときだけ別の文
 	const reason = url.searchParams.get('error');
-	const needsInvite = inviteRequired(nowOf(event));
+	const closed = signupClosed(env.SIGNUP_CLOSED);
+	const needsInvite = !closed && inviteRequired(nowOf(event));
 	return {
 		next,
-		failed: reason === null ? null : reason === 'invite_required' && needsInvite ? ('invite' as const) : reason === 'agreement_required' ? ('agreement' as const) : ('other' as const),
+		failed: reason === null ? null : reason === 'signup_closed' && closed ? ('closed' as const) : reason === 'invite_required' && needsInvite ? ('invite' as const) : reason === 'agreement_required' ? ('agreement' as const) : ('other' as const),
 		agreementVersion: AGREEMENT_VERSION,
 		/** 招待コードの欄を出すか（一般公開より前だけ。Issue #235） */
 		inviteRequired: needsInvite,
+		/** 新しい登録を止めているか。招待コードと同意の欄も出さない（docs/spec/230.md の4） */
+		signupClosed: closed,
+		/** LINE のボタンを出すか（docs/spec/230.md の2） */
+		line: lineLoginOpen(env.LINE_LOGIN),
 		siteKey: env.TURNSTILE_SITE_KEY
 	};
 };
@@ -30,6 +35,8 @@ const signIn =
 	(provider: Provider) =>
 	async (event: Parameters<Actions[string]>[0]) => {
 		const { cookies, locals, request, url } = event;
+		// 隠しているあいだは、前に開いた画面から送られても始めない
+		if (provider === 'line' && !lineLoginOpen(env.LINE_LOGIN)) return fail(403, { message: ja.login.lineClosed });
 		// 日本からのアクセスだけ、Turnstile が通ったときだけ（設計書 docs/spec/25.md 決めたこと7・8）
 		const { country, ip } = clientOf(event);
 		if (!allowedCountry(country) || !ip) return fail(403, { message: ja.guard.outsideJapan });
@@ -38,8 +45,8 @@ const signIn =
 			return fail(400, { message: ja.guard.turnstileFailed });
 		}
 		// 招待コード（docs/spec/199.md 決めたこと2）。ここでは形だけ確かめる（使えるかを外から試せないように）。
-		// 一般公開からは、前に開いた画面から送られても見ない（Issue #235）
-		const rawInvite = inviteRequired(nowOf(event)) ? String(form.get('invite') ?? '') : '';
+		// 一般公開からと、登録を止めているあいだは、前に開いた画面から送られても見ない（Issue #235・#230）
+		const rawInvite = !signupClosed(env.SIGNUP_CLOSED) && inviteRequired(nowOf(event)) ? String(form.get('invite') ?? '') : '';
 		const invite = rawInvite.trim() ? normalizeInviteCode(rawInvite) : null;
 		if (invite !== null && !isInviteCode(invite)) {
 			cookies.delete(INVITE_COOKIE, { path: '/' });

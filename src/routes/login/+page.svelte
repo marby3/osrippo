@@ -13,7 +13,7 @@
 	/** はじめての方がお約束に同意していなかったとき（理由は同意の欄の下に出す。Issue #200） */
 	const agreeError = $derived(form && 'agree' in form ? form.message : null);
 	const failedMessage = $derived(
-		data.failed === 'invite' ? ja.login.inviteRefused : data.failed === 'agreement' ? ja.login.agreeRefused : data.failed ? ja.login.failed : null
+		data.failed === 'invite' ? ja.login.inviteRefused : data.failed === 'agreement' ? ja.login.agreeRefused : data.failed === 'closed' ? ja.login.signupRefused : data.failed ? ja.login.failed : null
 	);
 </script>
 
@@ -26,9 +26,14 @@
 	<p>{ja.login.lead}</p>
 	{#if failedMessage}<p role="alert">{failedMessage}</p>{/if}
 	{#if form?.message && !inviteError && !agreeError}<p role="alert">{form.message}</p>{/if}
-	<p>{data.inviteRequired ? ja.login.newcomer : ja.login.newcomerOpen}</p>
-	<!-- 登録の手順の図（Issue #225）。説明とフォームのあいだ -->
-	<SignupFigure invite={data.inviteRequired} />
+	{#if data.signupClosed}
+		<!-- 登録を止めているあいだは、押す前に知らせる（Issue #230）。登録の手順、招待コード、同意の欄は出さない -->
+		<p>{ja.login.signupClosed}</p>
+	{:else}
+		<p>{data.inviteRequired ? ja.login.newcomer(data.line) : ja.login.newcomerOpen(data.line)}</p>
+		<!-- 登録の手順の図（Issue #225）。説明とフォームのあいだ -->
+		<SignupFigure invite={data.inviteRequired} line={data.line} />
+	{/if}
 	<!-- 並びは上から 説明文 → はじめての方への説明 → ボタン → 確認の枠（Issue #159）。見た目と読み上げの順をそろえる -->
 	<form method="post">
 		<input type="hidden" name="next" value={data.next} />
@@ -50,22 +55,28 @@
 			</div>
 		{/if}
 		<!-- β版のお約束への同意（Issue #200）。招待コードの欄の下。新規登録のときだけ要る -->
-		<div class="agree">
-			<label class="check">
-				<input
-					type="checkbox"
-					name="agree"
-					value={data.agreementVersion}
-					aria-describedby={agreeError ? 'agree-help agree-error' : 'agree-help'}
-					aria-invalid={agreeError ? 'true' : undefined}
-				/>
-				<span>{ja.login.agreeLabel}</span>
-			</label>
-			<p id="agree-help" class="help"><a href="/yakusoku">{ja.login.agreeHelpLink}</a>{ja.login.agreeHelpAfter}</p>
-			{#if agreeError}<p id="agree-error" role="alert">{agreeError}</p>{/if}
-		</div>
+		{#if !data.signupClosed}
+			<div class="agree">
+				<label class="check">
+					<input
+						type="checkbox"
+						name="agree"
+						value={data.agreementVersion}
+						aria-describedby={agreeError ? 'agree-help agree-error' : 'agree-help'}
+						aria-invalid={agreeError ? 'true' : undefined}
+					/>
+					<span>{ja.login.agreeLabel}</span>
+				</label>
+				<p id="agree-help" class="help"><a href="/yakusoku">{ja.login.agreeHelpLink}</a>{ja.login.agreeHelpAfter}</p>
+				{#if agreeError}<p id="agree-error" role="alert">{agreeError}</p>{/if}
+			</div>
+		{/if}
+		<!-- 同じ人でも、ボタンごとに別のアカウントになる（docs/spec/23.md 決めたこと3） -->
+		{#if data.line}<p class="help">{ja.login.sameButton}</p>{/if}
 		<button formaction="?/google" disabled={!token}><img class="logo" src={googleLogo} alt="" aria-hidden="true" /><span>{ja.login.google}</span></button>
-		<button formaction="?/line" disabled={!token}><img class="logo" src={lineLogo} alt="" aria-hidden="true" /><span>{ja.login.line}</span></button>
+		{#if data.line}
+			<button formaction="?/line" disabled={!token}><img class="logo" src={lineLogo} alt="" aria-hidden="true" /><span>{ja.login.line}</span></button>
+		{/if}
 		<Turnstile siteKey={data.siteKey} size="flexible" bind:token />
 	</form>
 </main>

@@ -39,6 +39,8 @@ declare global {
 			TEST_LOGIN?: string;
 			/** pnpm dev のときだけ使う、開発用の短い会期の分数（1〜1440。Issue #44）。ビルドしたサーバーでは使わない */
 			SESSION_MINUTES?: string;
+			/** "1" のとき、新しい登録を断る。デプロイなしで切り替えるため wrangler secret put で入れる。ふだんは入れないので secrets.required に入れない（docs/spec/230.md の4） */
+			SIGNUP_CLOSED?: string;
 			/** ステージングだけで "1"。Worker の入口で、すべての応答に X-Robots-Tag: noindex, nofollow を付ける（Issue #156。src/worker/fetch.ts） */
 			NOINDEX?: string;
 			/**

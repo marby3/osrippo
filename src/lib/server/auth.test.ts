@@ -1,0 +1,190 @@
+// Issue #230：Google と LINE のログイン（設計書 docs/spec/230.md）。提供元には接続せず、トークンの応答だけを差し替えて、最後まで通す
+import { beforeEach, expect, test, vi } from 'vitest';
+import type { DatabaseSync } from 'node:sqlite';
+import { AGREEMENT_VERSION } from '../domain/agreement';
+import { ja } from '../copy/ja';
+import { openMemoryDb } from '../db/memory';
+
+const held = vi.hoisted(() => {
+	const env: Record<string, unknown> = {};
+	// cloudflare:workers の env は、手元ではアダプターがここから読む
+	(globalThis as Record<string, unknown>).__sveltekit_cloudflare_platform = { env };
+	return { env, event: null as unknown };
+});
+vi.mock('$app/server', () => ({
+	getRequestEvent: () => {
+		if (!held.event) throw new Error('要求の外');
+		return held.event;
+	}
+}));
+
+const { createAuth } = await import('./auth');
+const { actions, load } = await import('../../routes/login/+page.server');
+
+const ORIGIN = 'http://localhost:4173';
+const CODE = 'ABCDEFGHJKLM';
+/** 招待コードが要る時期と、一般公開のあと */
+const BEFORE = '2026-12-20T12:00:00+09:00';
+const OPEN = '2027-01-10T12:00:00+09:00';
+
+/** 手元の SQLite を D1 の形で見せる（drizzle-orm/d1 が使う分だけ） */
+function d1Of(sqlite: DatabaseSync) {
+	const prepare = (sql: string) => {
+		const make = (params: unknown[]) => {
+			const rows = (arrays: boolean) => {
+				const s = sqlite.prepare(sql);
+				s.setReturnArrays(arrays);
+				return s.all(...(params as []));
+			};
+			return {
+				bind: (...p: unknown[]) => make(p),
+				all: async () => ({ results: rows(false) }),
+				raw: async () => rows(true),
+				run: async () => ({ results: rows(false), success: true, meta: {} })
+			};
+		};
+		return make([]);
+	};
+	return { prepare, batch: async (list: { all: () => Promise<unknown> }[]) => Promise.all(list.map((s) => s.all())) };
+}
+
+let sqlite: DatabaseSync;
+let jar: Map<string, string>;
+beforeEach(() => {
+	sqlite = openMemoryDb().sqlite;
+	sqlite.exec(`INSERT INTO user (id, name, email, created_at, updated_at) VALUES ('op', '運営1', 'o@test.invalid', 0, 0); INSERT INTO invites (code, created_by, created_at) VALUES ('${CODE}', 'op', 0)`);
+	jar = new Map();
+	for (const k of Object.keys(held.env)) delete held.env[k];
+	Object.assign(held.env, {
+		DB: d1Of(sqlite),
+		BETTER_AUTH_URL: ORIGIN,
+		BETTER_AUTH_SECRET: 'test-secret-not-for-production-0123456789',
+		GOOGLE_CLIENT_ID: 'g-client',
+		GOOGLE_CLIENT_SECRET: 'g-secret',
+		LINE_CLIENT_ID: 'l-client',
+		LINE_CLIENT_SECRET: 'l-secret',
+		TURNSTILE_SITE_KEY: 'site',
+		TEST_LOGIN: '1',
+		LINE_LOGIN: '1'
+	});
+});
+
+const setCookie = (name: string, value: string, options?: { maxAge?: number }) => void (options?.maxAge === 0 ? jar.delete(name) : jar.set(name, value));
+/** 要求1つ。Cookie はブラウザのように持ち越す */
+function eventOf(path: string, now: string, form?: Record<string, string>) {
+	const url = new URL(path, ORIGIN);
+	const headers = new Headers({ 'x-test-now': now, origin: ORIGIN, cookie: [...jar].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; ') });
+	const event = {
+		url,
+		request: new Request(url, { headers, ...(form ? { method: 'POST', body: new URLSearchParams(form) } : {}) }),
+		locals: { user: null, auth: () => createAuth(held.env as never) } as Record<string, unknown>,
+		cookies: { get: (n: string) => jar.get(n), set: setCookie, delete: (n: string) => void jar.delete(n) },
+		getClientAddress: () => '203.0.113.1',
+		platform: { cf: { country: 'JP' } }
+	};
+	held.event = event;
+	return event;
+}
+type Refused = { status: number; data: { message: string } };
+/** ログインの画面のボタンを押す。行き先の URL か、断られた理由を返す */
+async function press(provider: 'google' | 'line', now: string, form: Record<string, string> = {}): Promise<URL | Refused> {
+	try {
+		return (await actions[provider](eventOf(`/login?/${provider}`, now, { next: '/watashi', 'cf-turnstile-response': 'test-pass', ...form }) as never)) as unknown as Refused;
+	} catch (e) {
+		const to = (e as { location?: string }).location;
+		if (!to) throw e;
+		return new URL(to);
+	}
+}
+/** 提供元から戻る。トークンの応答には、頼んだ権限で返るもの（sub だけ）を入れる。戻り先を返す */
+async function comeBack(provider: 'google' | 'line', authorize: URL, now: string, sub: string): Promise<string> {
+	const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+	const idToken = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub, aud: 'client', exp: 9_999_999_999 })}.x`;
+	const asked: string[] = [];
+	vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+		asked.push(String(input instanceof Request ? input.url : input));
+		return Response.json({ access_token: 'secret-access', refresh_token: 'secret-refresh', id_token: idToken, token_type: 'Bearer', expires_in: 3600 });
+	});
+	try {
+		const event = eventOf(`/api/auth/callback/${provider}?code=c&state=${authorize.searchParams.get('state')}`, now);
+		const res = await createAuth(held.env as never).handler(event.request);
+		for (const line of res.headers.getSetCookie()) {
+			const [, name, value] = /^([^=]+)=([^;]*)/.exec(line)!;
+			setCookie(name, decodeURIComponent(value), /max-age=0/i.test(line) ? { maxAge: 0 } : {});
+		}
+		// トークンを受け取るほかに、提供元へ聞きに行かない
+		expect(asked.length).toBeLessThanOrEqual(1);
+		return res.headers.get('location') ?? `status ${res.status}`;
+	} finally {
+		vi.unstubAllGlobals();
+	}
+}
+const rows = (sql: string) => JSON.parse(JSON.stringify(sqlite.prepare(sql).all()));
+const people = () => rows("SELECT email FROM user WHERE id <> 'op' ORDER BY email").map((r: { email: string }) => r.email);
+const agree = { agree: AGREEMENT_VERSION };
+const page = (now: string, search = '') => load(eventOf(`/login${search}`, now) as never) as Record<string, unknown>;
+
+test('基準1：提供元に頼む権限は、使うものだけ（LINE は openid、Google は openid と profile。メールは頼まない）', async () => {
+	const scope = async (p: 'google' | 'line') => ((await press(p, OPEN)) as URL).searchParams.get('scope')?.split(' ').sort();
+	expect(await scope('line')).toEqual(['openid']);
+	expect(await scope('google')).toEqual(['openid', 'profile']);
+});
+
+test.each(['google', 'line'] as const)('メールも名前も返らなくても、登録、2回目のログインが通り、トークン類は残らない（%s）', async (p) => {
+	const go = async (form = {}) => comeBack(p, (await press(p, OPEN, form)) as URL, OPEN, 'abc123');
+	expect(await go(agree)).toBe('/watashi');
+	expect(await go()).toBe('/watashi');
+	expect(people()).toEqual([`${p}-abc123@users.invalid`]);
+	expect(rows("SELECT name FROM user WHERE id <> 'op'")[0].name).toMatch(/^参加者\d{6}$/);
+	expect(rows('SELECT provider_id, account_id, access_token, refresh_token, id_token FROM account')).toEqual([{ provider_id: p, account_id: 'abc123', access_token: null, refresh_token: null, id_token: null }]);
+	expect(rows('SELECT count(*) AS n FROM session WHERE ip_address IS NULL OR ip_address = \'\'')).toEqual([{ n: 2 }]);
+});
+
+test('基準3：LINE_LOGIN が "1" のときだけ LINE で入れる。ほかの値と書き忘れでは、ボタンを出さず、送信も、戻ってきた人も断る', async () => {
+	expect(page(OPEN).line).toBe(true);
+	const started = (await press('line', OPEN, agree)) as URL;
+	expect(started.host).toBe('access.line.me');
+	for (const value of [undefined, '', '0', 'true', ' 1']) {
+		held.env.LINE_LOGIN = value;
+		expect(page(OPEN).line, String(value)).toBe(false);
+		expect(await press('line', OPEN, agree), String(value)).toMatchObject({ status: 403, data: { message: ja.login.lineClosed } });
+		expect(((await press('google', OPEN)) as URL).host).toBe('accounts.google.com');
+	}
+	// 隠す前に押した人が戻ってきても、登録しない
+	held.env.LINE_LOGIN = '1';
+	const before = (await press('line', OPEN, agree)) as URL;
+	held.env.LINE_LOGIN = undefined;
+	expect(await comeBack('line', before, OPEN, 'abc123')).toMatch(/^\/login\?error=/);
+	expect(people()).toEqual([]);
+});
+
+test('SIGNUP_CLOSED が "1" なら新しい登録だけを断る。招待コードは使われずに残り、登録した人は入れる', async () => {
+	const go = async (sub: string, form = {}, close = false) => {
+		const to = (await press('google', BEFORE, form)) as URL;
+		// 押したあとで止めても効く
+		if (close) held.env.SIGNUP_CLOSED = '1';
+		return comeBack('google', to, BEFORE, sub);
+	};
+	sqlite.exec("INSERT INTO invites (code, created_by, created_at) VALUES ('MNPQRSTUVWXY', 'op', 0)");
+	expect(await go('old', { ...agree, invite: 'MNPQRSTUVWXY' })).toBe('/watashi');
+	expect(await go('new', { ...agree, invite: CODE }, true)).toMatch(/^\/login\?error=signup_closed/);
+	// 同意もコードもなくても、理由は「止めている」
+	expect(await go('new')).toMatch(/^\/login\?error=signup_closed/);
+	expect(rows(`SELECT used_at, used_by FROM invites WHERE code = '${CODE}'`)).toEqual([{ used_at: null, used_by: null }]);
+	expect(await go('old')).toBe('/watashi');
+	expect(people()).toEqual(['google-old@users.invalid']);
+	// 戻すと、残ったコードで登録できる
+	delete held.env.SIGNUP_CLOSED;
+	expect(await go('new', { ...agree, invite: CODE })).toBe('/watashi');
+});
+
+test('登録を止めているあいだは、ログインの画面に前もって出す。止めていないときに、止めたときの URL を開いても出さない', () => {
+	for (const value of [undefined, '', '0']) {
+		held.env.SIGNUP_CLOSED = value;
+		expect(page(BEFORE)).toMatchObject({ signupClosed: false, inviteRequired: true });
+		expect(page(BEFORE, '?error=signup_closed').failed).toBe('other');
+	}
+	held.env.SIGNUP_CLOSED = '1';
+	expect(page(BEFORE)).toMatchObject({ signupClosed: true, inviteRequired: false, failed: null });
+	expect(page(BEFORE, '?error=signup_closed').failed).toBe('closed');
+});

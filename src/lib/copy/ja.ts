@@ -81,6 +81,9 @@ const yakusokuItems = (account: string) => [
 /** 窓口のメールの宛先（公開してよいもの。届く先の個人のアドレスは秘密の値 CONTACT_TO） */
 const CONTACT_ADDRESS = 'contact@os-rippo.jp';
 
+/** ログインに使えるサービスの名前（LINE を隠しているときは Google だけ。Issue #230） */
+const loginServices = (line: boolean) => (line ? 'GoogleかLINE' : 'Google');
+
 export const ja = {
 	siteName: 'オープンソース立法府',
 	unofficial: '国会・政府とは無関係の非公式サービスです',
@@ -489,22 +492,22 @@ export const ja = {
 			paragraphNote: '半角の「2」と全角の空白'
 		},
 		/** ログインのはじめての方への説明 */
-		signup: {
-			label: '図：はじめての方の登録は3つの手順です。1、招待コードを入れる。2、β版のお約束を読んで、チェックを入れる。3、GoogleかLINEのボタンで登録する。',
+		signup: (line: boolean) => ({
+			label: `図：はじめての方の登録は3つの手順です。1、招待コードを入れる。2、β版のお約束を読んで、チェックを入れる。3、${loginServices(line)}のボタンで登録する。`,
 			steps: [
 				{ icon: 'invite', title: '招待コードを入れる' },
 				{ icon: 'check', title: 'お約束にチェックを入れる' },
-				{ icon: 'login', title: 'GoogleかLINEのボタンで登録' }
+				{ icon: 'login', title: `${loginServices(line)}のボタンで登録` }
 			] as const
-		},
+		}),
 		/** 一般公開から（招待コードが要らない。Issue #235） */
-		signupOpen: {
-			label: '図：はじめての方の登録は2つの手順です。1、β版のお約束を読んで、チェックを入れる。2、GoogleかLINEのボタンで登録する。',
+		signupOpen: (line: boolean) => ({
+			label: `図：はじめての方の登録は2つの手順です。1、β版のお約束を読んで、チェックを入れる。2、${loginServices(line)}のボタンで登録する。`,
 			steps: [
 				{ icon: 'check', title: 'お約束にチェックを入れる' },
-				{ icon: 'login', title: 'GoogleかLINEのボタンで登録' }
+				{ icon: 'login', title: `${loginServices(line)}のボタンで登録` }
 			] as const
-		},
+		}),
 		/** β版のお約束の要点 */
 		yakusoku: {
 			label: '図：お約束の要点。国会・政府とは関係のない非公式のゲームです。投稿は CC BY 4.0 で公開されます。1人1アカウントです。',
@@ -1306,11 +1309,17 @@ export const ja = {
 		heading: 'ログイン',
 		lead: '課題を書いたり「わかる」を付けたりするには、ログインしてください。読むだけならログインはいりません。',
 		/** アカウントを持っていない人へ（Issue #159） */
-		newcomer: 'はじめての方は、招待コードを入れて、β版のお約束に同意してから、このボタンで登録してください。お使いのGoogleかLINEのアカウントで入るので、パスワードはいりません。',
+		newcomer: (line: boolean) => `はじめての方は、招待コードを入れて、β版のお約束に同意してから、このボタンで登録してください。お使いの${loginServices(line)}のアカウントで入るので、パスワードはいりません。`,
 		/** 一般公開から（招待コードが要らない。Issue #235） */
-		newcomerOpen: 'はじめての方は、β版のお約束に同意してから、このボタンで登録してください。お使いのGoogleかLINEのアカウントで入るので、パスワードはいりません。',
+		newcomerOpen: (line: boolean) => `はじめての方は、β版のお約束に同意してから、このボタンで登録してください。お使いの${loginServices(line)}のアカウントで入るので、パスワードはいりません。`,
 		google: 'Googleでログイン',
 		line: 'LINEでログイン',
+		/** LINE を隠しているときに送られた（Issue #230、設計書 docs/spec/230.md） */
+		lineClosed: 'いま、LINEではログインできません。',
+		sameButton: '次回も同じボタンでログインしてください。別のボタンで入ると、別のアカウントになります。',
+		/** 新しい登録を止めているあいだ */
+		signupClosed: 'いま、新しい登録を止めています。すでにアカウントのある方は、いままでどおりログインできます。',
+		signupRefused: '新しい登録を止めているため、登録できませんでした。',
 		failed: 'ログインできませんでした。もう一度お試しください。',
 		/** 招待コード（Issue #199、設計書 docs/spec/199.md） */
 		inviteLabel: '招待コード（はじめての方）',

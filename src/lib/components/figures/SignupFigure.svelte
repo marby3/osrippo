@@ -4,8 +4,8 @@
 	import Figure from './Figure.svelte';
 	import NodeRow from './NodeRow.svelte';
 
-	let { invite }: { invite: boolean } = $props();
-	const t = $derived(invite ? ja.figures.signup : ja.figures.signupOpen);
+	let { invite, line }: { invite: boolean; line: boolean } = $props();
+	const t = $derived(invite ? ja.figures.signup(line) : ja.figures.signupOpen(line));
 </script>
 
 <Figure label={t.label}>
