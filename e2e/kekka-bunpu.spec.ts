@@ -82,8 +82,9 @@ const BIG: Voter[] = [
 	{ stance: 'for' as const, choice: 'abstain' as const },
 	...Array.from({ length: 2 }, () => ({ stance: 'against' as const }))
 ];
-// 賛成寄りの10人のほかに、立場を選ばなかった1人が反対に入れた。数えた票の合計と引き算すると、その1人の票が分かる形（Issue #231 基準9）
-const ONE_LEFT: Voter[] = [...Array.from({ length: 10 }, () => ({ stance: 'for' as const, choice: 'yes' as const })), { choice: 'no' }];
+// 賛成寄りの10人のほかに、立場を選ばなかった1人が賛成に入れた。数えた票の合計と引き算すると、その1人の票が分かる形（Issue #231 基準9）。
+// 否決にする。可決すると IF世界の第1条が createAmendBill の文と同じになり、あとのテストが法案を作れない
+const ONE_LEFT: Voter[] = [...Array.from({ length: 10 }, () => ({ stance: 'for' as const, choice: 'no' as const })), { choice: 'yes' }];
 // 立場を選ばなかった3人。定足数に届かず廃案
 const SMALL: Voter[] = Array.from({ length: 3 }, () => ({ choice: 'yes' as const }));
 
