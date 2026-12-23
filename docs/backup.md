@@ -34,7 +34,7 @@ D1 のバックアップの手順です（Issue #202。決めたことは #190 �
 
 書き出しの `--compatibility sqlite3_cli_only` は wrangler 4.162.0 からです。`pnpm backup` は書き出しの前に wrangler の版を確かめ、それより古ければ「wrangler を 4.162.0 以上に上げてください」と出して終了コード1で止まります（`npx wrangler --version` で確かめる）。
 
-2026-11-14 の時点で、このリポジトリの wrangler は 4.156.0 です。4.162.0 は公開から日が浅く、pnpm は公開から日の浅い版を入れない決まりなので、まだ上げていません。その期間が過ぎてから、手作業で上げます（`pnpm add -D wrangler@^4.162.0`。pnpm-workspace.yaml に除外の設定が足されていないことを確かめる）。
+このリポジトリの wrangler は、2026-12-23 に 4.176.0 に上げました（Issue #203）。公開が終わるまで版を動かさないよう、`^` を付けずに固定しています。次に上げるときは `pnpm add -D --save-exact wrangler@<版>` で上げ、pnpm-workspace.yaml に除外の設定が足されていないこと（公開から日の浅い版を選ぶと足される）と、`pnpm-lock.yaml` でほかの依存が動いていないことを確かめます。4.176.0 は Node 22.19 以上が要ります。
 
 上げたあとで、次の2つを手作業で行います。
 
@@ -188,7 +188,7 @@ D1 は、書き込みの履歴から過去の時点に戻せます（全文検�
      npx wrangler d1 execute DB --remote -c ~/restore.jsonc --command "SELECT (SELECT count(*) FROM search_trigram) AS trigram, (SELECT count(*) FROM search_bigram) AS bigram, (SELECT count(*) FROM search_trigram WHERE search_trigram MATCH '\"消費者\"') AS hits"
      ```
 
-   - トリガーが6つある：`SELECT name FROM sqlite_schema WHERE type = 'trigger'`
+   - トリガーが7つある：`SELECT name FROM sqlite_schema WHERE type = 'trigger'`
 
 9. 退会した人の情報と、消した票の履歴も戻っている。画面を開いて人に使わせる前に、[退会の手順書の「バックアップから戻したとき」](taikai.md#バックアップから戻したとき) を行う（試しただけで、すぐ消すなら要らない）
 10. その D1 を使うときは、wrangler.jsonc の環境の `database_name` と `database_id` を新しい D1 に替えてデプロイする。試しただけなら消す（`npx wrangler d1 delete osrippo-restore`）
@@ -197,7 +197,7 @@ D1 は、書き込みの履歴から過去の時点に戻せます（全文検�
 
 ## 復元試験の結果
 
-ステージングで1回、B の手順で戻して確かめ、ここに書きます。wrangler を 4.162.0 以上に上げ、R2 のバケットを作ってからの手作業です（「wrangler を上げる」）。
+ステージングで1回、B の手順で戻して確かめ、ここに書きます。R2 のバケットを作ってからの手作業です。
 
 **未実施**
 
