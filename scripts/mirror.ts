@@ -2,6 +2,7 @@
 //   MIRROR_TOKEN=… tsx scripts/mirror.ts --repo <ミラーのリポジトリ> --url https://<Worker の URL> [--no-push]
 // トークンは引数にしない（ps やシェルの履歴に残らないように）。失敗したら終了コード1
 import { parseArgs } from 'node:util';
+import { sessionName } from '../src/lib/domain/mirror';
 import { runMirror } from '../src/lib/mirror/batch';
 
 const { values } = parseArgs({ options: { repo: { type: 'string' }, url: { type: 'string' }, 'no-push': { type: 'boolean', default: false } } });
@@ -20,7 +21,7 @@ async function fetchJson(path: string): Promise<unknown> {
 
 try {
 	const committed = await runMirror({ dir: values.repo, fetchJson, push: !values['no-push'] });
-	console.log(committed.length ? `書き出した会期：${committed.join(', ')}` : '新しく確定した会期はありません');
+	console.log(committed.length ? `書き出したもの：${committed.map(sessionName).join('、')}` : '新しく確定した会期はありません');
 } catch (e) {
 	console.error(e);
 	process.exitCode = 1;

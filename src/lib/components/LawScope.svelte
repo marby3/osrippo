@@ -1,0 +1,24 @@
+<script lang="ts">
+	// 本則だけを載せていることの断り（Issue #229）。附則と別表の有無は取り込んでいないので、あるとは言い切らない。
+	// IF世界のページは架空の法令なので、原文へは直に送らず、ページの上の切り替えを案内する
+	import { ja } from '#lib/copy/ja.ts';
+	import { egovLawUrl } from '#lib/domain/law/display.ts';
+
+	let { lawId, world = 'real' }: { lawId: string; world?: 'real' | 'if' } = $props();
+</script>
+
+<p class="scope">
+	{#if world === 'if'}
+		{ja.law.mainOnly.ifLead}
+	{:else}
+		{ja.law.mainOnly.lead}<a href={egovLawUrl(lawId)}>{ja.law.mainOnly.link}</a>
+	{/if}
+</p>
+
+<style>
+	.scope {
+		margin: 0.5rem 0 0;
+		color: var(--color-text-sub);
+		font-size: var(--font-size-sub);
+	}
+</style>

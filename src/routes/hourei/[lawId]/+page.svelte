@@ -5,6 +5,8 @@
 	import DiffText from '#lib/components/DiffText.svelte';
 	import DisplaySettings from '#lib/components/DisplaySettings.svelte';
 	import LawParagraphs from '#lib/components/LawParagraphs.svelte';
+	import LazyArticles from '#lib/components/LazyArticles.svelte';
+	import LawScope from '#lib/components/LawScope.svelte';
 	import LawTitle from '#lib/components/LawTitle.svelte';
 	import LawSwitch from '#lib/components/LawSwitch.svelte';
 	import LawToc from '#lib/components/LawToc.svelte';
@@ -108,6 +110,7 @@
 				<DisplaySettings />
 			</div>
 			<p class="sub">{ja.law.meta(data.law.lawNum, data.current.enforcementDate)}</p>
+			<LawScope lawId={data.law.id} />
 			<p><a href="/hourei/{data.law.id}/hikaku">{ja.law.compareLink}</a></p>
 			<!-- 全文検索の入口（設計書 docs/spec/38.md 決めたこと7） -->
 			<p><a href="/kensaku">{ja.search.entry}</a></p>
@@ -119,10 +122,10 @@
 	{#key data.law.id}{#if data.guide}<LawGuide guide={data.guide} />{/if}{/key}
 
 	{#if data.toc.length}<LawToc items={data.toc} />{/if}
-	<div>
-	{#each data.articles as article (article.num)}
+	<LazyArticles articles={data.articles}>
+	{#each data.articles as article (`${data.law.id} ${article.num}`)}
 		{#if article.band}<h2 class="band">{ja.law.band(article.band)}</h2>{/if}
-		<article id="jo-{article.num}" aria-labelledby="article-{article.num}" class:selected={openNum === article.num}>
+		<article id="jo-{article.num}" class="lazy" aria-labelledby="article-{article.num}" class:selected={openNum === article.num}>
 			<h3><span id="article-{article.num}">{article.label}</span><span class="caption">{article.caption}</span></h3>
 			<LawParagraphs paragraphs={article.paragraphs} />
 			<p class="amended">
@@ -149,7 +152,7 @@
 			{/if}
 		</article>
 	{/each}
-	</div>
+	</LazyArticles>
 	<aside>
 		{#if wide && openNum}
 			{#if record}{@render recordPanel(record)}{:else if failed}<p role="alert">{ja.law.recordFailed}</p>{/if}
