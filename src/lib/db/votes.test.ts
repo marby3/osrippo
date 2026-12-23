@@ -3,15 +3,15 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { openMemoryDb } from './memory';
-import type { Db } from '../server/law';
+import type { BatchDb } from '../server/law';
 import { sessionParticipants } from '../server/bills';
 import { assignedBills, billsInVote, castVote, isEligibleVoter, tallyVotes, voteLimit } from '../server/votes';
 import { referralSession } from '../domain/bills';
-import { billOutcome, drawAssignments, quorumRequirement } from '../domain/votes';
+import { billOutcome, drawAssignments, quorumRequirement, SETTLE_GRACE } from '../domain/votes';
 import { sessionAt, type Session } from '../domain/session';
 
 let sqlite: DatabaseSync;
-let db: Db;
+let db: BatchDb;
 const run = (sql: string, ...p: (string | number | null)[]) => sqlite.prepare(sql).run(...p);
 const jst = (s: string) => Date.parse(`${s}+09:00`);
 const monthOf = (key: string) => sessionAt(jst(`${key}-10T00:00:00`), null);
@@ -89,6 +89,26 @@ test('基準2：今月の参加者に質疑・答弁・補足・評価・修正�
 	for (const kind of ['question_post', 'answer_post', 'supplement_post', 'evaluation_add', 'amendment_post', 'vote_cast']) action(kind, addUser(), previous.startsAt);
 	for (const kind of ['stance_set', 'evaluation_remove', 'amendment_accept', 'amendment_support_add', 'amendment_support_remove']) action(kind, addUser(), previous.startsAt);
 	expect(await sessionParticipants(db, 1, session, previous, session.startsAt)).toBe(6);
+});
+
+test('Issue #231 基準8：前の会期の終わりから1分がたつまで、今月の参加者を固定しない。遅れて届いた行動も数える', async () => {
+	const [previous, session] = [monthOf('2047-04'), monthOf('2047-05')];
+	const at = (now: number) => sessionParticipants(db, 1, session, previous, now);
+	const fixed = () => sqlite.prepare('SELECT active_count AS n FROM session_participants WHERE session_key = ?').get(session.key);
+	action('issue_post', addUser(), previous.endsAt - 1000);
+	// 始まってすぐに読んでも、いまの数を返すだけ
+	expect(await at(session.startsAt)).toBe(1);
+	expect(fixed()).toBeUndefined();
+	// 締切の直前に受け付けた行動が、始まったあとに書かれる
+	action('support_add', addUser(), previous.endsAt - 1);
+	expect(await at(session.startsAt + SETTLE_GRACE - 1)).toBe(2);
+	expect(fixed()).toBeUndefined();
+	expect(await at(session.startsAt + SETTLE_GRACE)).toBe(2);
+	expect({ ...fixed() }).toEqual({ n: 2 });
+	// 固定したあとは変わらない
+	action('support_add', addUser(), previous.endsAt - 1);
+	expect(await at(session.startsAt + SETTLE_GRACE + 1)).toBe(2);
+	expect(await at(session.startsAt)).toBe(2);
 });
 
 test('基準5：投票資格は、会期の始まりより前に登録し、その前に数える行動がある人だけ', async () => {
@@ -247,6 +267,56 @@ test('Issue #70 基準6：票を入れた記録は票が変わったときだけ
 	expect(await cast('no')).toBe(true);
 	expect(records()).toHaveLength(2);
 	expect((await tallyVotes(db, s, bill)).counted).toEqual({ yes: 0, no: 1, abstain: 0 });
+});
+
+describe('Issue #231 基準7：票と参加の記録は、両方入るか、両方入らない', () => {
+	const setup = (month: string) => {
+		clearVotes();
+		const s = monthOf(month);
+		const bill = addBill(addUser(), jst(`${month}-01T00:00:00`));
+		const u = voter(s);
+		const actor = { userId: u, registeredAt: 0, ipHash: 'ip-both' };
+		const cast = (choice: 'yes' | 'no') => castVote(db, actor, s, previousOf(s), bill, choice, inVote(s), first);
+		const state = () => ({
+			votes: sqlite.prepare('SELECT choice FROM votes WHERE user_id = ?').all(u).map((r) => r.choice),
+			records: (sqlite.prepare("SELECT count(*) AS n FROM actions WHERE kind = 'vote_cast' AND user_id = ?").get(u) as { n: number }).n
+		});
+		return { cast, state };
+	};
+	/** その表への書き込みを失敗させる */
+	const broken = async (table: 'actions' | 'votes', event: 'INSERT' | 'UPDATE', work: () => Promise<unknown>) => {
+		sqlite.exec(`CREATE TRIGGER kowareta BEFORE ${event} ON ${table} BEGIN SELECT RAISE(ABORT, 'こわれた'); END`);
+		try {
+			await expect(work()).rejects.toThrow();
+		} finally {
+			sqlite.exec('DROP TRIGGER kowareta');
+		}
+	};
+
+	test('記録が書けなければ票も入らない。もう一度送ると、両方が1つずつ入る', async () => {
+		const { cast, state } = setup('2048-05');
+		await broken('actions', 'INSERT', () => cast('yes'));
+		expect(state()).toEqual({ votes: [], records: 0 });
+		expect(await cast('yes')).toBe(true);
+		expect(state()).toEqual({ votes: ['yes'], records: 1 });
+		// 変えるときも同じ
+		await broken('actions', 'INSERT', () => cast('no'));
+		expect(state()).toEqual({ votes: ['yes'], records: 1 });
+		expect(await cast('no')).toBe(true);
+		expect(state()).toEqual({ votes: ['no'], records: 2 });
+	});
+
+	test('票が書けなければ記録も入らない', async () => {
+		const { cast, state } = setup('2049-05');
+		await broken('votes', 'INSERT', () => cast('yes'));
+		expect(state()).toEqual({ votes: [], records: 0 });
+	});
+
+	test('同じ票を続けて送っても、記録は1つ', async () => {
+		const { cast, state } = setup('2050-06');
+		expect(await Promise.all([cast('yes'), cast('yes'), cast('yes')])).toEqual([true, true, true]);
+		expect(state()).toEqual({ votes: ['yes'], records: 1 });
+	});
 });
 
 test('Issue #70 基準9：票の上限。1アカウント24時間に100回と5分に20回は違反に数え、1回線24時間に300回は数えない。本案と修正案の記録を合わせて数える', async () => {

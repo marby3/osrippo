@@ -7,6 +7,7 @@ import type { Db } from '../server/law';
 import { billById, listBills, proposeBill, sessionParticipants, setBillSupport } from '../server/bills';
 import { proposalRequirement } from '../domain/bills';
 import { sessionAt } from '../domain/session';
+import { SETTLE_GRACE } from '../domain/votes';
 
 let sqlite: DatabaseSync;
 let db: Db;
@@ -44,10 +45,10 @@ describe('発議要件', () => {
 		action('issue_post', 'u22', prev.endsAt);
 		action('issue_post', 'u23', prev.startsAt - 1);
 
-		expect(await sessionParticipants(db, 1, now, prev, now.startsAt)).toBe(counted.length + 1);
+		expect(await sessionParticipants(db, 1, now, prev, now.startsAt + SETTLE_GRACE)).toBe(counted.length + 1);
 		// 一度決まったら、あとから行動の記録が増えても変わらない
 		action('issue_post', 'u24', prev.startsAt + 200);
-		expect(await sessionParticipants(db, 1, now, prev, now.startsAt + 1000)).toBe(counted.length + 1);
+		expect(await sessionParticipants(db, 1, now, prev, now.startsAt + SETTLE_GRACE + 1000)).toBe(counted.length + 1);
 		// 前の会期に誰もいなければ0人（発議要件は最低の3人）
 		const [before, empty] = [month(1), month(2)];
 		expect(await sessionParticipants(db, 1, empty, before, empty.startsAt)).toBe(0);

@@ -66,9 +66,9 @@ describe('tallyStanceStats', () => {
 
 describe('distributionView', () => {
 	const group = (yes: number, no: number, abstain: number) => ({ yes, no, abstain });
-	test('10人ちょうどの区分は出し、9人の区分は出さない。割合は5%刻みで、人数は返さない', () => {
+	test('10人ちょうどの区分は出し、足りない区分は出さない。割合は5%刻みで、人数は返さない', () => {
 		expect(STATS_MIN).toBe(10);
-		const view = distributionView({ for: group(2, 7, 1), undecided: group(5, 4, 0), against: group(0, 0, 0) });
+		const view = distributionView({ for: group(2, 7, 1), undecided: group(0, 0, 0), against: group(0, 0, 0) });
 		expect(view).toEqual({ rows: [{ stance: 'for', yes: 20, no: 70, abstain: 10 }], omitted: true });
 	});
 	test('区分の並びは賛成寄り・未定・反対寄り。3つの割合を合わせ直さない', () => {
@@ -81,6 +81,17 @@ describe('distributionView', () => {
 			],
 			omitted: false
 		});
+	});
+	// Issue #231 基準9。票の数の合計は結果のページに出ているので、出した区分の割合と引き算すると、除いた少ない人の票が分かる
+	test('除いた区分の合計が1〜9人なら、分布を丸ごと出さない。0人か10人以上なら出す', () => {
+		const none = { rows: [], omitted: true };
+		// 賛成2・反対9・棄権1 と、賛成寄りの 20%・70%・10% から、未定の2人がどちらも反対だと分かる
+		expect(distributionView({ for: group(2, 7, 1), undecided: group(0, 2, 0), against: group(0, 0, 0) })).toEqual(none);
+		expect(distributionView({ for: group(20, 0, 0), undecided: group(0, 1, 0), against: group(0, 20, 0) })).toEqual(none);
+		expect(distributionView({ for: group(20, 0, 0), undecided: group(4, 0, 0), against: group(5, 0, 0) })).toEqual(none);
+		// 除いた区分が2つで、合わせて10人：どちらの区分の人かは分からない
+		expect(distributionView({ for: group(20, 0, 0), undecided: group(4, 0, 0), against: group(6, 0, 0) }).rows).toHaveLength(1);
+		expect(distributionView({ for: group(20, 0, 0), undecided: group(0, 0, 0), against: group(0, 10, 0) }).rows).toHaveLength(2);
 	});
 	test('どの区分も出せなければ rows は空', () => {
 		expect(distributionView({ for: group(3, 0, 0), undecided: group(0, 0, 0), against: group(0, 9, 0) })).toEqual({ rows: [], omitted: true });

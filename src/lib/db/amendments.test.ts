@@ -212,6 +212,35 @@ test('基準7：修正案の票は、投票資格があり割り当てを本案�
 	expect(records()).toBe(1);
 });
 
+test('Issue #231 基準7：修正案の票と参加の記録は、両方入るか、両方入らない', async () => {
+	const id = addBill();
+	const a = await addAmendment(id, 'p1', '1', '両方の本文');
+	support(a, ['s1', 's2']);
+	const cast = (choice: 'yes' | 'no') => castAmendmentVote(db, actor('v12'), session, previous, a, 2, choice, NOW, firstRandom);
+	const state = () => ({
+		votes: sqlite.prepare("SELECT choice FROM amendment_votes WHERE user_id = 'v12' AND amendment_id = ?").all(a).map((r) => r.choice),
+		records: (sqlite.prepare("SELECT count(*) AS n FROM actions WHERE kind = 'vote_cast' AND user_id = 'v12' AND target_id IS NULL").get() as { n: number }).n
+	});
+	const broken = async (table: string, work: () => Promise<unknown>) => {
+		sqlite.exec(`CREATE TRIGGER kowareta BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'こわれた'); END`);
+		try {
+			await expect(work()).rejects.toThrow();
+		} finally {
+			sqlite.exec('DROP TRIGGER kowareta');
+		}
+	};
+	const start = state().records;
+	await broken('actions', () => cast('yes'));
+	expect(state()).toEqual({ votes: [], records: start });
+	await broken('amendment_votes', () => cast('yes'));
+	expect(state()).toEqual({ votes: [], records: start });
+	expect(await cast('yes')).toBe(true);
+	expect(await cast('yes')).toBe(true);
+	expect(state()).toEqual({ votes: ['yes'], records: start + 1 });
+	expect(await cast('no')).toBe(true);
+	expect(state()).toEqual({ votes: ['no'], records: start + 2 });
+});
+
 test('基準8：版が進んでも、発議した版の賛同者が賛同者のまま。下書きは今までどおりいまの版', async () => {
 	const id = addBill();
 	sqlite.prepare('INSERT INTO bill_supports (bill_id, rev, user_id, created_at) VALUES (?, 1, ?, 0), (?, 1, ?, 0)').run(id, 's1', id, 's2');

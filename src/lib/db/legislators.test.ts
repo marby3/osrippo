@@ -5,6 +5,7 @@ import { sessionParticipants } from '../server/bills';
 import { writeGrant } from '../server/verifications';
 import { assignedBills, assignmentRows, castVote, tallyVotes } from '../server/votes';
 import { sessionAt, type Session } from '../domain/session';
+import { SETTLE_GRACE } from '../domain/votes';
 
 const jst = (s: string) => Date.parse(`${s}+09:00`);
 const monthOf = (key: string) => sessionAt(jst(`${key}-10T00:00:00`), null);
@@ -41,10 +42,11 @@ test('基準3：数える時点で議員の人は今月の参加者に数えな�
 	expect(await w.grant('leg', 'legislator', previous.startsAt + 2000)).toBe(true);
 	expect(await w.grant('exp', 'expert', previous.startsAt + 2000)).toBe(true);
 	// a・b・exp・late の4人（leg は数えない）
-	expect(await sessionParticipants(w.db, 1, s, previous, s.startsAt)).toBe(4);
+	// 会期の始まりから1分たつまでは固定しない（Issue #231 基準8）
+	expect(await sessionParticipants(w.db, 1, s, previous, s.startsAt + SETTLE_GRACE)).toBe(4);
 	// 決まったあとで late を議員にしても変わらない
-	expect(await w.grant('late', 'legislator', s.startsAt + 1000)).toBe(true);
-	expect(await sessionParticipants(w.db, 1, s, previous, s.startsAt + 2000)).toBe(4);
+	expect(await w.grant('late', 'legislator', s.startsAt + SETTLE_GRACE + 1000)).toBe(true);
+	expect(await sessionParticipants(w.db, 1, s, previous, s.startsAt + SETTLE_GRACE + 2000)).toBe(4);
 });
 
 test('基準4：議員になる前に入れた票は、今までどおり数える', async () => {

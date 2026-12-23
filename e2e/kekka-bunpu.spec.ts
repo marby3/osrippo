@@ -16,7 +16,7 @@ type Width = 'sp' | 'pc';
 const stamp = () => Date.now() % 1e8;
 const hydrated = (page: Page) => page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
 /** 幅・法案・ワーカーごとに別の年（ほかのテストが使っていない2520年から）。同じ会期に法案が1本だけなら、割り当てを気にせず数えた票になる */
-const monthOf = (w: string, group: number) => `${2520 + test.info().workerIndex * 6 + group * 2 + (w === 'sp' ? 0 : 1)}-05`;
+const monthOf = (w: string, group: number) => `${2520 + test.info().workerIndex * 8 + group * 2 + (w === 'sp' ? 0 : 1)}-05`;
 const prev = (month: string) => month.replace(/-05$/, '-04');
 const next = (month: string) => month.replace(/-05$/, '-06');
 const at = (month: string, day: number) => `${month}-${String(day).padStart(2, '0')}T09:00:00+09:00`;
@@ -41,7 +41,7 @@ async function settled(browser: Browser, w: Width, group: number, voters: Voter[
 	const month = monthOf(w, group);
 	const label = `b${group}-${w}-${stamp()}`;
 	let seq = 0;
-	const nextIp = () => `10.${w === 'sp' ? 87 : 88}.${(test.info().workerIndex * 3 + group) % 250}.${++seq}`;
+	const nextIp = () => `10.${w === 'sp' ? 87 : 88}.${(test.info().workerIndex * 4 + group) % 250}.${++seq}`;
 	const person = (now: string, role?: 'operator') => user(browser, nextIp(), now, `u${seq + 1}-${label}`, role);
 	const title = `分布の法案 ${label}`;
 	const a = await person(at(month, 5));
@@ -57,7 +57,7 @@ async function settled(browser: Browser, w: Width, group: number, voters: Voter[
 	const id = path.replace('/houan/', '');
 	for (const v of voters) {
 		// 前の月に課題を書いた人は、数えた票になる
-		const u = v.line ? await user(browser, `10.86.${(test.info().workerIndex * 3 + group) % 250}.1`, at(prev(month), 10), `l${++seq}-${label}`) : await person(at(prev(month), 10));
+		const u = v.line ? await user(browser, `10.86.${(test.info().workerIndex * 4 + group) % 250}.1`, at(prev(month), 10), `l${++seq}-${label}`) : await person(at(prev(month), 10));
 		await postIssue(u.page, { title: `前の月の課題 ${label} ${seq}` });
 		if (v.stance) {
 			await u.setNow(at(month, 10));
@@ -74,15 +74,16 @@ async function settled(browser: Browser, w: Width, group: number, voters: Voter[
 	return { id, title, month, viewer, person };
 }
 
-// 賛成寄りを選んだ10人（賛成2・反対7・棄権1）と、立場を選ばなかった2人（反対）。否決になる。
+// 賛成寄りを選んだ10人（賛成2・反対7・棄権1）。否決になる。
 // ほかに反対寄りを選んで投票しなかった2人（考えの動きにだけ数え、図に狭い部分ができる）
 const BIG: Voter[] = [
 	...Array.from({ length: 2 }, () => ({ stance: 'for' as const, choice: 'yes' as const })),
 	...Array.from({ length: 7 }, () => ({ stance: 'for' as const, choice: 'no' as const })),
 	{ stance: 'for' as const, choice: 'abstain' as const },
-	...Array.from({ length: 2 }, () => ({ choice: 'no' as const })),
 	...Array.from({ length: 2 }, () => ({ stance: 'against' as const }))
 ];
+// 賛成寄りの10人のほかに、立場を選ばなかった1人が反対に入れた。数えた票の合計と引き算すると、その1人の票が分かる形（Issue #231 基準9）
+const ONE_LEFT: Voter[] = [...Array.from({ length: 10 }, () => ({ stance: 'for' as const, choice: 'yes' as const })), { choice: 'no' }];
 // 立場を選ばなかった3人。定足数に届かず廃案
 const SMALL: Voter[] = Array.from({ length: 3 }, () => ({ choice: 'yes' as const }));
 
@@ -130,7 +131,7 @@ test('基準2：数えた票を入れた人が10人未満の区分は行ごと�
 	const v = await anonymous(browser, w, at(next(big.month), 2));
 	await v.page.goto(kekkaOf(big.id));
 	const s = section(v.page, '立場別の分布');
-	// 立場を選ばなかった2人（未定）と、だれもいない反対寄りは出さない
+	// だれも投票していない未定と反対寄りは出さない
 	await expect(s.getByRole('row').filter({ hasText: '未定だった人' })).toHaveCount(0);
 	await expect(s.getByRole('row').filter({ hasText: '反対寄りだった人' })).toHaveCount(0);
 	await expect(s).toContainText('人数が少ない区分は出していません');
@@ -147,6 +148,20 @@ test('基準2：数えた票を入れた人が10人未満の区分は行ごと�
 	await expect(t).toContainText('人数が少ないため、立場別の分布は出していません');
 	await expect(t.getByRole('table')).toHaveCount(0);
 	expect(await dataOf(v.page, kekkaOf(small.id))).not.toMatch(/undecided|"for"|against/);
+});
+
+test('#231 基準9：10人の区分があっても、除いた区分の合計が1〜9人なら分布を丸ごと出さない。考えの動きは出す', async ({ browser }, info) => {
+	const w = info.project.name as Width;
+	const one = await shared(browser, w, 3, ONE_LEFT);
+	const v = await anonymous(browser, w, at(next(one.month), 2));
+	await v.page.goto(kekkaOf(one.id));
+	await expect(v.page.getByRole('heading', { name: /数えた票/ })).toBeVisible();
+	const s = section(v.page, '立場別の分布');
+	await expect(s).toContainText('人数が少ないため、立場別の分布は出していません');
+	await expect(s.getByRole('table')).toHaveCount(0);
+	expect(await dataOf(v.page, kekkaOf(one.id))).not.toMatch(/undecided|"for"|against/);
+	await v.page.goto(ugokiOf(one.id));
+	await expect(section(v.page, '会期中の考えの動き').getByRole('table')).toBeVisible();
 });
 
 test('基準3：結果のページの「会期中の考えの動きを見る」から、1〜4週目の各週の終わりの立場の割合を5%刻みで出す。まだ選んでいない週は未定', async ({ browser }, info) => {
