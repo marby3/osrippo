@@ -13,8 +13,8 @@ function fullYears(from: string): number {
 test('基準1：法令名・法令番号・現在の版の条文が出る', async ({ page }) => {
 	await page.goto(SHOHISHA);
 	await expect(page.getByRole('heading', { level: 1, name: '消費者契約法' })).toBeVisible();
-	await expect(page.getByText('平成十二年法律第六十一号')).toBeVisible();
-	await expect(page.getByText('2026年6月24日施行の版')).toBeVisible();
+	// 版は、題名の下の行で見る（「あらまし」の断りにも、同じ施行日が出る。Issue #256）
+	await expect(page.getByText('平成十二年法律第六十一号 ・ 2026年6月24日施行の版', { exact: true })).toBeVisible();
 
 	const art4 = page.getByRole('article', { name: '第4条', exact: true });
 	await expect(art4).toContainText('（消費者契約の申込み又はその承諾の意思表示の取消し）');
