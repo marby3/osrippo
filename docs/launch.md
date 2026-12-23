@@ -1,0 +1,344 @@
+# 本番の公開の手順（下書き）
+
+Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上げ、2027-01-01 0:00 に一般公開します。**
+
+- 「だれが」の **ユーザー** は運営者（サイトの責任者）、**Claude** は Claude Code
+- **本番とステージングのデプロイ、リモートの D1、秘密の値は、毎回ユーザーの確認のあとで行います**。Claude は、先に「何をするか」の書き出しを見せます
+- 秘密の値（鍵、トークン、パスワード）は、チャットに貼りません。失敗したときに画面を見せるときも、隠します
+- まだないスクリプト（`deploy:production`、`launch:secrets` など）は、#203 の PR で作ります。間に合わなければ、最後の「手で流すとき」を使います
+
+## 日程
+
+| 日 | Claude | ユーザー |
+| --- | --- | --- |
+| 12/23（水） | 設計のレビュー。#231 の停止と退会の PR。wrangler を上げる PR | 質問への答え。**A1〜A4 を始める**。弁護士へ書類を渡す |
+| 12/24（木） | #230 のコード、本番の設定の PR。取り込みの引数の PR。手元で読める法律を取り込んでおく | A5（ステージングの値を入れる） |
+| 12/25（金） | **B1〜B3**：ステージングの更新、remote bindings の試し、読める法律の取り込み | **A6：有料プランに切り替える（取り込みの前）** |
+| 12/26（土） | B4〜B6：本物の D1 の確かめ、復元。デプロイのスクリプトの PR | B4 で、ステージングに本物の Google と LINE でログインする |
+| 12/27（日） | **C1〜C6：本番を上げる** | C1〜C4 の手作業と、デプロイの確認 |
+| 12/28（月） | C7〜C10：最初の運営、確かめ | 本番で登録、窓口のメール、転送 |
+| 12/29（火） | 負荷試験、見つかったものの直し | 招待コードを配り始める（**規約が載ってから**） |
+| 12/30（水） | **予備の日** | 規約とプライバシーポリシーの最後の確認 |
+| 12/31（木） | D1〜D3：最後の確かめ。**18時からは出さない** | 公開するかを決める（18時まで） |
+| 1/1（金） | D4：切り替わりの確かめ | 告知 |
+
+**危ない所**
+
+1. **弁護士の確認**。年末で、いちばん読めない。12/31 の 18時に規約がなければ、登録を止めたまま（`SIGNUP_CLOSED`）、閲覧だけで公開する
+2. **読める法律の取り込み**。約50分。有料プランの前に流すと、その日は D1 が止まる
+3. **最初のデプロイには戻る先がない**。だから 12/27 に上げ、直す日を3日取る
+4. **本物のログイン**。一度も試していない。12/26 にステージングで通らなければ、本番の前に直す
+
+---
+
+## A. 先に始められること（ユーザー。12/23〜25）
+
+### A1. 2段階認証
+
+1. **目的**：アカウントを乗っ取られて、サイトやドメインを取られるのを防ぐ
+2. **すること**：Cloudflare、GitHub、ドメイン会社、運営用の Gmail で、2段階認証を有効にする。できればパスキー。予備のコードは、紙か、パスワード管理ソフトに置く
+3. **成功**：それぞれの設定の画面で「有効」と出る
+4. **失敗したとき**：サービスの名前と、出た文
+
+### A2. Google のログインのクライアントを作る（2つ）
+
+1. **目的**：本物の Google でログインできるようにする。ステージング用と本番用を分け、片方の鍵が漏れても、もう片方が止まらないようにする
+2. **すること**：[Google Cloud Console](https://console.cloud.google.com/) で
+   1. プロジェクトを作る（名前は `osrippo`）
+   2. OAuth の同意の画面：対象は「外部」。アプリの名前「オープンソース立法府」、サポートのメールは運営用。**権限は `openid`・`email`・`profile` だけ**。ロゴは入れない（入れると審査が要る）
+   3. 認証情報 → OAuth クライアント ID → ウェブアプリケーションを、2つ作る
+
+      | 名前 | リダイレクト URI |
+      | --- | --- |
+      | `osrippo-staging` | `https://osrippo-staging.marbyxmax10.workers.dev/api/auth/callback/google` |
+      | `osrippo-production` | `https://os-rippo.jp/api/auth/callback/google` |
+
+   4. 公開のステータスを「本番環境」にする
+3. **成功**：クライアントが2つ並び、ステータスが「本番環境」。ID と秘密の値は、パスワード管理ソフトに置く
+4. **失敗したとき**：止まった画面の画像（秘密の値は隠す）
+
+基本の3つの権限だけなら、審査は必須ではない（[Google の説明](https://support.google.com/cloud/answer/15549945?hl=en)）。同意の画面にサイトの名前を出すには、別の軽い確認（ブランドの確認）が要ることがある。名前が出なくても、ログインはできる。
+
+### A3. LINE のログインのチャネルを作る（2つ）
+
+1. **目的**：本物の LINE でログインできるようにする
+2. **すること**：[LINE Developers](https://developers.line.biz/console/) で、プロバイダーを1つ作り、「LINEログイン」のチャネルを2つ作る。アプリの種類は「ウェブアプリ」。**メールアドレスの取得の申請はしない**
+
+   | 名前 | コールバック URL |
+   | --- | --- |
+   | `osrippo-staging` | `https://osrippo-staging.marbyxmax10.workers.dev/api/auth/callback/line` |
+   | オープンソース立法府 | `https://os-rippo.jp/api/auth/callback/line` |
+
+   - **公開（「開発中」から「公開済み」へ）は、まだしない**。公開すると元に戻せない（[LINE の説明](https://developers.line.biz/ja/docs/line-login/getting-started/)）。開発中でも、管理者の LINE アカウントでは試せる
+3. **成功**：チャネルが2つ並ぶ。チャネル ID とチャネルシークレットは、パスワード管理ソフトに置く
+4. **失敗したとき**：止まった画面の画像（シークレットは隠す）
+
+プロバイダーの名前は、利用者の同意の画面に出る。個人の名前にしない。
+
+### A4. 弁護士に書類を渡す
+
+1. **目的**：12月中に、規約とプライバシーポリシーを載せられるようにする（#236）
+2. **すること**：確認用の書類を渡し、「公開の前に必ず直す点を、12月28日までに先に」と頼む。退会のあとに約1か月残るものと、議員・有識者の控えの説明は、Claude が書き足してから渡す
+3. **成功**：いつ返事をもらえるかが分かる
+4. **間に合わないとき**：早めに教える。登録を止めて公開する準備をする
+
+### A5. ステージングの値を入れる
+
+1. **目的**：ステージングで、本物のログインと窓口を試す
+2. **すること**：このリポジトリの場所で、1つずつ流す。値を聞かれたら貼る（画面には出ない）
+
+   ```sh
+   npx wrangler secret put GOOGLE_CLIENT_ID --env staging
+   npx wrangler secret put GOOGLE_CLIENT_SECRET --env staging
+   npx wrangler secret put LINE_CLIENT_ID --env staging
+   npx wrangler secret put LINE_CLIENT_SECRET --env staging
+   npx wrangler secret put CONTACT_TO --env staging
+   ```
+
+   - `CONTACT_TO` は、Cloudflare の Email Routing で「確認済み」の宛先
+3. **成功**：1つごとに `Success! Uploaded secret …`
+4. **失敗したとき**：出た文（値は貼らない）
+
+### A6. Workers を有料プランに切り替える（12/25。B3 の前に）
+
+1. **目的**：読める法律の取り込みと、長いページを動かす。無料では、1日10万行までしか書けず、約25万行の取り込みの途中で D1 が止まる
+2. **すること**：Cloudflare の画面 → Workers & Pages → Plans → **Workers Paid**（月5ドル）
+3. **成功**：プランの欄が「Paid」になる。「切り替えた」と伝える（CPU の上限を効かせるために、Claude がもう一度デプロイする）
+4. **失敗したとき**：出た文（カードの情報は隠す）
+
+---
+
+## B. ステージングで確かめる（12/25〜26）
+
+### B1. ステージングを最新にする（Claude。ユーザーの確認のあと）
+
+1. **目的**：本番と同じコードと表にする
+2. **すること**：戻り先を控え、マイグレーションを当て、デプロイする
+
+   ```sh
+   npx wrangler d1 time-travel info DB --env staging
+   npx wrangler d1 migrations list DB --env staging --remote
+   npx wrangler d1 migrations apply DB --env staging --remote
+   npx wrangler d1 execute DB --env staging --remote --command="SELECT name FROM sqlite_schema WHERE type = 'trigger' ORDER BY name"
+   pnpm build && npx wrangler deploy --env staging
+   ```
+
+3. **成功**：全部に ✅。トリガーが7つ。ステージングの `/toiawase` が開く
+4. **失敗したとき**：当たらなかったファイルの名前と、出た文
+
+### B2. 空の D1 に、マイグレーションを全部当てる（Claude。ユーザーの確認のあと）
+
+1. **目的**：本番と同じ「空から全部」が通ることを、先に見る
+2. **すること**：`npx wrangler d1 create osrippo-try --location apac` で作り、`docs/backup.md` の B の4・5と同じ形で当てる。B6 の復元にそのまま使い、終わったら消す（消す前に、もう一度ユーザーに確かめる）
+3. **成功**：0000〜0044 の45件に ✅、トリガーが7つ
+4. **失敗したとき**：止まったファイルの名前と、出た文。**本番に進まない**
+
+### B3. 読める法律を取り込む（Claude。A6 のあと）
+
+1. **目的**：本番の D1 につなぐ道（remote bindings）が使えるかを決める
+2. **すること**
+
+   ```sh
+   pnpm sync:laws --env staging --remote       # まず短いほうで試す
+   pnpm sync:readable --env staging --remote   # 約50分
+   ```
+
+3. **成功**：「同期が終わりました」「取り込みが終わりました」
+4. **失敗したとき**：出た文。手元の D1 から入れる道に替える（設計書の7）
+
+### B4. 本物の D1 とログインの確かめ（ユーザーと Claude）
+
+1. **目的**：手元では見られないものを見る
+2. **すること**：ユーザーがステージングで、Google で登録 → ログアウト → もう一度ログイン。LINE でも同じ。そのあと、課題を書く、「わかる」を押す、窓口から1通送る。Claude が D1 を読み、設計書の10の表を埋める
+3. **成功**
+   - 2回目のログインで、同じ表示名になる
+   - `account` のトークンの列と `session.ip_address` が空
+   - 窓口のメールが Gmail に届き、返信先が、入れたアドレスになっている
+4. **失敗したとき**：止まった画面の画像と、そのときの URL の `?` より前
+
+### B5. 停止、解除、退会の SQL（Claude。ユーザーの確認のあと）
+
+1. **目的**：消す操作を、本番で初めて流さない
+2. **すること**：試しのアカウントを止めて、解除する。`docs/taikai.md` の1回目を流す。2回目は、早すぎるときに何も変わらないことを見る
+3. **成功**：1回目のあとの SELECT が0件。2回目は、残っているものの名前が出る
+4. **失敗したとき**：流したファイルの名前と、出た文
+
+### B6. バックアップと復元（Claude。[backup.md](backup.md)）
+
+1. **目的**：壊れても戻せることを、公開の前に見る
+2. **すること**：R2 のバケットを作り（ユーザー）、ステージングを書き出し、B2 の空の D1 に戻す
+3. **成功**：行の数が同じで、検索が当たる
+4. **間に合わないとき**：**書き出しが1回できること**だけは済ませる。戻す試しは 12/29 に回す
+
+---
+
+## C. 本番を上げる（12/27〜28）
+
+### C1. 本番の D1 を作る（ユーザーの確認のあと）
+
+1. **目的**：本番のデータの置き場所を作る。場所はあとから変えられない
+2. **すること**：`npx wrangler d1 create osrippo-production --location apac`
+3. **成功**：`database_id` が出る（秘密ではない。Claude に渡してよい）
+4. **失敗したとき**：出た文
+
+### C2. Turnstile の本番のウィジェット（ユーザー）
+
+1. **目的**：機械による登録や投稿を防ぐ。テスト用の鍵のままだと、だれでも通る
+2. **すること**：Cloudflare の画面 → Turnstile → Add widget。名前 `osrippo-production`、ホスト名は `os-rippo.jp` だけ、モードは Managed
+3. **成功**：サイトキー（秘密ではない。Claude に渡す）と、秘密の鍵（パスワード管理ソフトへ）が出る
+4. **失敗したとき**：画面の画像（秘密の鍵は隠す）
+
+そのあと、Claude が D1 の ID とサイトキーを入れる PR を作る。
+
+### C3. 回数の制限を作る（ユーザー。デプロイの前）
+
+1. **目的**：同じ回線からの連打で、サイトが重くなるのを防ぐ
+2. **すること**：Cloudflare の画面 → `os-rippo.jp` → Security → Security rules → Rate limiting rules。式（Edit expression）に次を貼る。同じ IP から **10秒に20回**を超えたら **Block**、10秒
+
+   ```
+   (http.request.uri.path in {"/login" "/toiawase" "/kadai/nita" "/kensaku" "/houan/kaku/kaiketsu"})
+   ```
+
+   - ボット対策（Bot Fight Mode）は、オンにしない
+3. **成功**：規則が1つ、「Active」で並ぶ
+4. **失敗したとき**：画面の画像
+
+### C4. 秘密の値のファイルを作る（ユーザー）
+
+1. **目的**：最初のデプロイで、コードと一緒に入れる
+2. **すること**
+
+   ```sh
+   pnpm launch:secrets -- --out ~/.osrippo/production.json
+   ```
+
+   できたファイルを開き、空の値を埋める：`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`LINE_CLIENT_ID`、`LINE_CLIENT_SECRET`、`TURNSTILE_SECRET_KEY`、`CONTACT_TO`。ほかは埋まっている。**中身をチャットに貼らない**
+3. **成功**：C5 の書き出しで、「空の名前：なし」と出る
+4. **失敗したとき**：出た**名前**だけ
+
+### C5. 出す（Claude。ユーザーの確認のあと。**21:55 までに始める**）
+
+1. **目的**：本番の表を作り、法律を入れ、サイトを出す
+2. **すること**
+
+   ```sh
+   pnpm deploy:production -- --secrets-file ~/.osrippo/production.json
+   ```
+
+   何をするかと、確認の言葉が出る（まだ何も変わっていない）。ユーザーが見て「よい」と言ったら、その言葉を付けて流す
+
+   ```sh
+   pnpm deploy:production -- --secrets-file ~/.osrippo/production.json --confirm <出た言葉>
+   ```
+
+3. **成功**：約90分で、マイグレーション45件、取り込み、デプロイ、確かめの全部に ✅。`https://os-rippo.jp` が開く
+4. **失敗したとき**：止まった段の名前と、出た文。取り込みの途中で止まったら、D1 を消して C1 からやり直せる（まだ利用者がいないため）
+
+終わったら、`MIRROR_TOKEN` を自宅サーバーの設定に写し、`~/.osrippo/production.json` を消す。
+
+### C6. 転送を作る（ユーザー）
+
+1. **目的**：`www.` と日本語のドメインから、本体に来られるようにする
+2. **すること**：Cloudflare の画面で
+   1. `os-rippo.jp` の DNS に、`A`・名前 `www`・`192.0.2.1`・プロキシ **オン** を足す
+   2. `オープンソース立法府.jp` の DNS に、`A`・`@`・`192.0.2.1` と、`A`・`www`・`192.0.2.1` を足す（どちらもプロキシ **オン**）
+   3. それぞれのドメインの Rules → Redirect Rules で、規則を1つずつ作る
+
+      | ドメイン | 式 | 転送先（Dynamic） |
+      | --- | --- | --- |
+      | `os-rippo.jp` | `(http.host eq "www.os-rippo.jp")` | `concat("https://os-rippo.jp", http.request.uri.path)` |
+      | `オープンソース立法府.jp` | `true` | 同じ |
+
+      301、「Preserve query string」をオン
+3. **成功**：`https://www.os-rippo.jp/kadai?x=1` が `https://os-rippo.jp/kadai?x=1` に変わる。日本語のドメインでも同じ
+4. **失敗したとき**：打った URL と、開いたページの画像
+
+### C7. 最初の運営を作る（ユーザーと Claude）
+
+1. **目的**：`/kanri` を開ける人を作る
+2. **すること**
+   1. `pnpm launch:operator -- --step code --out ~/.osrippo` で SQL を作り、確認のあとで流す
+   2. ユーザーが `https://os-rippo.jp/login` で、出たコードを入れて登録する
+   3. `--step role` の SQL を作り、確認のあとで流す
+3. **成功**：`https://os-rippo.jp/kanri` が開く。**本番のアカウントは、普段使う Google と分けるのがおすすめ**
+4. **失敗したとき**：止まった画面の画像（コードは隠す）
+
+### C8. 本番のログインと窓口（ユーザー）
+
+B4 と同じことを、本番で行う。LINE は、管理者のアカウントで通ることを見てから「公開済み」にする（戻せない）。
+
+- LINE が通らないとき：ボタンを隠して出す。Claude に「LINE は隠す」と伝える
+
+### C9. 確かめ（Claude）
+
+1. **すること**：`pnpm test:launch -- --base https://os-rippo.jp --redirects`
+2. **成功**：全部 ✅。1月1日より前なので、`X-Robots-Tag: noindex` が**付いている**のが正しい
+
+### C10. 自宅サーバーのタイマー（Claude。ユーザーの確認のあと）
+
+1. **目的**：バックアップと、法律の同期を毎日流す
+2. **すること**：この自宅サーバー（MS-R1）の `crontab` に足す。時刻は設計書の14。API トークンはユーザーが作り、本人だけが読めるファイルに置く
+3. **成功**：翌朝、R2 に日付のファイルがある
+4. **間に合わないとき**：毎日1回、手でバックアップを流す
+
+---
+
+## D. 公開の日（12/31〜1/1）
+
+### D1. 公開するかを決める（ユーザー。12/31 18時まで）
+
+次が全部そろっていれば公開する。
+
+- [ ] 規約とプライバシーポリシーが載っている
+- [ ] 本番で Google のログインが通った
+- [ ] 窓口のメールが届いた
+- [ ] 非表示、停止、解除が使える
+- [ ] バックアップが1回取れた
+- [ ] C9 が全部 ✅
+
+**規約だけがないとき**：`SIGNUP_CLOSED` を `"1"` にして出し直し、閲覧だけで公開する。**ほかがないとき**：Claude と相談する。
+
+### D2. 止める（18時から）
+
+ここからは出さない。直すのは、個人情報が漏れる、データが壊れる、サイトが開かない、のときだけ。
+
+### D3. 戻り先を控える（Claude）
+
+`npx wrangler d1 time-travel info DB --env production` の値と、Worker の版の番号を控える。
+
+### D4. 切り替わりを見る（1/1 0:10 か、朝）
+
+**夜中に起きている必要はない**。どれも時刻で変わる。
+
+1. **すること**：`pnpm test:launch -- --base https://os-rippo.jp`
+2. **成功**：`X-Robots-Tag` が**ない**。ログインの画面に招待コードの欄がない。Cloudflare の画面で、0:01 の Cron が Success
+3. **失敗したとき**：出た文
+
+そのあとで告知する。
+
+---
+
+## 困ったとき
+
+| 起きたこと | すること |
+| --- | --- |
+| 出したあとで壊れた（2回目から） | `npx wrangler rollback --env production`。表は戻さなくてよい |
+| 最初のデプロイで壊れた | 直して出し直す。すぐ隠すなら、Cloudflare の画面で Worker のカスタムドメインを外す |
+| データが壊れた | `docs/backup.md` の A（タイムトラベル）。戻すと、そのあとの書き込みは消える |
+| 登録が荒れた | `SIGNUP_CLOSED` を `"1"` にして出し直す。ひどい人は止める（`docs/teishi-kijun.md`） |
+| 「Error 1102」が出る | 有料プランに切り替えたあとで、出し直したかを見る |
+| D1 が「daily row write limit」で止まった | 無料プランのまま取り込んだ。有料に切り替えれば、数分で戻る |
+
+## 手で流すとき（スクリプトが間に合わないとき）
+
+1つずつ流し、出た文を見てから次へ進む。どれも、ユーザーの確認のあと。
+
+```sh
+npx wrangler d1 migrations apply DB --env production --remote
+npx wrangler d1 execute DB --env production --remote --command="SELECT name FROM sqlite_schema WHERE type = 'trigger'"   # 7つ
+npx wrangler d1 execute DB --env production --remote --file <対象3法の SQL>      # Claude が作る
+pnpm sync:laws --env production --remote
+pnpm sync:readable --env production --remote                                      # 約50分
+pnpm build
+npx wrangler deploy --env production --secrets-file ~/.osrippo/production.json   # 2回目からは --secrets-file なし
+```
