@@ -5,6 +5,7 @@
 	import DiffText from '#lib/components/DiffText.svelte';
 	import DisplaySettings from '#lib/components/DisplaySettings.svelte';
 	import LawParagraphs from '#lib/components/LawParagraphs.svelte';
+	import LawScope from '#lib/components/LawScope.svelte';
 	import LawTitle from '#lib/components/LawTitle.svelte';
 	import LawSwitch from '#lib/components/LawSwitch.svelte';
 	import LawToc from '#lib/components/LawToc.svelte';
@@ -107,6 +108,7 @@
 				<DisplaySettings />
 			</div>
 			<p class="sub">{ja.law.meta(data.law.lawNum, data.current.enforcementDate)}</p>
+			<LawScope lawId={data.law.id} />
 			<p><a href="/hourei/{data.law.id}/hikaku">{ja.law.compareLink}</a></p>
 			<!-- 全文検索の入口（設計書 docs/spec/38.md 決めたこと7） -->
 			<p><a href="/kensaku">{ja.search.entry}</a></p>

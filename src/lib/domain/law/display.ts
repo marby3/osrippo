@@ -115,3 +115,6 @@ export function articleAround<T extends { num: string; label: string; caption: s
 	const near = (a: T | undefined) => (a ? { num: a.num, label: a.label, caption: a.caption } : null);
 	return { article: articles[i], prev: near(articles[i - 1]), next: near(articles[i + 1]) };
 }
+
+/** e-Gov法令検索の、その法律のページ（法令 ID だけなら、いま効力のある版が出る） */
+export const egovLawUrl = (lawId: string) => `https://laws.e-gov.go.jp/law/${encodeURIComponent(lawId)}`;
