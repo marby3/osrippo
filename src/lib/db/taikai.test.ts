@@ -468,17 +468,26 @@ describe('流し方', () => {
 		expect(await run(false)).toBe(0);
 	});
 
-	test('委員会が増えたら、全部の委員会の「今月の参加者」が固定されるまで、2回目は動かない', async () => {
-		const w = world(null);
-		apply(w, 1);
-		w.sqlite.exec("INSERT INTO committees (id, name, created_at) VALUES (2, '2つ目', 0)");
+	test('委員会が増えても、全体の「今月の参加者」（委員会1の行）だけを待つ。次の会期も終わっていれば、どの委員会の法案でも結果を待つ（docs/spec/251.md）', async () => {
+		const actionsOf = (w: World) => all(w, 'SELECT count(*) AS n FROM actions WHERE user_id = ?', U)[0].n;
+		const divided = () => {
+			const w = world(null);
+			apply(w, 1);
+			w.sqlite.exec("INSERT INTO committees (id, name, created_at) VALUES (2, '2つ目', 0)");
+			return w;
+		};
+		const w = divided();
 		await settle(w);
-		const before = JSON.stringify(dump(w));
 		apply(w, 2);
-		expect(JSON.stringify(dump(w))).toBe(before);
-		await sessionParticipants(w.db, 2, N, W, SECOND);
-		apply(w, 2);
-		expect(all(w, 'SELECT count(*) AS n FROM actions WHERE user_id = ?', U)).toEqual([{ n: 0 }]);
+		expect(actionsOf(w)).toBe(0);
+
+		// 委員会1の行がなく、集計を待つのが2つ目の委員会の法案だけ
+		const late = divided();
+		await settle(late);
+		late.sqlite.exec(`DELETE FROM session_participants WHERE session_key = '${N.key}'`);
+		late.sqlite.exec(`INSERT INTO bills (id, user_id, committee_id, kind, status, rev, next_rev, title, affected, side_effects, proposed_rev, proposed_at, created_at, updated_at) VALUES (9, 'author-0001', 2, 'amend', 'proposed', 1, 2, '次の会期の法案', 'a', 's', 1, ${N.startsAt + 1}, 1, 1)`);
+		for (const s of taikaiSql({ ...input(2), madeAt: sessionAt(N.endsAt, null).startsAt + DAY }).statements) late.sqlite.exec(s);
+		expect(actionsOf(late)).not.toBe(0);
 	});
 
 	test('分布がまだない法案は、会期も出す（発議し直した法案は、/toukei のその会期で作る）', async () => {

@@ -10,6 +10,7 @@ import { amendmentCloseOf, reportAmendment } from './amendment-moderation';
 import { acceptAmendment, amendableArticles, amendmentOf, castAmendmentVote, createAmendment, myAmendmentVote, setAmendmentSupport, updateAmendment, type AmendmentRow } from './amendments';
 import { sessionParticipants } from './bills';
 import { checkTurnstile, nowOf, refusalMessage, sessionsAt, writeGuard } from './client';
+import { WHOLE_COMMITTEE } from './committees';
 import { isBillSide } from './cosponsors';
 import { baseArticlesOf } from './if-world';
 import type { BatchDb, Db } from './law';
@@ -26,9 +27,9 @@ export async function amendableBill(event: Pick<RequestEvent, 'params'>) {
 }
 
 /** その会期に固定した今月の参加者から求めた、本案より先に採決するのに要る賛同 */
-export async function priorRequirementAt(db: Db, committeeId: number, now: number) {
+export async function priorRequirementAt(db: Db, now: number) {
 	const { session, previous } = sessionsAt(now);
-	return priorVoteRequirement(await sessionParticipants(db, committeeId, session, previous, now));
+	return priorVoteRequirement(await sessionParticipants(db, WHOLE_COMMITTEE, session, previous, now));
 }
 
 /** 修正案を出す、または更新する（?koushin=<番号>）。書けたら修正案のタブへ */
@@ -210,7 +211,7 @@ export async function amendmentVoteAction(event: RequestEvent) {
 	const { progress } = progressOf(bill, now);
 	if (!amendmentVoteOpen(progress)) return fail(409, { message: ja.amendment.voteClosed, ...keep });
 	const { session, previous } = sessionsAt(now);
-	const required = await priorRequirementAt(db, bill.committeeId, now);
+	const required = await priorRequirementAt(db, now);
 	// 同じ票の入れ直しは上限に数えない
 	if ((await myAmendmentVote(db, session.key, id, guard.actor.userId)) !== choice) {
 		const limited = await voteLimit(db, guard.actor, now);

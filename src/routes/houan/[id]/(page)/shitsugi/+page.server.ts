@@ -49,7 +49,7 @@ export const load: PageServerLoad = async (event) => {
 	// 運営として見られるか（権限があり、関わっていない）。関連法案のカードには通報もリンクも出さないので、今の法案だけを見る（docs/spec/80.md の決定H）
 	const { session: current, minutes } = sessionsAt(now);
 	const staffHere = userId !== null && (await staffOnBill(db, bill.id, userId, now, minutes));
-	// いまの場面と論点（Issue #168）。論点を立てる欄は、その委員会の委員長・代行中の理事・運営・運営協力者で、関わっていない人にだけ、時期の中で出す
+	// いまの場面と論点（Issue #168）。論点を立てる欄は、委員長・代行中の理事・運営・運営協力者で、関わっていない人にだけ、時期の中で出す
 	const points = await pointsOf(db, bill.id);
 	const canPoint = !hidden && userId !== null && pointWindowOpen(progress) && (await pointStaffOf(db, bill, userId, now, minutes)) !== null;
 	return {

@@ -4,9 +4,9 @@ import { error } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { sessionFromKey } from '#lib/domain/toukei.ts';
-import { FIRST_COMMITTEE } from '#lib/server/bill-form.ts';
 import { committeeNameOf } from '#lib/server/chairs.ts';
 import { nowOf, sessionsAt } from '#lib/server/client.ts';
+import { dividedCommittees, WHOLE_COMMITTEE } from '#lib/server/committees.ts';
 import { replayOf } from '#lib/server/kaiki.ts';
 import type { PageServerLoad } from './$types';
 
@@ -15,6 +15,7 @@ export const load: PageServerLoad = async (event) => {
 	const now = nowOf(event);
 	const session = sessionFromKey(event.params.kaiki, sessionsAt(now).minutes);
 	if (!session || now < session.endsAt) error(404);
-	const [committee, replay] = await Promise.all([committeeNameOf(db, FIRST_COMMITTEE), replayOf(db, session)]);
-	return { session: session.key, committee, ...replay };
+	const [name, divided, replay] = await Promise.all([committeeNameOf(db, WHOLE_COMMITTEE), dividedCommittees(db), replayOf(db, session)]);
+	// すべての委員会の会期なので、2つ以上あるときは名前を出さない
+	return { session: session.key, committee: divided.length ? null : name, ...replay };
 };

@@ -1,7 +1,7 @@
 // 会期の終わりの処理と結果を読むこと（Issue #71。設計書 docs/spec/71.md）。
 // Cron の入口（src/worker/scheduled.ts）からも読むので、cloudflare:workers と import.meta.env に頼らない
 import { and, asc, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
-import { actions, amendments, billResults, bills, billSupports, committees, user, voteReviews, votes, type STAFF_ROLES } from '../db/schema';
+import { actions, amendments, billResults, bills, billSupports, user, voteReviews, votes, type STAFF_ROLES } from '../db/schema';
 import { newAccountSince, voteAnomalies, type AnomalyDetail, type AnomalySignal, type AnomalyVote } from '../domain/anomalies';
 import { articlePlace, billProgress, referralSession } from '../domain/bills';
 import { articleLabel } from '../domain/law';
@@ -12,6 +12,7 @@ import { amendmentLawTitleSql, settleAmendments } from './amendments';
 import { shownBillTitle } from './bill-visibility';
 import { billById, sessionParticipants, type Bill } from './bills';
 import { settleElection } from './chairs';
+import { WHOLE_COMMITTEE } from './committees';
 import { adjustmentOf, adjustmentRowOf, applySession, ifPlacesOf, importReal, notifyConflicts } from './if-world';
 import type { BatchDb, Db } from './law';
 import { notifyBillOutcomes } from './notifications';
@@ -107,12 +108,13 @@ export async function settleSession(db: BatchDb, session: Session, previous: Ses
 	if (now < session.endsAt + SETTLE_GRACE) return false;
 	const unsettled = () =>
 		db
-			.select({ id: bills.id, committeeId: bills.committeeId })
+			.select({ id: bills.id })
 			.from(bills)
 			.where(and(inVote(session, previous), sql`NOT EXISTS (SELECT 1 FROM ${billResults} r WHERE r.session_key = ${session.key} AND r.bill_id = ${bills}.id)`))
 			.orderBy(asc(bills.proposedAt), asc(bills.id));
 	const pending = await unsettled();
-	const participants = new Map<number, number>();
+	// 定足数の母数は、どの委員会の法案でも全体の今月の参加者（設計書 docs/spec/251.md）
+	let participants: number | undefined;
 	// 前の会期の基準は、結果のない法案があるときだけ、1回だけ求める
 	let baselineRow: { total: number; newVotes: number } | undefined;
 	const baseline = async () => (baselineRow ??= await baselineOf(db, previous));
@@ -120,9 +122,8 @@ export async function settleSession(db: BatchDb, session: Session, previous: Ses
 	const causes: unknown[] = [];
 	for (const bill of pending) {
 		try {
-			const n = participants.get(bill.committeeId) ?? (await sessionParticipants(db, bill.committeeId, session, previous, now));
-			participants.set(bill.committeeId, n);
-			await settleBill(db, session, bill.id, n, baseline, now);
+			participants ??= await sessionParticipants(db, WHOLE_COMMITTEE, session, previous, now);
+			await settleBill(db, session, bill.id, participants, baseline, now);
 		} catch (e) {
 			logFailure(`法案 ${bill.id} の結果を出せませんでした（会期 ${session.key}）`, e);
 			failed.push(bill.id);
@@ -248,7 +249,8 @@ export async function runSessionEnd(db: BatchDb, now: number) {
 	}
 	// 委員長選挙の確定は最後に。失敗しても法案の処理と取り込みを止めない（docs/spec/77.md 決めたこと3）
 	try {
-		for (const committee of await db.select({ id: committees.id }).from(committees)) await settleElection(db, committee.id, last, now, Math.random, null);
+		// 委員長は全体で1人（docs/spec/251.md）
+		await settleElection(db, WHOLE_COMMITTEE, last, now, Math.random, null);
 	} catch (e) {
 		causes.push(e);
 	}

@@ -1,7 +1,7 @@
 // 発言の役のタグ（Issue #169。#198 の決定2）。投稿に列を足さず、読むときに求める
 import type { PostKind, PostRole } from './posts';
 
-export type ChairTag = { kind: 'chair'; role: 'chair' | 'director'; committee: string; sessionKey: string };
+export type ChairTag = { kind: 'chair'; role: 'chair' | 'director'; committee: string | null; sessionKey: string };
 export type PostTag = { kind: 'bill'; role: PostRole } | { kind: 'asker' } | ChairTag;
 
 /**

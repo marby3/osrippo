@@ -106,7 +106,8 @@ export async function saveDraft(db: Db, billId: number, userId: string, expected
 	await insertContent(db, billId, rev, input);
 	const done = await db
 		.update(bills)
-		.set({ rev, ...fields(input), updatedAt: now })
+		// 主の法令を変えると、委員会も変わる（docs/spec/251.md）
+		.set({ rev, committeeId: input.committeeId, ...fields(input), updatedAt: now })
 		.where(and(editable, eq(bills.rev, expectedRev)))
 		.returning({ id: bills.id });
 	if (done.length !== 1) return false;
@@ -182,25 +183,24 @@ export async function billById(db: Db, billId: number) {
 
 // ---- 書く画面と法案のページ（Issue #46） ----
 
-/** 委員会の対象の法令（書く画面の「対象の法令」） */
-export async function committeeLawList(db: Db, committeeId: number) {
+/** 改正と廃止ができる法令（書く画面の「対象の法令」）。委員会の番号の順 */
+export async function committeeLawList(db: Db) {
 	const rows = await db
-		.select({ id: laws.id, title: laws.title })
+		.select({ id: laws.id, title: laws.title, committeeId: committeeLaws.committeeId })
 		.from(committeeLaws)
 		.innerJoin(laws, eq(laws.id, committeeLaws.lawId))
-		.where(eq(committeeLaws.committeeId, committeeId))
-		.orderBy(asc(laws.id));
+		.orderBy(asc(committeeLaws.committeeId), asc(laws.id));
 	// IF世界で廃止された法令は、以後の法案の対象にしない（docs/spec/72.md の E）
 	const repealed = await repealedLawIds(db);
 	return rows.filter((r) => !repealed.has(r.id));
 }
 
-/** 書く画面に出す法令の条：IF世界の最新の条と、基にする版の印。hidden は運営が隠していて選べない条（docs/spec/231.md の P）。委員会の対象でなければ、IF世界で廃止されていれば undefined */
-export async function draftArticles(db: Db, committeeId: number, lawId: string) {
+/** 書く画面に出す法令の条：IF世界の最新の条と、基にする版の印。hidden は運営が隠していて選べない条（docs/spec/231.md の P）。どの委員会の対象でもなければ、IF世界で廃止されていれば undefined */
+export async function draftArticles(db: Db, lawId: string) {
 	const [allowed] = await db
 		.select({ id: committeeLaws.lawId })
 		.from(committeeLaws)
-		.where(and(eq(committeeLaws.committeeId, committeeId), eq(committeeLaws.lawId, lawId)));
+		.where(eq(committeeLaws.lawId, lawId));
 	const head = allowed && (await ifHeadOf(db, lawId));
 	if (!head || !head.branchRevisionId || head.repealed) return undefined;
 	// まとめて削除された条（第29条から第31条まで）は選べない（docs/spec/251.md）
@@ -458,12 +458,14 @@ export async function citedCandidates(db: Db, solutionIds: number[]) {
 // 列の値（${bills.rev}）を埋めると、drizzle が表名なしの "rev" にして副問い合わせの中の rev を指すので、表の名前を書く
 const supportCount = sql<number>`(SELECT count(*) FROM ${billSupports} s WHERE s.bill_id = ${bills}.id AND s.rev = COALESCE(${bills}.proposed_rev, ${bills}.rev))`;
 
+const inCommittee = (id: number | null) => (id === null ? undefined : eq(bills.committeeId, id));
+
 /**
  * タブの法案。下書きは保存が新しい順、審議中は作ったのが新しい順、終わったは発議が新しい順。
  * before は lapsedBefore の値で、これより前に発議した法案と、撤回された法案が終わった（docs/spec/50.md 決めたこと4・5、docs/spec/76.md）。
- * 非表示の法案は出さない（件数にも入れない。docs/spec/231.md の K）。size は1ページの件数（議員ダッシュボードは20件。Issue #149）
+ * 非表示の法案は出さない（件数にも入れない。docs/spec/231.md の K）。committeeId はその委員会の法案だけ。size は1ページの件数（議員ダッシュボードは20件。Issue #149）
  */
-export async function listBills(db: Db, tab: BillTab, page: number, before: number, size = PAGE_SIZE) {
+export async function listBills(db: Db, tab: BillTab, page: number, before: number, size = PAGE_SIZE, committeeId: number | null = null) {
 	const draft = tab === 'shitagaki';
 	const inTab = draft
 		? eq(bills.status, 'draft')
@@ -472,9 +474,9 @@ export async function listBills(db: Db, tab: BillTab, page: number, before: numb
 			: and(eq(bills.status, 'proposed'), gte(bills.proposedAt, before));
 	const newest = draft ? bills.updatedAt : tab === 'owari' ? sql`COALESCE(${bills.withdrawnAt}, ${bills.proposedAt})` : bills.createdAt;
 	const rows = await db
-		.select({ id: bills.id, kind: bills.kind, status: bills.status, proposedAt: bills.proposedAt, title: shownBillTitle, supports: supportCount })
+		.select({ id: bills.id, kind: bills.kind, status: bills.status, proposedAt: bills.proposedAt, title: shownBillTitle, supports: supportCount, committeeId: bills.committeeId })
 		.from(bills)
-		.where(and(savedBill, billShown, inTab))
+		.where(and(savedBill, billShown, inTab, inCommittee(committeeId)))
 		.orderBy(desc(newest), desc(bills.id))
 		.limit(size + 1)
 		.offset((page - 1) * size);
@@ -482,14 +484,14 @@ export async function listBills(db: Db, tab: BillTab, page: number, before: numb
 }
 
 /** タブの件数。「終わった」には数を出さない（SpBills・PcBills） */
-export async function billTabCounts(db: Db, before: number) {
+export async function billTabCounts(db: Db, before: number, committeeId: number | null = null) {
 	const [row] = await db
 		.select({
 			shingi: sql<number>`count(CASE WHEN ${bills.status} = 'proposed' AND ${bills.proposedAt} >= ${before} THEN 1 END)`,
 			shitagaki: sql<number>`count(CASE WHEN ${bills.status} = 'draft' THEN 1 END)`
 		})
 		.from(bills)
-		.where(and(savedBill, billShown));
+		.where(and(savedBill, billShown, inCommittee(committeeId)));
 	return row;
 }
 

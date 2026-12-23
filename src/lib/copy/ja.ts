@@ -251,7 +251,7 @@ export const ja = {
 		searchPlaceholder: '法令名・読み・略称・番号',
 		searchHint: '条文の言葉は3文字以上で探せます',
 		playableHeading: 'いま遊べる法律',
-		playableOf: (committees: string[]) => `${committees.map((c) => `${c}委員会`).join('・')}の対象`,
+		playableOf: (committees: string[]) => `${committees.map((c) => `${c}委員会`).join('、')}の対象`,
 		categoryHeading: '分野から探す',
 		categoryHeadingPc: '分野',
 		categoryAll: 'すべて',
@@ -625,7 +625,7 @@ export const ja = {
 				control: '使えない文字が入っています。',
 				invalid: '見出しを確かめてください。'
 			},
-			forbidden: '論点を立てて閉じられるのは、この委員会の委員長と代行中の理事、運営だけです。関わった法案ではできません。',
+			forbidden: '論点を立てて閉じられるのは、委員長と代行中の理事、運営だけです。関わった法案ではできません。',
 			windowClosed: '論点を立てて閉じられるのは、発議から採決の締切までです。',
 			missing: 'その論点はありません。',
 			alreadyClosed: 'この論点はもう閉じています。'
@@ -646,8 +646,8 @@ export const ja = {
 		 */
 		tags: {
 			asker: '質問者',
-			/** committee は委員会の表の名前（「消費者保護」） */
-			chair: (committee: string, role: 'chair' | 'director') => `${committee}委員会 ${role === 'chair' ? '委員長' : '理事'}`,
+			/** committee は委員会の表の名前（「消費者保護」）。委員会が2つ以上あるときは、委員長は全体で1人なので付けない（null） */
+			chair: (committee: string | null, role: 'chair' | 'director') => `${committee === null ? '' : `${committee}委員会 `}${role === 'chair' ? '委員長' : '理事'}`,
 			/** "2027-05" → "（2027年5月の会期）"（開発用の短い会期の番号は、そのまま） */
 			term: (key: string) => `（${/^\d{4}-\d{2}$/.test(key) ? `${jaMonth(key)}の会期` : key}）`,
 			separator: '・',
@@ -950,7 +950,7 @@ export const ja = {
 			lawTitleSuffix: '法令名は「法」か「法律」で終わるようにしてください。',
 			lawCount: '対象の法令は1〜5本にしてください。',
 			lawShape: '対象の法令の選び方が、法案の種類に合っていません。',
-			lawNotInCommittee: 'この委員会で扱う法令ではありません。',
+			lawNotInCommittee: '改正や廃止ができる法令ではありません。',
 			duplicateLaw: '同じ法令が2回選ばれています。',
 			changeCount: '変える条は、法案全体で50条までにしてください。',
 			solutionCount: '元になった解決策を1〜5つ選んでください。',
@@ -969,6 +969,7 @@ export const ja = {
 		bodyErrorAt: (line: number, message: string) => `${line}行目：${message}`,
 		formInvalid: '送られた内容を読み取れませんでした。ページを読み直してください。',
 		lawRequired: '対象の法令を選んでください。',
+		committeeRequired: '審議する委員会を選んでください。',
 		lawDuplicate: 'ほかの枠と同じ法令です。別の法令を選ぶか、この法令を外してください。',
 		lawTitleExists: '同じ名前の法律があります。別の名前にしてください。',
 		fixErrors: '入力を直してください。誤りはそれぞれの欄のそばに出しています。',
@@ -987,6 +988,11 @@ export const ja = {
 			kindFixed: '種類は、書き始めたあとは変えられません。',
 			title: '題名',
 			titleHint: '法案の中身がひと目でわかる名前にします。正式名は種類と法令から自動で付きます。',
+			/** 委員会が2つ以上あるときだけ出す（Issue #251） */
+			committee: '審議する委員会',
+			committeeHint: '新しい法律は、どんなテーマでも出せます。中身にいちばん近い委員会を選んでください。',
+			committeeOption: (name: string, laws: string[]) => `${name}委員会${laws.length ? `（${laws.join('、')}）` : ''}`,
+			committeeOf: (name: string) => `この法案は、${name}委員会で審議します。`,
 			law: '対象の法令',
 			lawPlaceholder: '選んでください',
 			changes: '変える条',
@@ -1140,6 +1146,10 @@ export const ja = {
 			pageTitle: '法案｜オープンソース立法府',
 			heading: '法案',
 			howto: '法案の書き方を見る',
+			/** 委員会が2つ以上あるときだけ出す（Issue #251） */
+			committees: '委員会で絞り込む',
+			allCommittees: 'すべて',
+			committee: (name: string) => `${name}委員会`,
 			tabs: '法案のタブ',
 			shingi: (n: number) => `${BILL_TAB_NAMES.shingi} ${n}`,
 			shitagaki: (n: number) => `${BILL_TAB_NAMES.shitagaki} ${n}`,
@@ -1596,6 +1606,10 @@ export const ja = {
 		pageTitle: '委員会｜オープンソース立法府',
 		heading: '委員会',
 		link: '委員会',
+		/** 委員会が2つ以上あるときの一覧（Issue #251） */
+		committees: '委員会と対象の法律',
+		shared: '委員長と理事は、すべての委員会で共通です。',
+		noLaws: 'いま改正できる法律はありません。',
 		panelHeading: '委員長と理事',
 		chair: '委員長',
 		directors: '理事',
@@ -2062,6 +2076,8 @@ export const ja = {
 		onlyYou: '自分だけに見えます',
 		membership: '所属',
 		committee: (name: string) => `${name}委員会`,
+		/** 委員会が2つ以上あるとき（所属は分けない。Issue #251） */
+		allCommittees: 'すべての委員会',
 		notMember: 'まだ所属していません',
 		memberHelp: 'この会期に課題や解決策、法案、賛同、質疑、答弁、投票などをすると、委員会に所属します。',
 		role: 'いまの役',

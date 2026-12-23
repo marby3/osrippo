@@ -22,7 +22,7 @@
 
 <main class="frame">
 	<Crumbs current={t.crumb} />
-	<p class="committee">{data.committee}</p>
+	{#if data.committee}<p class="committee">{data.committee}</p>{/if}
 	<h1>{name}</h1>
 
 	<!-- PC だけ、節へ移るボタンを並べる（PcReplay） -->

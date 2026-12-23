@@ -15,6 +15,7 @@
 	type Conflict = { key: string; lawTitle: string | null; num: string; label: string; caption: string; body: string };
 	let {
 		laws,
+		committees = [],
 		candidates,
 		initial,
 		articles: loaded,
@@ -29,7 +30,9 @@
 		back,
 		form
 	}: {
-		laws: { id: string; title: string }[];
+		laws: { id: string; title: string; committeeId: number }[];
+		/** 委員会（2つ以上あるときだけ渡る。docs/spec/251.md）。制定では選び、改正と廃止では対象の法令から決まる */
+		committees?: { id: number; name: string; laws: { title: string }[] }[];
 		candidates: Candidate[];
 		initial: BillFormValues;
 		/** 法令の位置ごとの条（読んでいなければ null） */
@@ -62,6 +65,7 @@
 	let kind = $state(start.kind);
 	let title = $state(start.title);
 	let newTitle = $state(start.newTitle);
+	let committee = $state(start.committee ?? '');
 	let affected = $state(start.affected);
 	let sideEffects = $state(start.sideEffects);
 	let summary = $state(start.summary);
@@ -135,6 +139,8 @@
 	const usedSlots = $derived(kind === 'enact' ? slots.slice(1) : slots);
 	/** 枠で選べる法令：ほかの枠で選んだ法令は出さない */
 	const optionsFor = (slot: Slot) => laws.filter((l) => l.id === slot.law || !usedSlots.some((o) => o !== slot && o.law === l.id));
+	/** 主の法令から決まる委員会 */
+	const committeeOfLaw = $derived(committees.find((c) => c.id === laws.find((l) => l.id === slots[0].law)?.committeeId));
 	const canAddLaw = $derived(!adjusting && slots.length < BILL_MAX.laws && laws.some((l) => !usedSlots.some((o) => o.law === l.id)));
 
 	/** 法令の条を取りに行く。法令を選び直したときは、その版を基にした版にする */
@@ -304,6 +310,22 @@
 	</fieldset>
 {/snippet}
 
+<!-- 法令の選択肢。委員会が2つ以上あるときは、委員会ごとに区切る -->
+{#snippet lawOptions(slot: Slot)}
+	{#if committees.length}
+		{#each committees as c (c.id)}
+			{@const own = optionsFor(slot).filter((l) => l.committeeId === c.id)}
+			{#if own.length}
+				<optgroup label={ja.bill.list.committee(c.name)}>
+					{#each own as l (l.id)}<option value={l.id}>{l.title}</option>{/each}
+				</optgroup>
+			{/if}
+		{/each}
+	{:else}
+		{#each optionsFor(slot) as l (l.id)}<option value={l.id}>{l.title}</option>{/each}
+	{/if}
+{/snippet}
+
 {#snippet slotStatus(slot: Slot)}
 	{#if slot.loading}<p class="hint" role="status">{ja.bill.write.loading}</p>{/if}
 	{#if goneLaw(slot)}<p class="error">{ja.ifLaw.lawRepealedNamed(goneLaw(slot)?.title ?? '')}</p>
@@ -373,6 +395,23 @@
 		/>
 		{#if fieldError('newTitle')}<p class="error" id="bill-new-title-error">{fieldError('newTitle')}</p>{/if}
 
+		{#if committees.length && !adjusting}
+			<label for="bill-committee">{ja.bill.write.committee}</label>
+			<p class="hint" id="bill-committee-hint">{ja.bill.write.committeeHint}</p>
+			<select
+				id="bill-committee"
+				name="committee"
+				bind:value={committee}
+				required
+				aria-describedby={fieldError('committee') ? 'bill-committee-hint bill-committee-error' : 'bill-committee-hint'}
+				aria-invalid={fieldError('committee') ? 'true' : undefined}
+			>
+				<option value="">{ja.bill.write.lawPlaceholder}</option>
+				{#each committees as c (c.id)}<option value={String(c.id)}>{ja.bill.write.committeeOption(c.name, c.laws.map((l) => l.title))}</option>{/each}
+			</select>
+			{#if fieldError('committee')}<p class="error" id="bill-committee-error">{fieldError('committee')}</p>{/if}
+		{/if}
+
 		<div class="changes">
 			<h2>{ja.bill.write.enactHeading}</h2>
 			<p class="hint">{ja.bill.write.enactHint}</p>
@@ -429,11 +468,12 @@
 			aria-describedby={fieldError('laws') ? 'bill-law-error' : undefined}
 		>
 			<option value="">{ja.bill.write.lawPlaceholder}</option>
-			{#each optionsFor(slots[0]) as l (l.id)}<option value={l.id}>{l.title}</option>{/each}
+			{@render lawOptions(slots[0])}
 			{#if goneLaw(slots[0])}<option value={slots[0].law} disabled>{goneLaw(slots[0])?.title}</option>{/if}
 		</select>
 		{#if adjusting}<input type="hidden" name="law" value={slots[0].law} />{/if}
 		{#if fieldError('laws')}<p class="error" id="bill-law-error">{fieldError('laws')}</p>{/if}
+		{#if committeeOfLaw}<p class="hint">{ja.bill.write.committeeOf(committeeOfLaw.name)}</p>{/if}
 		<p class="hint">{ja.ifLaw.formNote}</p>
 	{/if}
 
@@ -472,7 +512,7 @@
 				aria-describedby={error?.law ? `law-error-${slot.key}` : undefined}
 			>
 				<option value="">{ja.bill.write.lawPlaceholder}</option>
-				{#each optionsFor(slot) as l (l.id)}<option value={l.id}>{l.title}</option>{/each}
+				{@render lawOptions(slot)}
 				{#if goneLaw(slot)}<option value={slot.law} disabled>{goneLaw(slot)?.title}</option>{/if}
 			</select>
 			{#if adjusting}<input type="hidden" name="law.{n}" value={slot.law} />{/if}

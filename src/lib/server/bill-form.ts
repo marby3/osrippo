@@ -2,7 +2,7 @@
 // 基にした版の比べ（docs/spec/45.md 決めたこと7）を通して、createDraft・saveDraft に渡す形にする
 import { and, eq, inArray } from 'drizzle-orm';
 import { ja } from '../copy/ja';
-import { committeeLaws, ifLaws, issues, laws, lawRevisions, solutions } from '../db/schema';
+import { ifLaws, issues, laws, lawRevisions, solutions } from '../db/schema';
 import {
 	BILL_MAX,
 	CHANGE_OPS,
@@ -19,11 +19,10 @@ import {
 } from '../domain/bills';
 import { LISTED, SOLUTION_SHOWN } from '../domain/reports';
 import { ifArticles, ifHeadOf, isHiddenArticle } from './if-world';
+import { openCommittees, WHOLE_COMMITTEE } from './committees';
 import type { Db } from './law';
 import type { DraftInput } from './bills';
 
-/** 第1委員会（消費者保護）。委員会が1つのあいだは、法案はすべてここに出す */
-export const FIRST_COMMITTEE = 1;
 /** 書く画面で選べる種類 */
 export const FORM_KINDS = ['amend', 'repeal', 'enact'] as const;
 export type FormKind = (typeof FORM_KINDS)[number];
@@ -37,6 +36,8 @@ export type BillFormValues = {
 	title: string;
 	/** 制定の法令名 */
 	newTitle: string;
+	/** 制定の法案を出す委員会の番号（委員会が2つ以上あるときだけ送る。docs/spec/251.md） */
+	committee?: string;
 	law: string;
 	base: string;
 	extras: ExtraLawValues[];
@@ -51,7 +52,7 @@ export type BillFormValues = {
 };
 export type RowField = 'target' | 'num' | 'caption' | 'body';
 export type BillFormErrors = {
-	fields: Partial<Record<BillField, string>>;
+	fields: Partial<Record<BillField | 'committee', string>>;
 	rows: Record<number, { field: RowField; message: string }>;
 	/** 変更点全体の誤り（主の法令の変える条がない、廃止に条がある、法案全体で多すぎる） */
 	changes?: string;
@@ -88,6 +89,7 @@ export function readBillForm(form: FormData): BillFormValues {
 		kind: s('kind'),
 		title: s('title'),
 		newTitle: s('newTitle'),
+		committee: s('committee'),
 		law: s('law'),
 		base: s('base'),
 		extras,
@@ -160,9 +162,8 @@ export async function checkBillForm(db: Db, v: BillFormValues, adjusting = false
 		errors.laws[seq] = { ...errors.laws[seq], ...e };
 	};
 
-	const lawIds = (await db.select({ id: committeeLaws.lawId }).from(committeeLaws).where(eq(committeeLaws.committeeId, FIRST_COMMITTEE))).map(
-		(r) => r.id
-	);
+	const open = await openCommittees(db);
+	const lawIds = open.flatMap((c) => c.laws.map((l) => l.id));
 	const ids = v.solutions.filter((s) => /^[1-9]\d{0,9}$/.test(s)).map(Number);
 	// 数が上限を超えていれば問い合わせない（validateBill が誤りにする。D1 は1文に100個までしか値を結び付けられない）。
 	// 引用できるのは、一覧に出る課題の表示中の解決策（課題はほかの課題でもよい。docs/spec/53.md 決めたこと7）
@@ -228,6 +229,15 @@ export async function checkBillForm(db: Db, v: BillFormValues, adjusting = false
 			const [taken] = same ? [] : await db.select({ id: ifLaws.id }).from(ifLaws).where(eq(ifLaws.title, v.newTitle.trim()));
 			if (same || taken) errors.fields.newTitle = ja.bill.lawTitleExists;
 		}
+	}
+
+	// 委員会：改正と廃止は主の法令から決まる。制定は書く人が選ぶ。1つしかなければ、選ばずにそこへ出す。
+	// 要調整を直すときは、前の委員会のまま（saveAdjustedBill は委員会を書かない）
+	let committeeId = open.find((c) => c.laws.some((l) => l.id === v.law))?.id ?? open[0]?.id ?? WHOLE_COMMITTEE;
+	if (kind === 'enact' && open.length > 1 && !adjusting) {
+		const picked = open.find((c) => String(c.id) === v.committee);
+		if (picked) committeeId = picked.id;
+		else errors.fields.committee = ja.bill.committeeRequired;
 	}
 
 	// 基にする版の条（法令の位置ごと）。制定の新法は空の法令から書くのでない
@@ -334,7 +344,7 @@ export async function checkBillForm(db: Db, v: BillFormValues, adjusting = false
 		ok: true,
 		input: {
 			kind,
-			committeeId: FIRST_COMMITTEE,
+			committeeId,
 			title: value.title,
 			affected: value.affected,
 			sideEffects: value.sideEffects,

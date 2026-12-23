@@ -10,7 +10,7 @@ import { billWaitUntil } from '../domain/limits';
 import { isHidden, validateSolutionReport } from '../domain/reports';
 import { parseIssueId } from '../domain/issues';
 import { hiddenBillRefusal } from './bill-access';
-import { checkBillForm, FIRST_COMMITTEE, readBillForm, type BillFormErrors, type BillFormValues } from './bill-form';
+import { checkBillForm, readBillForm, type BillFormErrors, type BillFormValues } from './bill-form';
 import { reportBill } from './bill-moderation';
 import { billById, createDraftLimited, lawTitlesOf, proposeBill, saveDraftLimited, sessionParticipants, setBillSupport, type Bill } from './bills';
 import { checkTurnstile, nowOf, refusalMessage, sessionsAt, writeGuard, type WriteUse } from './client';
@@ -18,6 +18,7 @@ import { proposeBlock, saveAdjustedBill, staleArticlesOfBill } from './if-world'
 import type { BatchDb, Db } from './law';
 import { cancelCosponsorRequest, decideCosponsor, leaveCosponsor, requestCosponsor, type CosponsorRefused } from './cosponsors';
 import { cancelMerge, consentMerge, createMerge, mergeBlock, mergeHidden, revokeMerge } from './merge';
+import { WHOLE_COMMITTEE } from './committees';
 import { requireUser } from './require-user';
 import { cancelWithdraw, consentWithdraw, withdrawStateOf } from './withdraw';
 import { billStageNow } from './results';
@@ -264,7 +265,7 @@ export async function proposeAction(event: RequestEvent) {
 		const mergeRefused = await mergeBlock(db, bill, now, minutes);
 		if (mergeRefused) return fail(409, { message: ja.bill.merge[mergeRefused] });
 	}
-	const required = proposalRequirement(await sessionParticipants(db, FIRST_COMMITTEE, session, previous, now));
+	const required = proposalRequirement(await sessionParticipants(db, WHOLE_COMMITTEE, session, previous, now));
 	const result = await proposeBill(db, checked.actor, bill.id, rev, required, now, minutes);
 	if (result.ok) return { proposed: true };
 	if (result.reason === 'stale') return fail(409, { message: ja.bill.staleRead });

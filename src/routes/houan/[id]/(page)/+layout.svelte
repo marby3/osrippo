@@ -26,6 +26,7 @@
 	<h1>{bill.title}</h1>
 	{#if data.hidden}<p class="adjusting">{hiddenBillMessage(data.hidden)} <a href="/unei">{ja.hidden.toLog}</a></p>{/if}
 	<p class="formal">{bill.formalName}</p>
+	{#if data.committee}<p class="formal">{ja.bill.list.committee(data.committee)}</p>{/if}
 	{#if data.origin}<p class="formal">{ja.bill.resubmit.origin}<a href="/houan/{data.origin.id}">{data.origin.title}</a></p>{/if}
 	{#if data.merge.origins.length}
 		<p class="formal">

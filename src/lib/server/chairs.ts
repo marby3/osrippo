@@ -21,7 +21,7 @@ export type StandBlock = 'staff' | 'consecutive' | 'noPost';
 
 /**
  * 立候補の条件の判定（わたしの記録と立候補の確かめが同じものを使う。Issue #171）。
- * 質疑か答弁は、その会期に、その委員会の法案に書いたものだけ。
+ * 質疑か答弁は、その会期に書いたもの。委員長は全体で1人なので、どの委員会の法案でもよい（docs/spec/251.md）。
  * 自動の非表示と、委員長か理事の非表示は数え、運営か運営協力者の非表示は数えない（docs/spec/80.md の決定J）
  */
 export async function candidacyChecks(db: Db, userId: string, committeeId: number, session: Session, previous: Session): Promise<CandidacyChecks> {
@@ -34,8 +34,7 @@ export async function candidacyChecks(db: Db, userId: string, committeeId: numbe
 		db
 			.select({ id: posts.id })
 			.from(posts)
-			.innerJoin(bills, eq(bills.id, posts.billId))
-			.where(and(eq(posts.userId, userId), eq(posts.sessionKey, session.key), inArray(posts.kind, ['question', 'answer']), or(inArray(posts.status, POST_CANDIDACY), and(eq(posts.status, 'hidden'), inArray(posts.statusActor, POST_CANDIDACY_ACTORS))), eq(bills.committeeId, committeeId)))
+			.where(and(eq(posts.userId, userId), eq(posts.sessionKey, session.key), inArray(posts.kind, ['question', 'answer']), or(inArray(posts.status, POST_CANDIDACY), and(eq(posts.status, 'hidden'), inArray(posts.statusActor, POST_CANDIDACY_ACTORS)))))
 			.limit(1)
 	]);
 	const was = (s: Session) => chaired.some((r) => r.key === s.key);

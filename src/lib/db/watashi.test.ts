@@ -51,7 +51,7 @@ function world() {
 test('基準4：立候補の条件ごとの済んだ・まだが、立候補の確かめ（standBlock）と同じになる', async () => {
 	type World = ReturnType<typeof world>;
 	type Make = (w: World) => string;
-	/** 投稿した人。opts を省くと、いまの会期にこの委員会の法案へ質疑を書いた人 */
+	/** 投稿した人。opts を省くと、いまの会期に法案へ質疑を書いた人 */
 	const writer =
 		(opts: PostOpts = {}, role: string | null = null): Make =>
 		(w) => {
@@ -75,7 +75,7 @@ test('基準4：立候補の条件ごとの済んだ・まだが、立候補の�
 		['答弁を書いた', writer({ kind: 'answer' }), false, true, true],
 		['補足だけ', writer({ kind: 'supplement' }), false, false, true],
 		['前の会期に書いた', writer({ session: PREVIOUS }), false, false, true],
-		['ほかの委員会の法案に書いた', writer({ committee: 2 }), false, false, true],
+		['ほかの委員会の法案に書いた（委員長は全体で1人。docs/spec/251.md）', writer({ committee: 2 }), false, true, true],
 		['自動で非表示', writer({ status: 'auto_hidden', actor: 'auto' }), false, true, true],
 		['委員長が非表示', writer({ status: 'hidden', actor: 'chair' }), false, true, true],
 		['運営が非表示', writer({ status: 'hidden', actor: 'operator' }), false, false, true],

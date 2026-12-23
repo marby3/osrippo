@@ -41,7 +41,24 @@
 
 <main>
 	<h1>{ja.chair.heading}</h1>
-	<p class="name">{data.name}</p>
+	{#if data.committees.length}
+		<section aria-labelledby="committees-heading">
+			<h2 id="committees-heading">{ja.chair.committees}</h2>
+			<dl>
+				{#each data.committees as committee (committee.id)}
+					<dt>{ja.bill.list.committee(committee.name)}</dt>
+					<dd>
+						{#if !committee.laws.length}{ja.chair.noLaws}{:else}<ul>
+							{#each committee.laws as law (law.id)}<li><a href="/hourei/{law.id}">{law.title}</a></li>{/each}
+						</ul>{/if}
+					</dd>
+				{/each}
+			</dl>
+			<p class="sub">{ja.chair.shared}</p>
+		</section>
+	{:else}
+		<p class="name">{data.name}</p>
+	{/if}
 	{#if message}<p role="alert" class="error">{message}</p>{/if}
 
 	<section aria-labelledby="panel-heading">

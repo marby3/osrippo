@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { candidacyEnd, candidacySteps } from '#lib/domain/chairs.ts';
 import { sessionAt } from '#lib/domain/session.ts';
-import { FIRST_COMMITTEE } from '#lib/server/bill-form.ts';
+import { dividedCommittees, WHOLE_COMMITTEE } from '#lib/server/committees.ts';
 import { candidacyChecks, committeeNameOf, settleElection } from '#lib/server/chairs.ts';
 import { nowOf, sessionsAt } from '#lib/server/client.ts';
 import type { BatchDb } from '#lib/server/law.ts';
@@ -22,7 +22,7 @@ export const load: PageServerLoad = async (event) => {
 	const { session, previous, minutes } = sessionsAt(now);
 	// 前の会期の委員長選挙を確定する（委員会のページと同じ。確定の印があれば1回読むだけ）。失敗してもページは出し、次に読まれたときか次の Cron でやり直す
 	try {
-		await settleElection(db as unknown as BatchDb, FIRST_COMMITTEE, previous, now, Math.random, minutes);
+		await settleElection(db as unknown as BatchDb, WHOLE_COMMITTEE, previous, now, Math.random, minutes);
 	} catch (e) {
 		logFailure('委員長選挙を確定できませんでした', e);
 	}
@@ -37,12 +37,13 @@ export const load: PageServerLoad = async (event) => {
 		activeSuspension(db, user.id, now),
 		unreadCount(db, user.id, now, minutes),
 		isMember(db, user.id, session),
-		committeeNameOf(db, FIRST_COMMITTEE),
-		chairRoleOf(db, user.id, FIRST_COMMITTEE, session),
+		committeeNameOf(db, WHOLE_COMMITTEE),
+		chairRoleOf(db, user.id, WHOLE_COMMITTEE, session),
 		myBills(),
 		adoptedAmendments(db, user.id),
-		candidacyChecks(db, user.id, FIRST_COMMITTEE, session, previous)
+		candidacyChecks(db, user.id, WHOLE_COMMITTEE, session, previous)
 	]);
+	const divided = (await dividedCommittees(db)).length > 0;
 	const end = candidacyEnd(session);
 	return {
 		name: user.name,
@@ -52,6 +53,8 @@ export const load: PageServerLoad = async (event) => {
 		suspension: suspension ? { reason: suspension.reason, note: suspension.note, until: suspension.until } : null,
 		// その会期の役（解任されたものも）がある人も所属に数える
 		committee: member || role !== null ? committee : null,
+		// 委員会が2つ以上あるときも、所属は分けない（docs/spec/251.md）
+		divided,
 		role: role ? { ...role, sessionKey: session.key } : null,
 		bills,
 		amendments,

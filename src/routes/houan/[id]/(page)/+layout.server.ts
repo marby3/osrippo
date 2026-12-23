@@ -10,7 +10,7 @@ import { parseIssueId } from '#lib/domain/issues.ts';
 import { billWaitUntil } from '#lib/domain/limits.ts';
 import { isHidden } from '#lib/domain/reports.ts';
 import { requireViewableBill } from '#lib/server/bill-access.ts';
-import { FIRST_COMMITTEE } from '#lib/server/bill-form.ts';
+import { dividedCommittees, WHOLE_COMMITTEE } from '#lib/server/committees.ts';
 import { amendmentCount, coDrafters } from '#lib/server/amendments.ts';
 import { shownBillTitle } from '#lib/server/bill-visibility.ts';
 import { billById, billSupportState, billView, relatedBills, sessionParticipants, supportRev } from '#lib/server/bills.ts';
@@ -47,7 +47,7 @@ export const load: LayoutServerLoad = async (event) => {
 	// 発議要件を読むのは提出者が下書きを見るときだけ（その会期で最初に読まれたときに固定する。docs/spec/49.md 決めたこと3）
 	let required: number | null = null;
 	if (draft && isAuthor && !hidden) {
-		required = proposalRequirement(await sessionParticipants(db, FIRST_COMMITTEE, session, previous, now));
+		required = proposalRequirement(await sessionParticipants(db, WHOLE_COMMITTEE, session, previous, now));
 	}
 	const withdrawState = !hidden && (progress === 'proposed' || progress === 'deliberation') && user ? await withdrawStateOf(db, bill, user.id, now) : null;
 	const links = await mergeLinksOf(db, bill, user?.id ?? null);
@@ -57,6 +57,8 @@ export const load: LayoutServerLoad = async (event) => {
 		// 提出者と運営に、非表示になっていることと理由を出す
 		hidden: hidden ? { status: bill.moderationStatus, reason: bill.moderationReason } : null,
 		bill: await billView(db, bill, now),
+		// 委員会が2つ以上あるときだけ、名前を出す（docs/spec/251.md）
+		committee: (await dividedCommittees(db)).find((c) => c.id === bill.committeeId)?.name ?? null,
 		// 共同提出者（docs/spec/76.md）。申し出の名前は提出者にだけ渡す
 		cosponsors: await cosponsorsOf(db, bill.id, now),
 		cosponsor: {

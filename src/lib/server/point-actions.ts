@@ -9,7 +9,7 @@ import { postableBill, progressOf, questionsPath } from './post-actions';
 import { closePoint, openPoint, pointStaffOf } from './points';
 
 /**
- * 法案の番号と存在（下書きは 404）→ ログイン → 国 → 締め出し → 役職（その委員会の委員長・代行中の理事・運営・運営協力者で、関わっていない）→ 法案が非表示でない（docs/spec/231.md の G）→ 時期。
+ * 法案の番号と存在（下書きは 404）→ ログイン → 国 → 締め出し → 役職（委員長・代行中の理事・運営・運営協力者で、関わっていない）→ 法案が非表示でない（docs/spec/231.md の G）→ 時期。
  * 失敗は論点の欄に出す（pointMessage で返す）
  */
 async function pointStaff(event: RequestEvent, keep: Record<string, unknown> = {}) {

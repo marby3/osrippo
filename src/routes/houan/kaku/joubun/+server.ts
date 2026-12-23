@@ -2,12 +2,11 @@
 import { error, json } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
-import { FIRST_COMMITTEE } from '#lib/server/bill-form.ts';
 import { draftArticles } from '#lib/server/bills.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ url }) => {
-	const data = await draftArticles(drizzle(env.DB), FIRST_COMMITTEE, url.searchParams.get('law') ?? '');
+	const data = await draftArticles(drizzle(env.DB), url.searchParams.get('law') ?? '');
 	if (!data) error(404);
 	// 架空の条文を含むので検索に載せない（docs/spec/72.md の F）
 	return json(data, { headers: { 'X-Robots-Tag': 'noindex' } });
