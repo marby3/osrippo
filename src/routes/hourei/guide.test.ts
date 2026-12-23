@@ -12,7 +12,7 @@ const article = { num: '3_2', label: '第3条の2', caption: '（見出し）', 
 const guide = {
 	checkedOn: '2026-06-24',
 	about: [{ key: 'purpose', text: '目的の文', stale: false }, { key: 'people', text: '人の文', stale: true }],
-	chapters: [{ title: '第一章　総則', first: '3_2', text: '章の文' }],
+	chapters: [{ title: '第一章　総則', first: '3_2', text: '章の文', stale: true }],
 	questions: [{ q: '疑問の文', a: '答えの文', stale: false, articles: [{ num: '3_2', label: '第3条の2', caption: '（見出し）' }] }]
 };
 const real = { kind: 'playable', law, articles: [article], toc: [], current: { enforcementDate: '2026-06-24' }, enforced: [], scheduled: [], enacted: null, today: '2026-12-23' };
@@ -28,6 +28,7 @@ test('あらましと疑問が条より前に出る。答えは条へのリン�
 	}
 	expect(body).toMatch(/<a [^>]*href="#jo-3_2"[^>]*>第3条の2（見出し）<\/a>/);
 	expect(body.split(STALE)).toHaveLength(2);
+	expect(body.split('この章の条文が変わりました。')).toHaveLength(2);
 	// 疑問の一覧は1つにたたみ、出す疑問の数を見出しに書く
 	expect(body).toMatch(/<summary[^>]*>疑問から探す（1つ）<\/summary>/);
 	expect(body).not.toMatch(/<details[^>]* open/);

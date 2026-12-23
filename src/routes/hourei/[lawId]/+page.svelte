@@ -114,9 +114,10 @@
 		</header>
 	</div>
 
-	{#if data.guide}<LawGuide guide={data.guide} />{/if}
-
 	<div class="layout">
+	<!-- 法律が替わったら、開いた形を持ち越さない -->
+	{#key data.law.id}{#if data.guide}<LawGuide guide={data.guide} />{/if}{/key}
+
 	{#if data.toc.length}<LawToc items={data.toc} />{/if}
 	<div>
 	{#each data.articles as article (article.num)}
@@ -331,11 +332,26 @@
 		.layout {
 			display: grid;
 			grid-template-columns: 13rem minmax(0, 1fr) 20rem;
-			gap: 2.5rem;
+			/* 1段目はあらまし（ない法律では高さ0）、2段目は条。目次と記録の欄は両方の段にまたがる */
+			grid-template-rows: auto 1fr;
+			column-gap: 2.5rem;
 			align-items: start;
 		}
 
-		aside {
+		.layout > :global(*) {
+			grid-area: 2 / 2;
+		}
+
+		.layout > :global(.guide) {
+			grid-area: 1 / 2;
+		}
+
+		.layout > :global(.toc) {
+			grid-area: 1 / 1 / span 2;
+		}
+
+		.layout > aside {
+			grid-area: 1 / 3 / span 2;
 			position: sticky;
 			top: 1rem;
 		}

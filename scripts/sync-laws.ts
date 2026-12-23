@@ -10,7 +10,7 @@ import { main } from './task';
 await main('sync:laws', async (db) => {
 	const { failed, skipped } = await syncAll(db, fetchEgovJson);
 	for (const s of skipped) console.warn(`${s.lawId}：固定の版より前に遅れて来た版は履歴に入っていません：${s.revisionId}`);
-	// 現実の改正で、あらましと疑問の文が合わなくなっていれば知らせる（Issue #256）。同期は失敗にしない
+	// 現実の改正で、あらましと疑問の文が合わなくなっていれば知らせる（Issue #256。投げない）
 	for (const w of await guideWarnings(db)) console.warn(w);
 	console.log(failed.length ? `同期に失敗した法令：${failed.join(', ')}` : '同期が終わりました');
 	return !failed.length;

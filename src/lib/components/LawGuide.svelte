@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 法律のあらましと、疑問から条へ（Issue #256。設計書 docs/spec/256.md）。目次と条の上に置く。
+	// 法律のあらましと、疑問から条へ（Issue #256。設計書 docs/spec/256.md）。スマホは目次と条の上、PC は目次の右の、条と同じ列に置く。
 	// 開け閉めは details なので、スクリプトがなくても開き、読み上げにも伝わる。条へのリンクは目次と同じ形（#jo-N）
 	import { ja } from '#lib/copy/ja.ts';
 	import type { GuideView } from '#lib/domain/law/guide.ts';
@@ -23,7 +23,7 @@
 			<dl class="chapters">
 				{#each guide.chapters as c (c.title)}
 					<dt><a href="#jo-{c.first}">{c.title}</a></dt>
-					<dd>{c.text}</dd>
+					<dd>{c.text}{#if c.stale}<span class="stale">{ja.lawGuide.staleChapter}</span>{/if}</dd>
 				{/each}
 			</dl>
 		</details>
@@ -121,6 +121,13 @@
 		color: var(--color-caution);
 		font-size: var(--font-size-sub);
 		font-weight: bold;
+	}
+
+	/* 閉じた答えは紙に出ず、疑問だけが並ぶので、印刷では条文だけにする */
+	@media print {
+		.guide {
+			display: none;
+		}
 	}
 
 	.note {

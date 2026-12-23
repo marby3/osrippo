@@ -44,6 +44,21 @@ test('閉じた形は、スマホの画面1つに十分おさまる。疑問の�
 	expect((await guide(page).boundingBox())!.height).toBeLessThanOrEqual(720);
 });
 
+test('置き場所：スマホは目次と条の上、PC は目次の右で条と同じ列。印刷には出ない', async ({ page }, info) => {
+	await page.goto(TOKUSHO);
+	const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!;
+	const [g, article] = [await box(guide(page)), await box(page.locator('[id="jo-1"]'))];
+	expect(g.y + g.height).toBeLessThanOrEqual(article.y);
+	if (info.project.name === 'pc') {
+		const toc = await box(page.getByRole('navigation', { name: '目次' }));
+		expect(toc.x + toc.width).toBeLessThanOrEqual(g.x);
+		expect(Math.abs(g.x - article.x)).toBeLessThanOrEqual(1);
+		expect(Math.abs(toc.y - g.y)).toBeLessThan(100);
+	} else expect(g.y + g.height).toBeLessThanOrEqual((await box(page.getByRole('button', { name: '目次から探す' }))).y);
+	await page.emulateMedia({ media: 'print' });
+	await expect(guide(page)).toBeHidden();
+});
+
 test('章ごとのあらましから章へ移れる。キーボードで開け閉めできる', async ({ page }) => {
 	await page.goto(TOKUSHO);
 	await hydrated(page);
