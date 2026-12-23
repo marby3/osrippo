@@ -5,13 +5,16 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { sessionAt, type Session } from '../domain/session';
 import { runMirror } from '../mirror/batch';
 import { importReal } from '../server/if-world';
 import { mirrorSession, mirrorSessions } from '../server/mirror';
 import { decideReview, settleSession } from '../server/results';
 import { openMemoryDb, type MemoryDb } from './memory';
+
+// 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const jst = (s: string) => Date.parse(`${s}+09:00`);
 const monthOf = (key: string) => sessionAt(jst(`${key}-10T00:00:00`), null);

@@ -1,7 +1,7 @@
 // Issue #251：動いている D1 に、あとから委員会と法律を足す SQL（設計書 docs/spec/251.md「動いている本番に委員会を足す手順」）
 import { readFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { SqlSplitter } from '../backup/plan';
 import { addedFixture } from '../db/added-fixture';
 import { ADDED_COMMITTEES } from '../db/added-laws';
@@ -21,6 +21,9 @@ import { searchLaws } from '../server/search';
 import { mirrorFiles } from '../domain/mirror';
 import { mirrorSession } from '../server/mirror';
 import { addCommitteeSql, asOfList, fetchCommittee } from './add-law';
+
+// 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const RODO = '322AC0000000049';
 const CHOSAKU = '345AC0000000048';

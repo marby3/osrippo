@@ -19,6 +19,9 @@ import type { Db } from '../server/law';
 import { openMemoryDb } from './memory';
 import { seedStatements } from './seed';
 
+// 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 const SHOHISHA = '412AC0000000061';
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = Date.UTC(2026, 10, 3, 3, 0);

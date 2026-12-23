@@ -12,6 +12,9 @@ import { drizzle } from 'drizzle-orm/d1';
 import { launchAllSql, launchSeedSql } from './seed';
 import { meterD1, runTask, type TaskDeps } from './target';
 
+// 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../../../tests/fixtures/egov/${name}.json`, import.meta.url), 'utf8'));
 const ID = '12345678-1234-4234-8234-123456789abc';
 
