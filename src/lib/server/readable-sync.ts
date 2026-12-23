@@ -17,8 +17,11 @@ const searchInsert = sqliteTable('readable_search', { rowid: integer('rowid').no
 const MAX_PARAMS = 100;
 const MAX_BYTES = 90_000;
 const STATEMENTS_PER_BATCH = 500;
-/** 1条の paragraphs がこれを超える法令は失敗にする（設計書 決めたこと3の5）。入れる文に見出しなども乗るので、1文の上限より余裕をとる */
-const ARTICLE_MAX_BYTES = 80_000;
+/**
+ * 1条の paragraphs がこれを超える法令は失敗にする。値は文に結び付けて送るので、1文100KBの上限には数えない。1つの値と1行の上限（2MB）より余裕をとる
+ * （設計書 docs/spec/251.md。地方税法第53条は約100KB）
+ */
+const ARTICLE_MAX_BYTES = 1_000_000;
 /** e-Gov への負荷（決めたこと3の8）：1件ずつ1秒あけ、やり直しは5秒あけて1回 */
 const PACE = 1_000;
 const RETRY_WAIT = 5_000;

@@ -24,7 +24,41 @@ export function sqlLiteral(v: unknown): string {
 	throw new Error(`SQL に書けない値です：${typeof v}`);
 }
 
-/** 行を、1文が上限未満の INSERT 文に分ける（文の終わりの ; と改行を付ける）。1行で上限を超えたら例外 */
+/** 大きい値を分けて置く、一時の表。使い終わったら消す */
+const LARGE = 'osrippo_large_value';
+/** この長さ（UTF-16）を超える文字列を分ける。UTF-8 で1文字は3バイトまで、「'」と NUL は書くと増えるので、上限より十分に小さくする */
+const PIECE = 10_000;
+
+/**
+ * 1行で上限を超える行（地方税法第53条など）。大きい文字列を一時の表に分けて置き、つないで入れる。
+ * 全文検索の表は、あとから文字を足せないので、UPDATE で継ぎ足さない（設計書 docs/spec/251.md）
+ */
+function* largeRow(head: string, row: unknown[]): Generator<string> {
+	yield `DROP TABLE IF EXISTS ${LARGE};\n`;
+	yield `CREATE TABLE ${LARGE} (n INTEGER PRIMARY KEY, text TEXT NOT NULL);\n`;
+	let n = 0;
+	const values: string[] = [];
+	for (const v of row) {
+		if (typeof v !== 'string' || v.length <= PIECE) {
+			values.push(sqlLiteral(v));
+			continue;
+		}
+		const pieces: string[] = [];
+		for (let at = 0; at < v.length; ) {
+			let end = Math.min(at + PIECE, v.length);
+			// 2つで1文字の組（絵文字など）の間で切らない
+			if (end < v.length && /[\uD800-\uDBFF]/.test(v[end - 1])) end--;
+			yield `INSERT INTO ${LARGE} (n, text) VALUES (${++n}, ${sqlLiteral(v.slice(at, end))});\n`;
+			pieces.push(`(SELECT text FROM ${LARGE} WHERE n = ${n})`);
+			at = end;
+		}
+		values.push(pieces.join(' || '));
+	}
+	yield `${head}(${values.join(', ')});\n`;
+	yield `DROP TABLE ${LARGE};\n`;
+}
+
+/** 行を、1文が上限未満の INSERT 文に分ける（文の終わりの ; と改行を付ける）。1行で上限を超える行は、値を分けて入れる */
 export function* insertStatements(verb: string, table: string, columns: string[], rows: Iterable<unknown[]>): Generator<string> {
 	const head = `${verb} ${quoteIdent(table)} (${columns.map(quoteIdent).join(', ')}) VALUES\n`;
 	const headBytes = byteLength(head);
@@ -33,11 +67,15 @@ export function* insertStatements(verb: string, table: string, columns: string[]
 	for (const row of rows) {
 		const tuple = `(${row.map(sqlLiteral).join(', ')})`;
 		const add = byteLength(tuple) + 2;
-		if (headBytes + add >= MAX_STATEMENT_BYTES) throw new Error(`${table} の1行が ${MAX_STATEMENT_BYTES} バイトを超えています`);
-		if (chunk.length && size + add >= MAX_STATEMENT_BYTES) {
+		const large = headBytes + add >= MAX_STATEMENT_BYTES;
+		if (chunk.length && (large || size + add >= MAX_STATEMENT_BYTES)) {
 			yield `${head}${chunk.join(',\n')};\n`;
 			chunk = [];
 			size = headBytes;
+		}
+		if (large) {
+			yield* largeRow(head, row);
+			continue;
 		}
 		chunk.push(tuple);
 		size += add;
