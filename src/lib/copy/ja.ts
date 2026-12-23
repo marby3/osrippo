@@ -950,7 +950,7 @@ export const ja = {
 			lawTitleSuffix: '法令名は「法」か「法律」で終わるようにしてください。',
 			lawCount: '対象の法令は1〜5本にしてください。',
 			lawShape: '対象の法令の選び方が、法案の種類に合っていません。',
-			lawNotInCommittee: 'この委員会で扱う法令ではありません。',
+			lawNotInCommittee: '改正や廃止ができる法令ではありません。',
 			duplicateLaw: '同じ法令が2回選ばれています。',
 			changeCount: '変える条は、法案全体で50条までにしてください。',
 			solutionCount: '元になった解決策を1〜5つ選んでください。',
@@ -991,7 +991,7 @@ export const ja = {
 			/** 委員会が2つ以上あるときだけ出す（Issue #251） */
 			committee: '審議する委員会',
 			committeeHint: '新しい法律は、どんなテーマでも出せます。中身にいちばん近い委員会を選んでください。',
-			committeeOption: (name: string, laws: string[]) => `${name}委員会（${laws.join('、')}）`,
+			committeeOption: (name: string, laws: string[]) => `${name}委員会${laws.length ? `（${laws.join('、')}）` : ''}`,
 			committeeOf: (name: string) => `この法案は、${name}委員会で審議します。`,
 			law: '対象の法令',
 			lawPlaceholder: '選んでください',
@@ -1609,6 +1609,7 @@ export const ja = {
 		/** 委員会が2つ以上あるときの一覧（Issue #251） */
 		committees: '委員会と対象の法律',
 		shared: '委員長と理事は、すべての委員会で共通です。',
+		noLaws: 'いま改正できる法律はありません。',
 		panelHeading: '委員長と理事',
 		chair: '委員長',
 		directors: '理事',

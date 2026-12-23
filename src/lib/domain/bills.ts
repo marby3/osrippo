@@ -436,6 +436,11 @@ export function parseBillTab(raw: string | null): BillTab | null {
 	return raw !== 'shingi' && (BILL_TABS as readonly string[]).includes(raw) ? (raw as BillTab) : null;
 }
 
+/** 一覧の絞り込みの値（?iinkai=）。委員会が分かれていなければ（ids が空）見ない。番号の形が違うか、ない委員会なら undefined（404） */
+export function pickCommittee(raw: string | null, ids: readonly number[]): number | null | undefined {
+	return raw === null || !ids.length ? null : ids.find((id) => String(id) === raw);
+}
+
 /** 一覧のページの URL。審議中と1ページ目は省く。committee は絞り込む委員会の番号 */
 export function billListHref(tab: BillTab, page: number, committee: number | null = null): string {
 	const params = new URLSearchParams();

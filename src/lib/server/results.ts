@@ -1,7 +1,7 @@
 // 会期の終わりの処理と結果を読むこと（Issue #71。設計書 docs/spec/71.md）。
 // Cron の入口（src/worker/scheduled.ts）からも読むので、cloudflare:workers と import.meta.env に頼らない
 import { and, asc, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
-import { actions, amendments, billResults, bills, billSupports, committees, user, voteReviews, votes, type STAFF_ROLES } from '../db/schema';
+import { actions, amendments, billResults, bills, billSupports, user, voteReviews, votes, type STAFF_ROLES } from '../db/schema';
 import { newAccountSince, voteAnomalies, type AnomalyDetail, type AnomalySignal, type AnomalyVote } from '../domain/anomalies';
 import { articlePlace, billProgress, referralSession } from '../domain/bills';
 import { articleLabel } from '../domain/law';
@@ -249,7 +249,8 @@ export async function runSessionEnd(db: BatchDb, now: number) {
 	}
 	// 委員長選挙の確定は最後に。失敗しても法案の処理と取り込みを止めない（docs/spec/77.md 決めたこと3）
 	try {
-		for (const committee of await db.select({ id: committees.id }).from(committees)) await settleElection(db, committee.id, last, now, Math.random, null);
+		// 委員長は全体で1人（docs/spec/251.md）
+		await settleElection(db, WHOLE_COMMITTEE, last, now, Math.random, null);
 	} catch (e) {
 		causes.push(e);
 	}

@@ -2,7 +2,7 @@
 import { error } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
-import { billProgress, lapsedBefore, parseBillTab, referralSession } from '#lib/domain/bills.ts';
+import { billProgress, lapsedBefore, parseBillTab, pickCommittee, referralSession } from '#lib/domain/bills.ts';
 import { sessionAt } from '#lib/domain/session.ts';
 import { billStage } from '#lib/domain/votes.ts';
 import type { BatchDb } from '#lib/server/law.ts';
@@ -23,8 +23,7 @@ export const load: PageServerLoad = async (event) => {
 	const now = nowOf(event);
 	// 委員会の絞り込みは、2つ以上あるときだけ受ける（1つのあいだは、知らない値と同じく見ない）
 	const committees = await dividedCommittees(db);
-	const picked = committees.length ? url.searchParams.get('iinkai') : null;
-	const committee = picked === null ? null : committees.find((c) => String(c.id) === picked)?.id;
+	const committee = pickCommittee(url.searchParams.get('iinkai'), committees.map((c) => c.id));
 	if (committee === undefined) error(404);
 	const { previous, minutes } = sessionsAt(now);
 	const before = lapsedBefore(previous);

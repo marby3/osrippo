@@ -2,13 +2,14 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { ja } from '../copy/ja';
+import { pickCommittee } from '../domain/bills';
 import { sessionAt, type Session } from '../domain/session';
 import { checkBillForm, type BillFormValues } from '../server/bill-form';
 import { billById, billTabCounts, committeeLawList, createDraft, draftArticles, listBills, saveDraft } from '../server/bills';
 import { dividedCommittees, openCommittees } from '../server/committees';
 import { pointStaffOf } from '../server/points';
 import { chairTagsOf } from '../server/post-tags';
-import { settleSession } from '../server/results';
+import { runSessionEnd, settleSession } from '../server/results';
 import { openMemoryDb } from './memory';
 import { seedStatements, TARGET_LAWS } from './seed';
 
@@ -105,6 +106,31 @@ test('下書きで主の法令を変えると、委員会も変わる。一覧�
 	expect(await ids(2)).toEqual([id]);
 	expect(await ids(null)).toEqual([id, other]);
 	expect(await billTabCounts(w.db, 0, 2)).toEqual({ shingi: 0, shitagaki: 1 });
+});
+
+test('委員会が分かれているとき、IF世界で廃止された法律は、委員会の一覧と選ぶ欄に出ない。委員会は残る', async () => {
+	const w = world(true);
+	const bill = w.addBill(3, session, TOKUSHO);
+	w.run("INSERT INTO if_revisions (law_id, seq, bill_id, bill_rev, law_seq, session_key, created_at) VALUES (?, 1, ?, 1, 0, '2047-04', 0)", TOKUSHO, bill);
+	expect((await dividedCommittees(w.db)).map((c) => [c.name, c.laws.length])).toEqual([['消費者保護', 1], ['はたらく・つくる', 1], ['政治とお金', 0]]);
+	expect((await committeeLawList(w.db)).map((l) => l.id)).toEqual([SHOHISHA, SHOHIN]);
+	expect(ja.bill.write.committeeOption('政治とお金', [])).toBe('政治とお金委員会');
+	// 新しい法律は、まだ出せる
+	expect(await checkBillForm(w.db, await values(w, { ...enact, committee: '3' }))).toMatchObject({ ok: true, input: { committeeId: 3 } });
+});
+
+test('絞り込みの値（URL から入る）：分かれていなければ見ない。分かれていれば、ある番号だけを通す', () => {
+	const ids = [1, 2, 3];
+	for (const raw of [null, '2', 'x', '']) expect(pickCommittee(raw, []), String(raw)).toBeNull();
+	expect(pickCommittee(null, ids)).toBeNull();
+	expect(pickCommittee('2', ids)).toBe(2);
+	for (const bad of ['', '0', '4', '02', '2.0', ' 2', '-1', '2 OR 1=1', '２']) expect(pickCommittee(bad, ids), bad).toBeUndefined();
+});
+
+test('会期の終わりの処理：委員長選挙は、全体の委員会だけを確定する', async () => {
+	const w = world(true);
+	await runSessionEnd(w.db, session.endsAt + 120_000);
+	expect(w.all('SELECT committee_id FROM chair_elections')).toEqual([{ committee_id: 1 }]);
 });
 
 test('論点の権限：委員長は、どの委員会の法案でも論点を扱える', async () => {

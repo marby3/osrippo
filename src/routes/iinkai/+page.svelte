@@ -48,9 +48,9 @@
 				{#each data.committees as committee (committee.id)}
 					<dt>{ja.bill.list.committee(committee.name)}</dt>
 					<dd>
-						<ul>
+						{#if !committee.laws.length}{ja.chair.noLaws}{:else}<ul>
 							{#each committee.laws as law (law.id)}<li><a href="/hourei/{law.id}">{law.title}</a></li>{/each}
-						</ul>
+						</ul>{/if}
 					</dd>
 				{/each}
 			</dl>
