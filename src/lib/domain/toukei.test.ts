@@ -30,6 +30,14 @@ describe('billBridge', () => {
 		expect(billBridge({ for: group(10, 0, 0), undecided: group(0, 0, 0), against: group(2, 7, 0) })).toBeNull();
 		expect(billBridge({ for: group(10, 0, 0), undecided: group(0, 0, 0), against: group(2, 7, 1) })).toBeCloseTo(0.2);
 	});
+	test('Issue #231 基準9：未定の人が1〜9人なら null（票の数の合計と引き算すると、その人の票が分かる）。0人と10人は出す', () => {
+		// 賛成20・反対1で「100%」と出ると、反対の1票は未定の人のもの
+		expect(billBridge({ for: group(10, 0, 0), undecided: group(0, 1, 0), against: group(10, 0, 0) })).toBeNull();
+		// 「0%」なら、賛成の票は全部、もう片方か未定の人のもの
+		expect(billBridge({ for: group(0, 10, 0), undecided: group(4, 3, 2), against: group(0, 10, 0) })).toBeNull();
+		expect(billBridge({ for: group(10, 0, 0), undecided: group(0, 0, 0), against: group(10, 0, 0) })).toBe(1);
+		expect(billBridge({ for: group(10, 0, 0), undecided: group(4, 4, 2), against: group(10, 0, 0) })).toBe(1);
+	});
 });
 
 describe('rankBridges', () => {

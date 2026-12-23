@@ -63,25 +63,32 @@ export function tallyStanceStats(votes: readonly { userId: string; choice: VoteC
 
 const ratio = (n: number, total: number) => roundRatio(n / total) as number;
 
+const totalOf = (c: ChoiceCounts) => c.yes + c.no + c.abstain;
+
+/**
+ * shown の区分の割合を出すと、残りの人の票が分かるか：残りの合計が1〜9人なら分かる。
+ * 票の数の合計はどの画面にも人数で出ているので、出した区分と引き算できる（docs/spec/231-c.md の3）。立場別の票から値を作って出すときは、必ずこれを通す
+ */
+export function revealsRest(votes: StanceStatsData['votes'], shown: readonly Stance[]): boolean {
+	const rest = ORDER.filter((stance) => !shown.includes(stance)).reduce((sum, stance) => sum + totalOf(votes[stance]), 0);
+	return rest > 0 && rest < STATS_MIN;
+}
+
 export type DistributionRow = { stance: Stance } & ChoiceCounts;
 
 /**
  * 結果のページの立場別の分布：STATS_MIN 人以上の区分だけを5%刻みの割合で。omitted は区分を1つでも除いたか（設計書 G・H）。
- * 除いた区分の合計が1〜9人なら、何も出さない：票の数の合計は画面に出ているので、出した区分と引き算すると、除いた人の票が分かる（docs/spec/231-c.md の3）
+ * 除いた区分の合計が1〜9人なら、何も出さない（revealsRest）
  */
 export function distributionView(votes: StanceStatsData['votes']): { rows: DistributionRow[]; omitted: boolean } {
-	const rows: DistributionRow[] = [];
-	let left = 0;
-	for (const stance of ORDER) {
+	const shown = ORDER.filter((stance) => totalOf(votes[stance]) >= STATS_MIN);
+	if (revealsRest(votes, shown)) return { rows: [], omitted: true };
+	const rows = shown.map((stance) => {
 		const c = votes[stance];
-		const total = c.yes + c.no + c.abstain;
-		if (total < STATS_MIN) {
-			left += total;
-			continue;
-		}
-		rows.push({ stance, yes: ratio(c.yes, total), no: ratio(c.no, total), abstain: ratio(c.abstain, total) });
-	}
-	return left > 0 && left < STATS_MIN ? { rows: [], omitted: true } : { rows, omitted: rows.length < ORDER.length };
+		const total = totalOf(c);
+		return { stance, yes: ratio(c.yes, total), no: ratio(c.no, total), abstain: ratio(c.abstain, total) };
+	});
+	return { rows, omitted: rows.length < ORDER.length };
 }
 
 export type MotionRow = { week: 1 | 2 | 3 | 4 } & StanceCounts;
