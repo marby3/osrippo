@@ -99,3 +99,16 @@ test('信頼の境界：形の違う条の番号や別名は 404 で、送り先
 		expect(res.status(), path).toBe(404);
 	}
 });
+
+test('#251：まとめて削除された条は「第38条から第84条まで」と出て、条だけのページと前後の条から行き来できる', async ({ page }) => {
+	await page.goto(`/hourei/${MINPO}`);
+	const range = page.getByRole('article', { name: '第38条から第84条まで', exact: true });
+	await expect(range).toContainText('削除');
+	await expect(page.getByRole('main')).not.toContainText('38:84');
+
+	await page.goto(`/hourei/${MINPO}/37`);
+	await page.getByRole('link', { name: /次の条.*第38条から第84条まで/ }).click();
+	await expect(page.getByRole('heading', { level: 1, name: /第38条から第84条まで/ })).toBeVisible();
+	expect(decodeURIComponent(new URL(page.url()).pathname)).toBe(`/hourei/${MINPO}/38:84`);
+	await expect(page.getByRole('link', { name: /次の条.*第85条/ })).toHaveAttribute('href', `/hourei/${MINPO}/85`);
+});

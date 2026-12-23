@@ -2,7 +2,7 @@
 import { diffChars } from 'diff';
 import { checkText, CONTROL, type IssueError } from './issues';
 import { DAY } from './limits';
-import { articleBodyText, compareNum, type DiffPart, type Paragraph } from './law';
+import { articleBodyText, compareNum, isNumRange, rangeCovers, type DiffPart, type Paragraph } from './law';
 import { sessionAt, type Session } from './session';
 
 export { articleBodyText };
@@ -150,6 +150,8 @@ export function checkChanges(
 	if (action === 'repeal') return changes.length ? { ok: false, errors: [{ index: -1, error: 'repealHasChanges' }] } : { ok: true };
 	const byId = new Map((base ?? []).map((a) => [a.id, a]));
 	const baseNums = new Set((base ?? []).map((a) => a.num));
+	const ranges = [...baseNums].filter(isNumRange);
+	const inBase = (num: string) => baseNums.has(num) || ranges.some((r) => rangeCovers(r, num));
 	const addNums = new Set(changes.filter((c) => c.op === 'add').map((c) => c.num));
 	const seenNums = new Set<string>();
 	const seenIds = new Set<number>();
@@ -171,14 +173,16 @@ export function checkChanges(
 		if (c.op === 'add') {
 			const parts = c.num.split('_');
 			if (!/^\d+(_\d+)+$/.test(c.num)) return 'addNotBranch';
-			if (baseNums.has(c.num)) return 'addExists';
+			if (inBase(c.num)) return 'addExists';
 			const parent = parts.slice(0, -1).join('_');
-			if (!baseNums.has(parent) && !addNums.has(parent)) return 'addNoParent';
+			if (!inBase(parent) && !addNums.has(parent)) return 'addNoParent';
 			return c.paragraphs ? null : 'bodyMissing';
 		}
 		const target = c.provisionId === null ? undefined : byId.get(c.provisionId);
 		if (!target) return 'unknownProvision';
 		if (target.num !== c.num) return 'numMismatch';
+		// まとめて削除された条は、変えることも消すこともできない（設計書 docs/spec/251.md）
+		if (isNumRange(target.num)) return 'deleteDeleted';
 		if (c.op === 'delete') {
 			if (c.paragraphs !== null) return 'deleteHasBody';
 			return isDeleted(target) ? 'deleteDeleted' : null;

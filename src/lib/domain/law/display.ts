@@ -5,12 +5,28 @@ import type { Heading } from './parse';
 /** 時点を指定した条文が取れるのはこの日から。これ以前（当日を含む）で最新の版を起点にする（設計書 docs/spec/8.md 決定5） */
 export const BASELINE_DATE = '2017-04-01';
 
-/** e-Gov の Num の並び順：`_` で区切り、左から数値で比べ、同じなら短いほうが先（設計書「num と並び順」） */
+/** e-Gov の Num の並び順：`_` で区切り、左から数値で比べ、同じなら短いほうが先（設計書「num と並び順」）。範囲（`29:31`）は始まりで比べる */
 export function compareNum(a: string, b: string): number {
-	const x = a.split('_').map(Number);
-	const y = b.split('_').map(Number);
+	const x = a.split(':')[0].split('_').map(Number);
+	const y = b.split(':')[0].split('_').map(Number);
 	for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] - y[i];
 	return x.length - y.length;
+}
+
+/** まとめて削除された条の番号（`29:31`）か。中身は「削除」だけ（設計書 docs/spec/251.md） */
+export const isNumRange = (num: string) => num.includes(':');
+
+/** 範囲の番号（`29:31`、`42_7:42_8`、`57:57_3`）に、その番号が入るか */
+export function rangeCovers(range: string, num: string): boolean {
+	const [start, end] = range.split(':');
+	if (!end) return false;
+	if (num === start || num === end) return true;
+	const split = (s: string) => {
+		const parts = s.split('_');
+		return { depth: parts.length, above: parts.slice(0, -1).join('_'), last: Number(parts[parts.length - 1]) };
+	};
+	const [from, to, n] = [start, end, num].map(split);
+	return n.above === to.above && n.last <= to.last && (from.depth !== to.depth || n.last >= from.last);
 }
 
 const DIGITS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
@@ -23,8 +39,9 @@ function kanji(n: number): string {
 	return (h ? (h > 1 ? DIGITS[h] : '') + '百' : '') + (t ? (t > 1 ? DIGITS[t] : '') + '十' : '') + DIGITS[o];
 }
 
-/** 号の番号 "12_2" → "十二の二" */
+/** 号の番号 "12_2" → "十二の二"。まとめて削除された号の "3:4" → "三から四まで" */
 export function itemLabel(num: string): string {
+	if (isNumRange(num)) return `${num.split(':').map(itemLabel).join('から')}まで`;
 	return num.split('_').map((n) => kanji(Number(n))).join('の');
 }
 
@@ -83,9 +100,9 @@ export function tableOfContents(tree: HeadingTree[]): { title: string; first: st
 	}));
 }
 
-/** 条の番号の形（e-Gov の Num：`9`、`3_2`）。URL の条の番号は、この形のものだけを受ける（Issue #164） */
+/** 条の番号の形（e-Gov の Num：`9`、`3_2`、範囲の `29:31`）。URL の条の番号は、この形のものだけを受ける（Issue #164） */
 export function isArticleNum(value: string): boolean {
-	return /^\d+(?:_\d+)*$/.test(value);
+	return /^\d+(?:_\d+)*(?::\d+(?:_\d+)*)?$/.test(value);
 }
 
 /** 条だけのページ（Issue #164）：並んだ条から、その条と前後の条を選ぶ。ない条なら undefined */
