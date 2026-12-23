@@ -9,7 +9,7 @@ import { outsidePath, runTool, toolArgs, ToolError, writePrivate } from '../src/
 import { generateInviteCode } from '../src/lib/domain/invites';
 
 const root = join(import.meta.dirname, '..');
-runTool('使い方：pnpm launch:operator -- --step code --out <リポジトリの外のフォルダ>\n　　　　pnpm launch:operator -- --step role --name <表示名> --out <リポジトリの外のフォルダ>', () => {
+await runTool('使い方：pnpm launch:operator -- --step code --out <リポジトリの外のフォルダ>\n　　　　pnpm launch:operator -- --step role --name <表示名> --out <リポジトリの外のフォルダ>', () => {
 	const { values } = parseArgs({ args: toolArgs(), options: { step: { type: 'string' }, name: { type: 'string' }, out: { type: 'string' } } });
 	const { step, name } = values;
 	if (!values.out) throw new ToolError('--out がありません');
@@ -29,7 +29,7 @@ runTool('使い方：pnpm launch:operator -- --step code --out <リポジトリ�
 		{ part: 'ato', body: selects(made.after) }
 	]
 		.filter((f) => f.body)
-		.map(({ part, body }) => ({ path: join(out, `operator-${step}-${part}.sql`), body: `${made.header}\n\n${body}\n` }));
+		.map(({ part, body }) => ({ path: join(out, `operator-${step}-${part}.sql`), body: `${part === 'nagasu' ? `${made.header}\n\n` : ''}${body}\n` }));
 	writePrivate(files);
 	console.log([...files.map((f) => f.path), 'まだ何も流していません。docs/launch.md の順に進めてください', ...(step === 'code' ? ['招待コードは、nagasu のファイルの先頭に書いてあります'] : [])].join('\n'));
 });

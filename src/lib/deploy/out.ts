@@ -38,9 +38,9 @@ export function writePrivate(files: { path: string; body: string }[]): void {
 }
 
 /** 道具の本体を動かす。使い方の間違いと、書けないときは終了コード2 */
-export function runTool(usage: string, main: () => void): void {
+export async function runTool(usage: string, main: () => void | Promise<void>): Promise<void> {
 	try {
-		main();
+		await main();
 	} catch (e) {
 		const code = (e as NodeJS.ErrnoException).code;
 		// 引数の間違い（parseArgs）の文には、渡した文字が入る

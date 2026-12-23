@@ -6,8 +6,9 @@ import { isInviteCode } from '../domain/invites';
 export const OFFICE_ID = 'jimukyoku-000000';
 
 export type OperatorSql = {
+	/** 流す SQL の先頭に書く。招待コードが入ることがあるので、確かめの SELECT のファイルには書かない */
 	header: string;
-	/** 流す前に見る SELECT */
+	/** 流す前に見る SELECT。--command で流して画面に出すので、人数と時刻だけを返す（コード、名前、内部の番号を返さない）。after も同じ */
 	before: { what: string; sql: string }[];
 	statements: string[];
 	/** 流したあとに見る SELECT */
@@ -27,7 +28,7 @@ export function codeSql({ code, now }: { code: string; now: number }): OperatorS
 			`INSERT INTO user (id, name, email, email_verified, created_at, updated_at) SELECT ${office}, '事務局', 'jimukyoku@users.invalid', 0, ${now}, ${now} WHERE ${noOperator} ON CONFLICT (id) DO NOTHING`,
 			`INSERT INTO invites (code, created_by, created_at) SELECT ${literal(code)}, ${office}, ${now} WHERE ${noOperator} AND NOT EXISTS (SELECT 1 FROM invites WHERE created_by = ${office} AND used_at IS NULL AND revoked_at IS NULL)`
 		],
-		after: [{ what: '1件で、code がこのファイルの先頭のものと同じこと', sql: `SELECT code FROM invites WHERE created_by = ${office} AND used_at IS NULL AND revoked_at IS NULL` }]
+		after: [{ what: 'n が 1 であること。0 なら、このファイルのコードは作られていない（運営がもういるか、前に作ったコードがまだ使われていない。そのときは、前のファイルのコードを使う）', sql: `SELECT count(*) AS n FROM invites WHERE created_by = ${office} AND created_at = ${now} AND used_at IS NULL AND revoked_at IS NULL` }]
 	};
 }
 
@@ -37,8 +38,8 @@ export function roleSql({ name }: { name: string }): OperatorSql {
 	const target = `FROM user u JOIN invites i ON i.used_by = u.id WHERE i.created_by = ${literal(OFFICE_ID)} AND u.name = ${literal(name)}`;
 	return {
 		header: `-- 最初の運営を決める SQL（Issue #203）。流す前に、運営者の確認を取る\n-- 対象の表示名：${name}`,
-		before: [{ what: '1件で、表示名と登録した時刻が、いま登録した人と同じこと。0件なら、まだ登録していないか、名前が違う', sql: `SELECT u.id, u.name, u.role, datetime(u.created_at / 1000, 'unixepoch', '+9 hours') AS registered ${target}` }],
+		before: [{ what: 'n が 1 で、registered が、いま登録した時刻と同じこと。0 なら、まだ登録していないか、名前が違う', sql: `SELECT count(*) AS n, datetime(max(u.created_at) / 1000, 'unixepoch', '+9 hours') AS registered ${target}` }],
 		statements: [`UPDATE user SET role = 'operator' WHERE id = (SELECT u.id ${target}) AND (SELECT count(*) ${target}) = 1 AND ${noOperator}`],
-		after: [{ what: '1件で、対象の人の role が operator になっていること', sql: "SELECT id, name, role FROM user WHERE role = 'operator'" }]
+		after: [{ what: 'operators（運営の人数）と honnin（そのうち対象の人）が、どちらも 1 であること', sql: `SELECT count(*) AS operators, sum(name = ${literal(name)}) AS honnin FROM user WHERE role = 'operator'` }]
 	};
 }

@@ -8,7 +8,7 @@ import { outsidePath, runTool, toolArgs, ToolError, writePrivate } from '../src/
 import { checkSecrets, secretsTemplate } from '../src/lib/deploy/secrets';
 
 const root = join(import.meta.dirname, '..');
-runTool('使い方：pnpm launch:secrets -- <--out|--check> <リポジトリの外のファイル.json>', () => {
+await runTool('使い方：pnpm launch:secrets -- <--out|--check> <リポジトリの外のファイル.json>', () => {
 	const { values } = parseArgs({ args: toolArgs(), options: { out: { type: 'string' }, check: { type: 'string' } } });
 	if (!values.out === !values.check) throw new ToolError('--out か --check の、どちらか1つを付けてください');
 	if (values.out) {

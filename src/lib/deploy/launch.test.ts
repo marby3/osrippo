@@ -3,11 +3,12 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { openMemoryDb } from '../db/memory';
 import { seedStatements, TARGET_LAWS } from '../db/seed';
+import { readableSeedStatements } from '../db/seed-readable';
 import { isInviteCode } from '../domain/invites';
 import { recordInviteUser, useInvite } from '../server/invites';
 import { codeSql, OFFICE_ID, roleSql } from './operator';
@@ -21,11 +22,13 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 /** 道具を本物の引数で動かす */
 function run(tool: 'seed' | 'secrets' | 'operator', ...args: string[]) {
-	const r = spawnSync(join(root, 'node_modules/.bin/tsx'), [join(root, `scripts/launch-${tool}.ts`), '--', ...args], { encoding: 'utf8', cwd: root });
+	const r = spawnSync(process.execPath, [join(root, 'node_modules/tsx/dist/cli.mjs'), join(root, `scripts/launch-${tool}.ts`), '--', ...args], { encoding: 'utf8', cwd: root });
 	return { status: r.status, shown: r.stdout + r.stderr };
 }
 const read = (name: string) => readFileSync(join(dir, name), 'utf8');
-const mode = (path: string) => statSync(path).mode & 0o777;
+/** 権限。Windows にはこの形の権限がないので、比べない */
+const mode = (path: string) => (process.platform === 'win32' ? null : statSync(path).mode & 0o777);
+const ifPosix = (value: number) => (process.platform === 'win32' ? null : value);
 const all = (db: DatabaseSync, sql: string) => JSON.parse(JSON.stringify(db.prepare(sql).all()));
 const TABLES = ['laws', 'law_revisions', 'provisions', 'provision_versions', 'search_trigram', 'search_bigram', 'committee_laws', 'bills', 'committees', 'readable_laws', 'user', 'invites'];
 /** 流した時刻が入る列（マイグレーションの既定値）は比べない */
@@ -60,8 +63,8 @@ describe('書き出す先', () => {
 		];
 		for (const { make, file } of tools) {
 			expect(make().status, file).toBe(0);
-			expect(mode(join(dir, file)), file).toBe(0o600);
-			expect(mode(join(dir, file, '..')), file).toBe(0o700);
+			expect(mode(join(dir, file)), file).toBe(ifPosix(0o600));
+			expect(mode(join(dir, file, '..')), file).toBe(ifPosix(0o700));
 			const before = read(file);
 			const again = make();
 			expect(again.status, file).toBe(2);
@@ -94,6 +97,66 @@ describe('launch:seed', () => {
 			expect(() => db.exec(sql)).toThrow(/constraint failed/);
 			expect(dump(db)).toEqual(before);
 		}
+	}, 120_000);
+});
+
+describe('launch:seed --from（手元で取り込んだ D1 から、読める法律まで入れる）', () => {
+	const fixture = (name: string) => JSON.parse(readFileSync(join(root, 'tests/fixtures/egov', `${name}.json`), 'utf8'));
+	/** 手元の D1 の代わり。wrangler と同じ場所に、SQLite のファイルを置く */
+	async function local(extra = '') {
+		const { sqlite } = openMemoryDb();
+		for (const s of [...seedStatements(TARGET_LAWS, fixture), ...(await readableSeedStatements(TARGET_LAWS, fixture))]) sqlite.exec(s);
+		if (extra) sqlite.exec(extra);
+		const folder = join(dir, 'd1/v3/d1/miniflare-D1DatabaseObject');
+		mkdirSync(folder, { recursive: true });
+		rmSync(join(folder, 'abc.sqlite'), { force: true });
+		sqlite.exec(`VACUUM INTO '${join(folder, 'abc.sqlite')}'`);
+		new DatabaseSync(join(folder, 'metadata.sqlite')).close();
+		return sqlite;
+	}
+	const LAW_TABLES = [...TABLES, 'readable_law_names', 'readable_articles'];
+	const lawDump = (db: DatabaseSync) => Object.fromEntries(LAW_TABLES.map((t) => [t, all(db, `SELECT * FROM ${t}`).map(({ created_at: _, ...row }: Record<string, unknown>) => row)]));
+	const hits = (db: DatabaseSync) => [['search_trigram', '消費者'], ['readable_search', '次の各号']].map(([t, word]) => all(db, `SELECT rowid AS r FROM ${t} WHERE ${t} MATCH '"${word}"' ORDER BY rowid`));
+
+	test('空の DB に流すと、手元の D1 と同じ法律と検索が入る。seed.sql のあとに流すと、止まって何も変わらない', async () => {
+		const want = await local();
+		const made = run('seed', '--from', join(dir, 'd1'), '--out', dir);
+		expect(made.status, made.shown).toBe(0);
+		expect(made.shown).toMatch(/遊べる法律 3本、読める法律 \d+本/);
+		expect(mode(join(dir, 'zenbu.sql'))).toBe(ifPosix(0o600));
+		const sql = read('zenbu.sql');
+		const got = openMemoryDb().sqlite;
+		got.exec(sql);
+		expect(lawDump(got)).toEqual(lawDump(want));
+		expect(hits(got)).toEqual(hits(want));
+		expect(hits(got).every((h) => h.length > 0)).toBe(true);
+		// 1文は D1 の上限（100KB）より小さい
+		for (const s of sql.split(/;\n/)) expect(Buffer.byteLength(s)).toBeLessThan(100_000);
+
+		const seeded = openMemoryDb().sqlite;
+		for (const s of seedStatements(TARGET_LAWS, fixture)) seeded.exec(s);
+		for (const db of [seeded, got]) {
+			const before = lawDump(db);
+			expect(() => db.exec(sql)).toThrow(/constraint failed/);
+			expect(lawDump(db)).toEqual(before);
+		}
+	}, 120_000);
+
+	test('利用者や法案の入った D1、取り込みの途中の D1、D1 のないフォルダからは作らない', async () => {
+		const refuse = (word: string) => {
+			const r = run('seed', '--from', join(dir, 'd1'), '--out', join(dir, 'out'));
+			expect(r.status, word).toBe(2);
+			expect(r.shown).toContain(word);
+			expect(existsSync(join(dir, 'out'))).toBe(false);
+		};
+		refuse('D1 が見つかりません');
+		await local("INSERT INTO user (id, name, email, created_at, updated_at) VALUES ('u', 'himitsu', 'u', 0, 0)");
+		refuse('user');
+		// 条を読んでいない法律が20を超える（少しなら、毎週の同期が拾う）
+		await local("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 21) INSERT INTO readable_laws (id, title, law_num, law_type, promulgation_date, revision_id, updated) SELECT 'x' || i, 'x', 'x' || i, 'Act', 'x', 'x', 'x' FROM n");
+		refuse('途中');
+		await local('DELETE FROM readable_articles; DELETE FROM readable_law_names; DELETE FROM readable_laws');
+		refuse('読める法律');
 	}, 120_000);
 });
 
@@ -147,7 +210,7 @@ describe('launch:secrets', () => {
 		writeFileSync(path, JSON.stringify(filled()));
 		chmodSync(path, 0o644);
 		const open = run('secrets', '--check', path);
-		expect(open.status).toBe(1);
+		if (process.platform !== 'win32') expect(open.status).toBe(1);
 		for (const r of [ok, broken, open]) expect(r.shown).not.toContain('himitsu');
 		for (const args of [[], ['--out', path, '--check', path], ['--check', join(dir, 'nai.json')], ['--himitsu-x', 'y']]) expect(run('secrets', ...args).status, args.join(' ')).toBe(2);
 	}, 120_000);
@@ -166,8 +229,10 @@ describe('launch:operator', () => {
 		expect(all(sqlite, 'SELECT id, name, email, role FROM user')).toEqual([{ id: OFFICE_ID, name: '事務局', email: 'jimukyoku@users.invalid', role: null }]);
 		// 事務局ではログインできない（提供元とのつながりも、セッションもない）
 		for (const t of ['account', 'session']) expect(all(sqlite, `SELECT count(*) AS n FROM ${t}`)).toEqual([{ n: 0 }]);
-		// 使われていないコードがあれば、もう1つは作らない
+		expect(codeSql({ code: CODE, now: 1000 }).after.map((c) => all(sqlite, c.sql))).toEqual([[{ n: 1 }]]);
+		// 使われていないコードがあれば、もう1つは作らない。新しいファイルのコードが使えないことは、確かめで分かる
 		flow(sqlite, codeSql({ code: 'MNPQRSTUVWXY', now: 2000 }));
+		expect(codeSql({ code: 'MNPQRSTUVWXY', now: 2000 }).after.map((c) => all(sqlite, c.sql))).toEqual([[{ n: 0 }]]);
 		expect(all(sqlite, 'SELECT code, created_by, created_at, used_at FROM invites')).toEqual([{ code: CODE, created_by: OFFICE_ID, created_at: 1000, used_at: null }]);
 
 		person(sqlite, 'me', NAME);
@@ -183,11 +248,13 @@ describe('launch:operator', () => {
 		// ほかの人の名前、いない人の名前では、何も変わらない
 		for (const name of ['参加者999999', '参加者000001']) flow(sqlite, roleSql({ name }));
 		expect(operators(sqlite)).toEqual([]);
-		expect(role.before.map((c) => all(sqlite, c.sql).length)).toEqual([1]);
+		// 確かめの SELECT は、人数と時刻だけを返す（コード、名前、内部の番号を画面に出さない）
+		expect(role.before.map((c) => all(sqlite, c.sql))).toEqual([[{ n: 1, registered: '1970-01-01 09:00:00' }]]);
+		expect(roleSql({ name: '参加者999999' }).before.map((c) => all(sqlite, c.sql)[0].n)).toEqual([0]);
 		flow(sqlite, role);
 		flow(sqlite, role);
 		expect(operators(sqlite)).toEqual(['me']);
-		expect(role.after.map((c) => all(sqlite, c.sql))).toEqual([[{ id: 'me', name: NAME, role: 'operator' }]]);
+		expect(role.after.map((c) => all(sqlite, c.sql))).toEqual([[{ operators: 1, honnin: 1 }]]);
 
 		// 運営がいれば、コードも運営も増やさない
 		flow(sqlite, codeSql({ code: 'MNPQRSTUVWXY', now: 4000 }));
@@ -215,6 +282,8 @@ describe('launch:operator', () => {
 		const code = /招待コード：(\S+)/.exec(read('operator-code-nagasu.sql'))![1];
 		expect(isInviteCode(code)).toBe(true);
 		expect(made.shown).not.toContain(code);
+		// 確かめのファイルは --command で流すので、コードを入れない
+		expect(read('operator-code-ato.sql')).not.toContain(code);
 		const { sqlite } = openMemoryDb();
 		sqlite.exec(read('operator-code-nagasu.sql'));
 		expect(all(sqlite, 'SELECT code FROM invites')).toEqual([{ code }]);
