@@ -11,11 +11,15 @@ export type MirrorSnapshot = { key: string; laws: MirrorLaw[] };
 export const PROGRESS_FILE = '.osrippo-mirror';
 export const CREDIT = 'オープンソース立法府 投稿者一同';
 
+/** 最初の会期の前の現行法を指す、会期の代わりの名前（Issue #232。docs/spec/232.md） */
+export const START = 'start';
+
 /** カレンダーの月の会期（"2035-04"）か。分の会期（開発用）は書き出さない */
 export const isSessionKey = (key: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(key);
 
 /** "2035-04" → "2035年4月の会期"（コミットのメッセージ） */
 export function sessionName(key: string): string {
+	if (key === START) return '最初の会期の前の現行法';
 	const [y, m] = key.split('-');
 	return `${y}年${Number(m)}月の会期`;
 }
@@ -51,7 +55,9 @@ function rootReadme(snapshot: MirrorSnapshot): string {
 		'',
 		NOTICE,
 		'',
-		`この内容は ${sessionName(snapshot.key)}の処理を終えた時点のものです。会期ごとに1つのコミットにしています。`,
+		snapshot.key === START
+			? `この内容は、${sessionName(START)}です。参加者の改正はまだ入っていません。このあと、会期ごとに1つのコミットにします。`
+			: `この内容は ${sessionName(snapshot.key)}の処理を終えた時点のものです。会期ごとに1つのコミットにしています。`,
 		'',
 		'## 法令の一覧',
 		'',
@@ -69,7 +75,7 @@ function rootReadme(snapshot: MirrorSnapshot): string {
 
 /** 1つの会期のリポジトリの中身（パス → 中身）。法令のフォルダは法令の ID。パスにならない ID や番号は投げる（受け取った JSON をそのままパスにしない） */
 export function mirrorFiles(snapshot: MirrorSnapshot): Map<string, string> {
-	if (!isSessionKey(snapshot.key)) throw new Error(`会期の形が違います：${snapshot.key}`);
+	if (snapshot.key !== START && !isSessionKey(snapshot.key)) throw new Error(`会期の形が違います：${snapshot.key}`);
 	for (const law of snapshot.laws) {
 		if (!/^[A-Za-z0-9-]+$/.test(law.id)) throw new Error(`法令の ID の形が違います：${law.id}`);
 		for (const a of law.articles) if (!isArticleNum(a.num)) throw new Error(`条の番号の形が違います：${law.id} ${a.num}`);

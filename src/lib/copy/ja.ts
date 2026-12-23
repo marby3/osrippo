@@ -87,6 +87,8 @@ const loginServices = (line: boolean) => (line ? 'GoogleかLINE' : 'Google');
 export const ja = {
 	siteName: 'オープンソース立法府',
 	unofficial: '国会・政府とは無関係の非公式サービスです',
+	/** フッターのリンク。サイトを動かしているプログラムを誰でも受け取れるようにする（Issue #232。AGPL-3.0 の13条） */
+	program: { footerLink: 'このサイトのプログラム（GitHub）', url: 'https://github.com/marby3/osrippo' },
 	/** β版のお約束（Issue #200。文は Issue #198 の案に決定3の一文を足したもの。文を変えたら domain/agreement.ts の版を上げる） */
 	yakusoku: {
 		pageTitle: 'β版のお約束｜オープンソース立法府',

@@ -1,4 +1,4 @@
-// 公開ミラーの書き出しの入口（Issue #155）：確定した会期の IF世界の法令。確定していない会期と形の違う会期は 404
+// 公開ミラーの書き出しの入口（Issue #155）：確定した会期の IF世界の法令と、最初の会期の前の現行法（/mirror/start。Issue #232）。確定していない会期と形の違う会期は 404
 import { error, json } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';

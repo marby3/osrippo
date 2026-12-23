@@ -1,11 +1,11 @@
 // 公開ミラーのバッチ（Issue #155。#147 決めること23）。自宅サーバーで動かす（入口は scripts/mirror.ts）。
-// ミラーのリポジトリの .osrippo-mirror の次の会期から古い順に、会期ごとに1コミットする。Worker の中では読まない（node:fs と git を使う）
+// ミラーのリポジトリの .osrippo-mirror の次の会期から古い順に、会期ごとに1コミットする。空のリポジトリには、はじめに現行法を1コミットする（Issue #232）。Worker の中では読まない（node:fs と git を使う）
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { CREDIT, isSessionKey, mirrorFiles, PROGRESS_FILE, sessionName, type MirrorSnapshot } from '../domain/mirror';
+import { CREDIT, isSessionKey, mirrorFiles, PROGRESS_FILE, sessionName, START, type MirrorSnapshot } from '../domain/mirror';
 
-/** 書き出しの入口を読む。path は "/mirror?after=…" か "/mirror/2035-04" */
+/** 書き出しの入口を読む。path は "/mirror?after=…" か "/mirror/2035-04"、"/mirror/start" */
 export type MirrorFetch = (path: string) => Promise<unknown>;
 
 // コミットの作者。メールは GitHub のアカウントにつながらない値にする
@@ -18,11 +18,13 @@ const AUTHOR = { GIT_AUTHOR_NAME: CREDIT, GIT_AUTHOR_EMAIL: 'mirror@osrippo.inva
 export async function runMirror({ dir, fetchJson, push }: { dir: string; fetchJson: MirrorFetch; push: boolean }): Promise<string[]> {
 	const git = (...args: string[]) => execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], { cwd: dir, env: { ...process.env, ...AUTHOR }, stdio: ['ignore', 'pipe', 'pipe'] });
 	const last = committedProgress(git, dir);
-	if (last !== null && !isSessionKey(last)) throw new Error(`${PROGRESS_FILE} の会期の形が違います：${last}`);
+	if (last !== null && last !== START && !isSessionKey(last)) throw new Error(`${PROGRESS_FILE} の会期の形が違います：${last}`);
 
-	const list = (await fetchJson(last === null ? '/mirror' : `/mirror?after=${last}`)) as { sessions?: unknown };
+	const after = last === START ? null : last;
+	const list = (await fetchJson(after === null ? '/mirror' : `/mirror?after=${after}`)) as { sessions?: unknown };
 	if (!Array.isArray(list.sessions) || !list.sessions.every((k) => typeof k === 'string' && isSessionKey(k))) throw new Error('書き出せる会期の一覧の形が違います');
-	const keys = (list.sessions as string[]).filter((k) => last === null || k > last).sort();
+	const keys = (list.sessions as string[]).filter((k) => after === null || k > after).sort();
+	if (last === null) keys.unshift(START);
 
 	const committed: string[] = [];
 	for (const key of keys) {
