@@ -26,7 +26,7 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 **危ない所**
 
 1. **弁護士の確認**。年末で、いちばん読めない。12/31 の 18時に規約がなければ、登録を止めて（`SIGNUP_CLOSED`。デプロイは要らない）、閲覧だけで公開する。**1月22日を越えて止めると、1月の法案は廃案になる**ので、その前に特例を2月に移すかを決める
-2. **読める法律の取り込み**。手元で約50分。本物の D1 では延びる見込みで、B3 で測る。有料プランの前に流すと、その日は D1 が止まる
+2. **読める法律の取り込み**。手元で約41分（2026-12-23 に測った。2,106本、失敗0本）。本物の D1 では延びる見込みで、B3 で測る。有料プランの前に流すと、その日は D1 が止まる
 3. **最初のデプロイには戻る先がない**。だから 12/27 に上げ、直す日を3日取る
 4. **本物のログイン**。一度も試していない。12/26 にステージングで通らなければ、本番の前に直す
 
@@ -535,7 +535,7 @@ npx wrangler d1 execute DB --env production --remote --command="SELECT count(*) 
 | --- | --- | --- |
 | 使うとき | B3 で `--env --remote` の取り込みが通った | 取り込みの引数の PR が間に合わない、B3 で通らなかった |
 | 流す SQL | `seed.sql`（対象3法だけ） | `zenbu.sql`（対象3法、読める法律、検索の索引の全部） |
-| 時間 | B3 で測った値 | 手元で約50分（前の日までに済ませる）と、流す時間 |
+| 時間 | B3 で測った値 | 手元で約41分（前の日までに済ませる）と、流す時間（`zenbu.sql` は228MB。空の手元の D1 では43秒。本物では測っていない） |
 
 **両方は流さない**。どちらの SQL も空の D1 が前提で、2つ目は1文目で止まる（何も変わらない）。
 
@@ -557,10 +557,14 @@ npx wrangler d1 migrations apply DB --local --persist-to ~/.osrippo/torikomi
 pnpm launch:seed -- --out ~/.osrippo/local
 npx wrangler d1 execute DB --local --persist-to ~/.osrippo/torikomi --file ~/.osrippo/local/seed.sql
 pnpm sync:laws --persist-to ~/.osrippo/torikomi
-pnpm sync:readable --persist-to ~/.osrippo/torikomi                                # 約50分。失敗した法律があれば、もう一度流す
+pnpm sync:readable --persist-to ~/.osrippo/torikomi                                # 約41分。失敗した法律があれば、もう一度流す
 pnpm launch:seed -- --from ~/.osrippo/torikomi --out ~/.osrippo/production          # zenbu.sql ができる
 npx wrangler d1 execute DB --env production --remote --file ~/.osrippo/production/zenbu.sql
 ```
+
+- **日をあけて流し直すとき**：取り込みは 2026-12-23 に `~/.osrippo/torikomi` で済んでいる。`pnpm sync:laws` と `pnpm sync:readable` を同じ `--persist-to` でもう一度流せば、変わった法律だけを読む（ほかは一覧を読むだけ）。そのあと `launch:seed --from` で作り直す
+- `launch:seed` は、前のファイルを上書きしない。前の `zenbu.sql` を消すか、別の `--out` にする
+- 途中で止まると、一時の表 `osrippo_large_value` が残ることがある（100KB を超える条を分けて入れるための表）。残っても、次に流すときに作り直し、バックアップにも入らない
 
 **3. 入ったことを見る**
 

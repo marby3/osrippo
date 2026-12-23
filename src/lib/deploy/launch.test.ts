@@ -119,7 +119,8 @@ describe('launch:seed --from（手元で取り込んだ D1 から、読める法
 	const hits = (db: DatabaseSync) => [['search_trigram', '消費者'], ['readable_search', '次の各号']].map(([t, word]) => all(db, `SELECT rowid AS r FROM ${t} WHERE ${t} MATCH '"${word}"' ORDER BY rowid`));
 
 	test('空の DB に流すと、手元の D1 と同じ法律と検索が入る。seed.sql のあとに流すと、止まって何も変わらない', async () => {
-		const want = await local();
+		// 手順どおり sync:laws も流すと、IF世界の分かれた所（if_branches）の行ができる。写さず、本番で初めて使うときに決める
+		const want = await local("INSERT INTO if_branches (law_id, revision_id, created_at) SELECT law_id, id, 0 FROM law_revisions WHERE seq = 0");
 		const made = run('seed', '--from', join(dir, 'd1'), '--out', dir);
 		expect(made.status, made.shown).toBe(0);
 		expect(made.shown).toMatch(/遊べる法律 3本、読める法律 \d+本/);
@@ -128,6 +129,7 @@ describe('launch:seed --from（手元で取り込んだ D1 から、読める法
 		const got = openMemoryDb().sqlite;
 		got.exec(sql);
 		expect(lawDump(got)).toEqual(lawDump(want));
+		expect(all(got, 'SELECT * FROM if_branches')).toEqual([]);
 		expect(hits(got)).toEqual(hits(want));
 		expect(hits(got).every((h) => h.length > 0)).toBe(true);
 		// 1文は D1 の上限（100KB）より小さい

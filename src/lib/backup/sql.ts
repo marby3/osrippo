@@ -24,7 +24,44 @@ export function sqlLiteral(v: unknown): string {
 	throw new Error(`SQL に書けない値です：${typeof v}`);
 }
 
-/** 行を、1文が上限未満の INSERT 文に分ける（文の終わりの ; と改行を付ける）。1行で上限を超えたら例外 */
+/** 大きい値を分けて置く、一時の表。使い終わったら消す */
+export const LARGE_VALUE_TABLE = 'osrippo_large_value';
+/** 1文に書く長さ（UTF-16）。UTF-8 で1文字は3バイトまで、「'」と NUL は書くと増えるので、上限より十分に小さくする */
+const PIECE = 10_000;
+/** 大きい行では、これより長い文字列を一時の表に置く（小さい値がたくさんあっても、最後の文が上限を超えないように） */
+const KEEP = 500;
+
+/**
+ * 1行で上限を超える行（地方税法第53条など）。文字列を一時の表に少しずつ書き足し、最後にそこから入れる。
+ * つなぐのを1文に1回だけにするのは、D1 が式の深さにも上限を持つため。
+ * 入れる先に直に書き足さないのは、全文検索の表が、あとから文字を足せないため（設計書 docs/spec/251.md）
+ */
+function* largeRow(table: string, head: string, row: unknown[]): Generator<string> {
+	yield `DROP TABLE IF EXISTS ${LARGE_VALUE_TABLE};\n`;
+	yield `CREATE TABLE ${LARGE_VALUE_TABLE} (n INTEGER PRIMARY KEY, text TEXT NOT NULL);\n`;
+	const values: string[] = [];
+	for (const [n, v] of row.entries()) {
+		if (typeof v !== 'string' || v.length <= KEEP) {
+			values.push(sqlLiteral(v));
+			continue;
+		}
+		for (let at = 0; at < v.length; ) {
+			let end = Math.min(at + PIECE, v.length);
+			// 2つで1文字の組（絵文字など）の間で切らない
+			if (end < v.length && /[\uD800-\uDBFF]/.test(v[end - 1])) end--;
+			const piece = sqlLiteral(v.slice(at, end));
+			yield at === 0 ? `INSERT INTO ${LARGE_VALUE_TABLE} (n, text) VALUES (${n}, ${piece});\n` : `UPDATE ${LARGE_VALUE_TABLE} SET text = text || ${piece} WHERE n = ${n};\n`;
+			at = end;
+		}
+		values.push(`(SELECT text FROM ${LARGE_VALUE_TABLE} WHERE n = ${n})`);
+	}
+	const last = `${head}(${values.join(', ')});\n`;
+	if (byteLength(last) >= MAX_STATEMENT_BYTES) throw new Error(`${table} の1行が ${MAX_STATEMENT_BYTES} バイトを超えています`);
+	yield last;
+	yield `DROP TABLE ${LARGE_VALUE_TABLE};\n`;
+}
+
+/** 行を、1文が上限未満の INSERT 文に分ける（文の終わりの ; と改行を付ける）。1行で上限を超える行は、値を分けて入れる。それでも超えたら例外 */
 export function* insertStatements(verb: string, table: string, columns: string[], rows: Iterable<unknown[]>): Generator<string> {
 	const head = `${verb} ${quoteIdent(table)} (${columns.map(quoteIdent).join(', ')}) VALUES\n`;
 	const headBytes = byteLength(head);
@@ -33,11 +70,15 @@ export function* insertStatements(verb: string, table: string, columns: string[]
 	for (const row of rows) {
 		const tuple = `(${row.map(sqlLiteral).join(', ')})`;
 		const add = byteLength(tuple) + 2;
-		if (headBytes + add >= MAX_STATEMENT_BYTES) throw new Error(`${table} の1行が ${MAX_STATEMENT_BYTES} バイトを超えています`);
-		if (chunk.length && size + add >= MAX_STATEMENT_BYTES) {
+		const large = headBytes + add >= MAX_STATEMENT_BYTES;
+		if (chunk.length && (large || size + add >= MAX_STATEMENT_BYTES)) {
 			yield `${head}${chunk.join(',\n')};\n`;
 			chunk = [];
 			size = headBytes;
+		}
+		if (large) {
+			yield* largeRow(table, head, row);
+			continue;
 		}
 		chunk.push(tuple);
 		size += add;

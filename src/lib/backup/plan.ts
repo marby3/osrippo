@@ -1,16 +1,18 @@
 // バックアップの書き出しの読み方と、戻す表と順（Issue #202）。DB にも node: にも触れない。
 // 書き出しは wrangler d1 export --compatibility sqlite3_cli_only（sqlite3 の .dump と同じ形。D1 にはそのまま戻せない）
 
+import { LARGE_VALUE_TABLE } from './sql';
+
 /** FTS5 の影の表の名前の後ろ（<表>_data など）。仮想表といっしょに書き出しから除く */
 export const FTS5_SHADOW_SUFFIXES = ['data', 'idx', 'content', 'docsize', 'config'] as const;
 
 /**
  * 戻す表か。除くのは、sqlite_ の表（番号の続き・統計）、D1 の内部の表（_cf_）、マイグレーションの記録（戻す先にマイグレーションで入る）、
- * 全文検索の仮想表とその影の表（戻したあとで、ほかの表から作り直す）
+ * 全文検索の仮想表とその影の表（戻したあとで、ほかの表から作り直す）、大きい値を分けて置く一時の表（流している途中で止まると残る）
  */
 export function isBackedUp(name: string, virtualTables: readonly string[]): boolean {
 	const lower = name.toLowerCase();
-	if (lower.startsWith('sqlite_') || lower.startsWith('_cf_') || lower === 'd1_migrations') return false;
+	if (lower.startsWith('sqlite_') || lower.startsWith('_cf_') || lower === 'd1_migrations' || lower === LARGE_VALUE_TABLE) return false;
 	return !virtualTables.some((v) => {
 		const base = v.toLowerCase();
 		return lower === base || FTS5_SHADOW_SUFFIXES.some((s) => lower === `${base}_${s}`);
