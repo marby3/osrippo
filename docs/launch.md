@@ -141,8 +141,8 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 
    ```sh
    npx wrangler d1 execute DB --env staging --remote --command="SELECT count(*) AS n FROM laws"
-   pnpm launch:seed -- --out ~/.osrippo                                        # SQL のファイルを書くだけ
-   npx wrangler d1 execute DB --env staging --remote --file ~/.osrippo/seed.sql   # laws が0行のときだけ
+   pnpm launch:seed -- --out ~/.osrippo/staging                                # SQL のファイルを書くだけ
+   npx wrangler d1 execute DB --env staging --remote --file ~/.osrippo/staging/seed.sql   # laws が0行のときだけ
    pnpm sync:readable --env staging --remote                                   # 最初の数本で、通るかと1本の秒数を見る
    pnpm sync:laws --env staging --remote
    ```
@@ -268,9 +268,10 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 
 1. **目的**：`/kanri` を開ける人を作る
 2. **すること**
-   1. `pnpm launch:operator -- --step code --out ~/.osrippo` で SQL を作り、確認のあとで流す
-   2. ユーザーが `https://os-rippo.jp/login` で、出たコードを入れて登録する
-   3. `--step role` の SQL を作り、確認のあとで流す
+   1. `pnpm launch:operator -- --step code --out ~/.osrippo/production` で SQL を作り、確認のあとで `operator-code-nagasu.sql` を流す。`-ato.sql` の SELECT で、コードが1件あることを見る
+   2. ユーザーが `https://os-rippo.jp/login` で、招待コードを入れて登録する。コードは `operator-code-nagasu.sql` の先頭に書いてある（画面には出ない）。**12月31日までに済ませる**（1月1日からはコードなしの登録になり、次の手順の相手を決められない）
+   3. `pnpm launch:operator -- --step role --name <登録した表示名。例 参加者123456> --out ~/.osrippo/production` で SQL を作る。`-mae.sql` の SELECT が1件で、いま登録した人であることを見てから、確認のあとで `-nagasu.sql` を流す
+   4. 終わったら、`operator-` で始まるファイルを消す
 3. **成功**：`https://os-rippo.jp/kanri` が開く。**本番のアカウントは、普段使う Google と分けるのがおすすめ**
 4. **失敗したとき**：止まった画面の画像（コードは隠す）
 
@@ -356,8 +357,8 @@ npx wrangler secret put SIGNUP_CLOSED --env production
 npx wrangler d1 migrations apply DB --env production --remote
 npx wrangler d1 execute DB --env production --remote --command="SELECT name FROM sqlite_schema WHERE type = 'trigger'"   # 7つ
 npx wrangler d1 execute DB --env production --remote --command="SELECT count(*) AS n FROM laws"                          # 0 のときだけ次へ
-pnpm launch:seed -- --out ~/.osrippo
-npx wrangler d1 execute DB --env production --remote --file ~/.osrippo/seed.sql
+pnpm launch:seed -- --out ~/.osrippo/production
+npx wrangler d1 execute DB --env production --remote --file ~/.osrippo/production/seed.sql
 pnpm sync:laws --env production --remote
 pnpm sync:readable --env production --remote                                      # かかる時間は B3 で測った値
 pnpm backfill:law-refs --env production --remote
@@ -366,3 +367,5 @@ npx wrangler deploy --env production --secrets-file ~/.osrippo/production.json  
 ```
 
 `pnpm sync:…` と `backfill:law-refs` は、1回目は確認の言葉を出すだけ。その言葉を `--confirm` で付けて、もう一度流す。
+
+`seed.sql` が「NOT NULL constraint failed: laws.…」で止まったら、空の D1 ではない。何も変わっていないので、消したり流し直したりせずに、中を見る。

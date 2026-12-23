@@ -30,7 +30,10 @@
 		"restore:index": "tsx scripts/restore-index.ts",
 		"simulate": "tsx scripts/simulate.ts",
 		"beta:data": "tsx scripts/beta-data.ts",
-		"taikai:sql": "tsx scripts/taikai-sql.ts"
+		"taikai:sql": "tsx scripts/taikai-sql.ts",
+		"launch:seed": "tsx scripts/launch-seed.ts",
+		"launch:secrets": "tsx scripts/launch-secrets.ts",
+		"launch:operator": "tsx scripts/launch-operator.ts"
 	},
 	"imports": {
 		"#lib": "./src/lib/index.js",
