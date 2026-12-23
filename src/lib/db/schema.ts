@@ -1855,6 +1855,31 @@ export const invites = sqliteTable('invites', {
 });
 
 /**
+ * 退会した議員・有識者の控え（Issue #231 基準6。設計書 docs/spec/231-b.md の FF）。法令に基づく請求があったときに、
+ * 内部の番号からだれの発言かをたどるためだけに残す。**どの画面からも読まない**（taikai.test.ts が、読むファイルを見張る）。
+ * 書くのは退会の SQL（db/taikai.ts）だけ。提供元の番号、メール、票、立場は入れない。一般の参加者の行は作らない
+ */
+export const verifiedSpeakers = sqliteTable(
+	'verified_speakers',
+	{
+		id: integer('id').primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id),
+		kind: text('kind', { enum: VERIFICATION_KINDS }).notNull(),
+		/** 氏名または肩書 */
+		displayName: text('display_name').notNull(),
+		field: text('field'),
+		grantedAt: integer('granted_at').notNull(),
+		/** 前の認証は、期限の記録がないので NULL */
+		expiresAt: integer('expires_at'),
+		revokedAt: integer('revoked_at'),
+		withdrawnAt: integer('withdrawn_at').notNull()
+	},
+	(t) => [unique('verified_speakers_once').on(t.userId, t.kind, t.displayName, t.grantedAt)]
+);
+
+/**
  * アカウントの停止（Issue #231 基準3。設計書 docs/spec/231-b.md の I）。運営が期限付きで止める。1回の停止が1行で、そのまま記録になる。
  * 自動の締め出し（bans）とは別。止まっているのは、lifted_at が NULL で until が今より後のとき
  */

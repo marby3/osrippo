@@ -27,6 +27,9 @@ export function profileToUser<P extends { sub: string }>(provider: Provider, pro
 	return { name: '参加者', email: `${provider}-${profile.sub}@users.invalid`, image: undefined, emailVerified: false };
 }
 
+/** 退会した人の架空のメールの頭（書くのは退会の SQL。src/lib/db/taikai.ts）。提供元のメールは「google-」「line-」で始まるので、重ならない */
+export const WITHDRAWN_EMAIL = 'taikai-';
+
 /** 「参加者」＋6桁（100000〜999999）の表示名。既にあれば5回まで振り直す */
 export async function pickDisplayName(
 	taken: (name: string) => Promise<boolean>,

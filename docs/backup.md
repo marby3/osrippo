@@ -114,6 +114,7 @@ D1 は、書き込みの履歴から過去の時点に戻せます（全文検�
    ```
 
 3. 画面を開き、戻ったことを確かめる。戻し直すときは `--bookmark <控えた値>` で同じ命令を流す
+4. 退会した人の情報と、消した票の履歴も戻っている。画面を開いて人に使わせる前に、[退会の手順書の「バックアップから戻したとき」](taikai.md#バックアップから戻したとき) を行う
 
 戻すあいだに来た書き込みは失敗することがあります。会期の処理（Cron、日本時間 0時1分）と重なる時刻は避けます。
 
@@ -189,7 +190,8 @@ D1 は、書き込みの履歴から過去の時点に戻せます（全文検�
 
    - トリガーが6つある：`SELECT name FROM sqlite_schema WHERE type = 'trigger'`
 
-9. その D1 を使うときは、wrangler.jsonc の環境の `database_name` と `database_id` を新しい D1 に替えてデプロイする。試しただけなら消す（`npx wrangler d1 delete osrippo-restore`）
+9. 退会した人の情報と、消した票の履歴も戻っている。画面を開いて人に使わせる前に、[退会の手順書の「バックアップから戻したとき」](taikai.md#バックアップから戻したとき) を行う（試しただけで、すぐ消すなら要らない）
+10. その D1 を使うときは、wrangler.jsonc の環境の `database_name` と `database_id` を新しい D1 に替えてデプロイする。試しただけなら消す（`npx wrangler d1 delete osrippo-restore`）
 
 手元の D1 に戻して試すときは、6・7 を `--local --persist-to <フォルダ>` で流すか、6 のあとで `pnpm restore:index --persist-to <フォルダ>` を流します（手元の D1 の索引を直接作り直す）。
 

@@ -309,6 +309,13 @@
       "when": 1797980289179,
       "tag": "0043_suspensions",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1797981907437,
+      "tag": "0044_verified_speakers",
+      "breakpoints": true
     }
   ]
 }

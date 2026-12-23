@@ -37,6 +37,8 @@ const section = (page: Page) => page.getByRole('region', { name: '議員・有�
 
 /** 書き込みの応答が返るまで待つ。ok なら成功の応答であることも確かめる（断るときは理由の文で確かめる） */
 async function posted(u: Page, act: () => Promise<void>, ok = true) {
+	// 準備の前に押すとふつうのフォームの送信になり、そのあとの移動とぶつかって中断される（混んだ PC で落ちた）
+	await hydrated(u);
 	// 質疑のタブの「読んだ」の POST（?/read）は待たない
 	const [res] = await Promise.all([u.waitForResponse((r) => r.request().method() === 'POST' && !r.url().includes('?/read')), act()]);
 	if (ok) expect(res.status()).toBeLessThan(400);
