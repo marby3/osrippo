@@ -9,9 +9,16 @@
 	 * unread：未読の数。ログインしていなければ null（ベルを出さない）。
 	 * hideTabsOnSp：スマホで下のタブを隠す（入力・投票中。Issue #118）
 	 * kanri：運営の画面を開ける人だけ。対応が要るものの件数（Issue #289）
-	 * legislatorName：議員でログインしているときの氏名（「議員用」と「認証済み・氏名」。Issue #149）
+	 * legislatorName：議員でログインしているときの氏名（「議員用」と「認証済み・氏名」。Issue #149）。
+	 * fictional：IF法律を扱うページか（サイト名の下の1行を「架空の法律です」の紫の札に、下の線を紫の斜線にする。Issue #293）
 	 */
-	let { unread, hideTabsOnSp = false, legislatorName = null, kanri = undefined }: { unread: number | null; hideTabsOnSp?: boolean; legislatorName?: string | null; kanri?: { count: number } } = $props();
+	let {
+		unread,
+		hideTabsOnSp = false,
+		legislatorName = null,
+		kanri = undefined,
+		fictional = false
+	}: { unread: number | null; hideTabsOnSp?: boolean; legislatorName?: string | null; kanri?: { count: number }; fictional?: boolean } = $props();
 	const onDashboard = $derived(page.url.pathname === '/giin');
 
 	const current = $derived(tabOf(page.url.pathname));
@@ -37,15 +44,19 @@
 	</svg>
 {/snippet}
 
-<header data-site-header>
+<header data-site-header class:fictional>
 	<div class="bar frame">
 		<a class="brand" href="/">
 			<!-- 「立」の字が国会議事堂に見える形（Issue #282）。名前は右のサイト名で読み上げる -->
 			<img class="mark" src={logo} alt="" />
 			<span class="name">{ja.siteName}</span>
 		</a>
+		<!-- サイト名（スマホは見出し）の下の1行。どのページでも同じ場所と高さにして、ヘッダーの位置を動かさない -->
+		<div class="words">
+			<span class="title" data-menu-title>{title}</span>
+			<span class="note" data-site-note data-if-band={fictional ? '' : undefined}>{fictional ? ja.siteNote.fictional : ja.siteNote.game}</span>
+		</div>
 		{#if legislatorName}<a class="giin" href="/giin" aria-current={onDashboard ? 'page' : undefined}>{ja.giin.headerLink}</a>{/if}
-		<span class="title" data-menu-title>{title}</span>
 
 		<nav class:input={hideTabsOnSp} aria-label={ja.menu.label}>
 			{#each TABS as tab (tab.key)}
@@ -88,8 +99,21 @@
 
 <style>
 	header {
+		position: relative;
 		border-bottom: 1px solid var(--color-divider);
 		background: var(--color-bg);
+	}
+
+	/* IF法律を扱うページの印：下の線に重ねる紫の斜線。高さを変えないように、本文の上の余白に重ねる */
+	header.fictional::after {
+		content: '';
+		position: absolute;
+		top: 100%;
+		right: 0;
+		left: 0;
+		height: 0.25rem;
+		background-image: var(--pattern-if);
+		pointer-events: none;
 	}
 
 	/* 送っても画面の上に残す。残す条件（低い画面では残さない）と高さは base.css の --stuck・--bar。重なりの順は前のタブと同じ：下に留める帯より上、「表示の設定」を開いた枠より下 */
@@ -175,14 +199,44 @@
 	}
 
 	/* 1行に収める。折り返すとヘッダーが高くなり、上に空ける分（--stuck）と合わなくなる */
-	.title {
+	.words {
+		display: flex;
 		flex: 1;
+		flex-direction: column;
+		align-items: flex-start;
 		min-width: 0;
+	}
+
+	.title,
+	.note {
+		box-sizing: border-box;
+		max-width: 100%;
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
+	}
+
+	.title {
 		font-size: var(--font-size-heading);
 		font-weight: 700;
+		line-height: 1.625rem;
+	}
+
+	.note {
+		height: 1.25rem;
+		color: var(--color-text-sub);
+		font-size: var(--font-size-min);
+		line-height: 1.25rem;
+	}
+
+	/* 紫の札。色のほかに、文でも架空だと示す。印刷でも、白い文字が消えないように地の色を残す */
+	.fictional .note {
+		padding: 0 0.375rem;
+		border-radius: var(--radius-s);
+		background-image: var(--pattern-if);
+		color: var(--color-bg);
+		font-weight: 700;
+		print-color-adjust: exact;
 	}
 
 	.actions {
@@ -277,8 +331,19 @@
 			clip-path: none;
 		}
 
+		/* サイト名の下に、1行の分（.note の高さ）を空ける */
 		.name {
+			padding-bottom: 1.25rem;
 			font-size: var(--font-size-heading);
+			line-height: 1.625rem;
+		}
+
+		/* 1行は、ロゴの右、サイト名のすぐ下に重ねて置く（リンクの外なので、リンクの読み上げの名前は変わらない） */
+		.words {
+			position: absolute;
+			top: calc((var(--bar) - 2.875rem) / 2 + 1.625rem);
+			margin-left: 3rem;
+			pointer-events: none;
 		}
 
 		.title {
@@ -356,6 +421,10 @@
 
 	/* 印刷：下に固定したタブは、どのページでも本文に重なるので出さない（Issue #277） */
 	@media print {
+		header {
+			position: static;
+		}
+
 		nav,
 		nav.input {
 			display: none;

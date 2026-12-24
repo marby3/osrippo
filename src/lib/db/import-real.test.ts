@@ -198,17 +198,17 @@ test('基準2：変わった条を IF世界に取り込み、ぶつかった条�
 	const id3 = await id('3');
 	const id6 = await id('6');
 	await law.revise('2030-05-31', [
-		{ num: '1', text: textOf(1, 'を改める') }, // 本文の変更。IF法律で変えていない
+		{ num: '1', text: textOf(1, 'を改める') }, // 本文の変更。IF世界で変えていない
 		{ num: '2', text: textOf(2, 'を改める') }, // 両方で変えた
-		{ num: '4_2', text: textOf(4) }, // 番号だけの変更。IF法律で変えた
+		{ num: '4_2', text: textOf(4) }, // 番号だけの変更。IF世界で変えた
 		{ num: '5', text: textOf(5, 'を改める') }, // 同じ中身
-		{ num: '6', text: textOf(60) }, // 内部IDが変わる。IF法律で変えていない
-		{ num: '9', text: textOf(9, 'を改める') }, // IF法律で削除した
+		{ num: '6', text: textOf(60) }, // 内部IDが変わる。IF世界で変えていない
+		{ num: '9', text: textOf(9, 'を改める') }, // IF世界で削除した
 		{ num: '10', text: textOf(10) }, // 足す番号が同じ
 		{ num: '11', text: textOf(11) }, // 変わらない
-		{ num: '13', text: '削除', caption: '' }, // 現実も「削除」にした。IF法律で削除した
-		{ num: '20', text: textOf(3) }, // 番号だけの変更。IF法律で変えていない
-		{ num: '23', text: textOf(15) }, // 繰り下げた先の番号に IF法律で足した条がある
+		{ num: '13', text: '削除', caption: '' }, // 現実も「削除」にした。IF世界で削除した
+		{ num: '20', text: textOf(3) }, // 番号だけの変更。IF世界で変えていない
+		{ num: '23', text: textOf(15) }, // 繰り下げた先の番号に IF世界で足した条がある
 		{ num: '30', text: textOf(30) } // 足した
 		// 第7条（両方で削除）、第8条（IF世界で変えた）、第12条（IF世界で変えていない）は現実でなくなった
 	]);
