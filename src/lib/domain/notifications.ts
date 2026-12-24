@@ -60,7 +60,7 @@ export const NOTIFICATION_KINDS = [
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /** 時刻から求める種類（行を書かない） */
-export type TimedKind = 'vote_open' | 'election_open' | 'my_bill_deliberation' | 'my_bill_vote' | 'my_bill_expired' | 'acting';
+export type TimedKind = 'vote_open' | 'election_open' | 'launch_candidacy_open' | 'launch_voting_open' | 'my_bill_deliberation' | 'my_bill_vote' | 'my_bill_expired' | 'acting';
 
 export type NoticeKind = NotificationKind | TimedKind;
 
@@ -89,7 +89,7 @@ export function hrefOf(kind: NoticeKind, ids: { billId?: number; issueId?: numbe
 	if (kind.startsWith('toben_')) return `/toben/${ids.tobenId}`;
 	if (kind.startsWith('account_')) return '/watashi';
 	if (kind === 'vote_open') return '/saiketsu';
-	if (kind === 'election_open' || kind === 'acting' || kind === 'chair_elected' || kind === 'director_elected' || kind === 'chair_recalled' || kind === 'chair_vote_removed') return '/iinkai';
+	if (kind === 'election_open' || kind === 'launch_candidacy_open' || kind === 'launch_voting_open' || kind === 'acting' || kind === 'chair_elected' || kind === 'director_elected' || kind === 'chair_recalled' || kind === 'chair_vote_removed') return '/iinkai';
 	if (kind === 'mind_changed_post' || kind === 'post_hidden' || kind === 'post_restored' || kind === 'question_merged') return `/houan/${ids.billId}/shitsugi`;
 	if (kind === 'amendment_hidden' || kind === 'amendment_restored') return `/houan/${ids.billId}/shusei`;
 	if (kind === 'mind_changed_solution' || kind === 'solution_hidden' || kind === 'solution_restored') return `/kadai/${ids.issueId}/kaiketsu`;

@@ -91,8 +91,8 @@ test('基準4：立候補の条件ごとの済んだ・まだが、立候補の�
 	for (const [label, make, staff, post, consecutive] of cases) {
 		const w = world();
 		const id = make(w);
-		const checks = await candidacyChecks(w.db, id, COMMITTEE, SESSION, PREVIOUS);
-		const block = await standBlock(w.db, id, COMMITTEE, SESSION, PREVIOUS);
+		const checks = await candidacyChecks(w.db, id, COMMITTEE, SESSION, PREVIOUS, SESSION.voteAt);
+		const block = await standBlock(w.db, id, COMMITTEE, SESSION, PREVIOUS, SESSION.voteAt);
 		expect(checks.staff, label).toBe(staff);
 		for (const now of times) {
 			// どの人も登録は時刻 0（7日たっている）

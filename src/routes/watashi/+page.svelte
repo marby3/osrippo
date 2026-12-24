@@ -8,7 +8,7 @@
 	const c = $derived(data.candidacy);
 	const steps = ja.watashi.candidacy.steps;
 	const stepText = (key: 'registered' | 'post' | 'consecutive' | 'period') =>
-		key === 'period' ? steps.period(c.session) : key === 'registered' && data.launch ? steps.launchRegistered : steps[key];
+		c.launch && (key === 'post' || key === 'period') ? ja.watashi.candidacy.launch[key] : key === 'period' ? steps.period(c.session) : key === 'registered' && data.launch ? steps.launchRegistered : steps[key];
 	const canStand = $derived(!c.staff && c.steps.every((s) => s.done));
 </script>
 
@@ -106,7 +106,7 @@
 			{#if c.staff}
 				<p class="sub">{ja.watashi.candidacy.staff}</p>
 			{:else}
-				<p class="sub">{ja.watashi.candidacy.lead(c.next, c.session, c.end)}</p>
+				<p class="sub">{c.launch ? ja.watashi.candidacy.launch.lead(c.end) : ja.watashi.candidacy.lead(c.next, c.session, c.end)}</p>
 				<ul class="steps">
 					{#each c.steps as step (step.key)}
 						<li>
@@ -115,7 +115,7 @@
 						</li>
 					{/each}
 				</ul>
-				{#if c.closed}<p class="sub">{ja.watashi.candidacy.closed}</p>{/if}
+				{#if c.closed}<p class="sub">{c.launch ? ja.watashi.candidacy.launch.closed : ja.watashi.candidacy.closed}</p>{/if}
 				{#if canStand}<p><a href="/iinkai">{ja.watashi.candidacy.link}</a></p>{/if}
 			{/if}
 			<p class="sub note">{ja.watashi.note}</p>

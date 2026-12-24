@@ -1,4 +1,6 @@
 // 委員長選挙と理事、解任動議のルール（Issue #77。設計書 docs/spec/77.md 決めたこと1）
+import { voterCutoff } from './launch';
+import { LAUNCH_ELECTION, launchElectionOn } from './launch-chair';
 import { billWaitUntil, DAY, LIMITS } from './limits';
 import type { Session } from './session';
 
@@ -11,10 +13,26 @@ export const CHAIR_ACCOUNTS_PER_IP = LIMITS.supportAccountsPerIp;
 
 /** 立候補の締切：4週目の真ん中。最後に立候補した人にも票が入る時間を残す */
 export const candidacyEnd = (session: Session) => session.voteAt + Math.floor((session.endsAt - session.voteAt) / 2);
-export const candidacyOpen = (session: Session, now: number) => session.voteAt <= now && now < candidacyEnd(session);
-export const electionOpen = (session: Session, now: number) => session.voteAt <= now && now < session.endsAt;
 
-/** 立候補の条件の判定（わたしの記録。Issue #171）。運営か、この会期に法案へ（どの委員会でも。docs/spec/251.md）質疑か答弁を書いたか、委員長を2会期続けているか */
+/** 選挙の期間。key は chair_candidates・chair_votes・chair_elections の session_key。cutoff は投票資格の区切り（登録と参加がこれより前） */
+export type Election = { key: string; launch: boolean; candidacyFrom: number; candidacyEnd: number; votingFrom: number; endsAt: number; cutoff: number };
+
+/** now に受け付ける（か、次に始まる）選挙。会期に1つで、4週目に次の会期の委員長を選ぶ。2027年1月だけ、15日までは1月の委員長を選ぶ（docs/spec/278.md） */
+export const electionOf = (session: Session, now: number): Election =>
+	launchElectionOn(session, now)
+		? LAUNCH_ELECTION
+		: { key: session.key, launch: false, candidacyFrom: session.voteAt, candidacyEnd: candidacyEnd(session), votingFrom: session.voteAt, endsAt: session.endsAt, cutoff: voterCutoff(session) };
+
+export const candidacyOpen = (session: Session, now: number) => {
+	const election = electionOf(session, now);
+	return election.candidacyFrom <= now && now < election.candidacyEnd;
+};
+export const electionOpen = (session: Session, now: number) => {
+	const election = electionOf(session, now);
+	return election.votingFrom <= now && now < election.endsAt;
+};
+
+/** 立候補の条件の判定（わたしの記録。Issue #171）。運営か、この会期に法案へ（どの委員会でも。docs/spec/251.md）質疑か答弁を書いたか（1月の選挙では、この会期に参加したか。docs/spec/278.md）、委員長を2会期続けているか */
 export type CandidacyChecks = { staff: boolean; posted: boolean; chairedTwice: boolean };
 export type CandidacyStep = { key: 'registered' | 'post' | 'consecutive' | 'period'; done: boolean };
 

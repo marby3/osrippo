@@ -66,7 +66,7 @@
 		{#if data.panel.settling}
 			<p>{ja.chair.settling}</p>
 		{:else if !data.panel.chair}
-			<p>{ja.chair.none}</p>
+			<p>{data.panel.vacancy === 'waiting' ? ja.chair.launch.waiting(election.endsAt) : data.panel.vacancy === 'short' ? ja.chair.launch.short : ja.chair.none}</p>
 		{:else}
 			<dl>
 				<dt>{ja.chair.chair}</dt>
@@ -93,15 +93,20 @@
 	{/if}
 
 	<section aria-labelledby="election-heading">
-		<h2 id="election-heading">{ja.chair.election.heading}</h2>
-		{#if !election.open}
-			<p>{ja.chair.election.before(election.voteAt)}</p>
+		<h2 id="election-heading">{election.launch ? ja.chair.launch.heading : ja.chair.election.heading}</h2>
+		{#if election.launch}<p>{ja.chair.launch.about(election.endsAt)}</p>{/if}
+		{#if election.launch && election.candidacyOpen}
+			<p>{ja.chair.launch.period(election.candidacyEnd, election.votingFrom, election.endsAt)}</p>
+			<p class="sub">{ja.chair.launch.voters}</p>
+		{:else if !election.open}
+			<p>{ja.chair.election.before(election.candidacyFrom)}</p>
 		{:else if election.candidacyOpen}
 			<p>{ja.chair.election.period(election.candidacyEnd, election.endsAt)}</p>
 		{:else}
 			<p>{ja.chair.election.votingOnly(election.endsAt)}</p>
 		{/if}
 		<p class="sub">{ja.chair.election.rule}</p>
+		{#if election.launch}<p class="sub">{ja.chair.launch.rule}</p>{/if}
 
 		{#if election.candidacyOpen && data.loggedIn}
 			{#if election.isCandidate}
@@ -110,7 +115,7 @@
 					<button>{ja.chair.election.withdraw}</button>
 				</form>
 			{:else if canStand}
-				<p class="sub">{ja.chair.election.standHelp}</p>
+				<p class="sub">{election.launch ? ja.chair.launch.standHelp : ja.chair.election.standHelp}</p>
 				<form method="post" action="?/stand" use:enhance={submit}>
 					<input type="hidden" name="cf-turnstile-response" value={token} />
 					<button class="primary" disabled={!token}>{token ? ja.chair.election.stand : ja.chair.election.checking}</button>
@@ -122,7 +127,7 @@
 			{/if}
 		{/if}
 
-		{#if election.open}
+		{#if election.open || election.candidacyOpen}
 			<h3>{ja.chair.election.candidates}</h3>
 			{#if election.candidates.length === 0}
 				<p>{ja.chair.election.noCandidates}</p>
@@ -145,9 +150,10 @@
 				<ul class="names">
 					{#each election.candidates as candidate (candidate.id)}<li><PersonName person={candidate.person} /></li>{/each}
 				</ul>
-				{#if data.legislator}<LegislatorNote />{:else if data.blocks?.vote}<p class="sub">{data.blocks.vote === 'ineligible' && data.launch ? ja.chair.blocks.launchIneligible : ja.chair.blocks[data.blocks.vote]}</p>{/if}
+				{#if data.legislator && election.open}<LegislatorNote />{:else if data.blocks?.vote}<p class="sub">{data.blocks.vote === 'ineligible' && data.launch ? ja.chair.blocks.launchIneligible : ja.chair.blocks[data.blocks.vote]}</p>{/if}
 			{/if}
 		{/if}
+		{#if election.launch}<p class="sub">{ja.chair.launch.next}</p>{/if}
 	</section>
 
 	{#if data.recall}
@@ -170,7 +176,7 @@
 				{:else if data.legislator}
 					<LegislatorNote />
 				{:else if data.blocks?.recall && data.blocks.recall !== 'closed'}
-					<p class="sub">{data.blocks.recall === 'ineligible' ? ja.chair.blocks.recallIneligible : ja.chair.blocks[data.blocks.recall]}</p>
+					<p class="sub">{data.blocks.recall === 'ineligible' ? data.launch ? ja.chair.blocks.launchRecallIneligible : ja.chair.blocks.recallIneligible : ja.chair.blocks[data.blocks.recall]}</p>
 				{/if}
 			{/if}
 		</section>

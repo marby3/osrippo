@@ -1,10 +1,10 @@
 // わたしの記録（Issue #171。SpRecord・PcRecord）。本人だけが読む。得票・順位・票・立場・賛否の傾向は渡さない
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
-import { candidacyEnd, candidacySteps } from '#lib/domain/chairs.ts';
+import { candidacySteps, electionOf } from '#lib/domain/chairs.ts';
 import { sessionAt } from '#lib/domain/session.ts';
 import { dividedCommittees, WHOLE_COMMITTEE } from '#lib/server/committees.ts';
-import { candidacyChecks, committeeNameOf, settleElection } from '#lib/server/chairs.ts';
+import { candidacyChecks, committeeNameOf, settleElection, settleLaunchElection } from '#lib/server/chairs.ts';
 import { nowOf, sessionsAt } from '#lib/server/client.ts';
 import type { BatchDb } from '#lib/server/law.ts';
 import { unreadCount } from '#lib/server/notification-page.ts';
@@ -23,6 +23,7 @@ export const load: PageServerLoad = async (event) => {
 	// 前の会期の委員長選挙を確定する（委員会のページと同じ。確定の印があれば1回読むだけ）。失敗してもページは出し、次に読まれたときか次の Cron でやり直す
 	try {
 		await settleElection(db as unknown as BatchDb, WHOLE_COMMITTEE, previous, now, Math.random, minutes);
+		await settleLaunchElection(db as unknown as BatchDb, WHOLE_COMMITTEE, session, now, Math.random);
 	} catch (e) {
 		logFailure('委員長選挙を確定できませんでした', e);
 	}
@@ -41,10 +42,10 @@ export const load: PageServerLoad = async (event) => {
 		chairRoleOf(db, user.id, WHOLE_COMMITTEE, session),
 		myBills(),
 		adoptedAmendments(db, user.id),
-		candidacyChecks(db, user.id, WHOLE_COMMITTEE, session, previous)
+		candidacyChecks(db, user.id, WHOLE_COMMITTEE, session, previous, now)
 	]);
 	const divided = (await dividedCommittees(db)).length > 0;
-	const end = candidacyEnd(session);
+	const election = electionOf(session, now);
 	return {
 		name: user.name,
 		registeredAt: user.createdAt.getTime(),
@@ -61,10 +62,12 @@ export const load: PageServerLoad = async (event) => {
 		candidacy: {
 			session,
 			next: sessionAt(session.endsAt, minutes),
-			end,
+			end: election.candidacyEnd,
+			// 1月の委員長を決める選挙か（docs/spec/278.md）
+			launch: election.launch,
 			staff: checks.staff,
 			steps: candidacySteps(checks, session, now, user.createdAt.getTime()),
-			closed: now >= end
+			closed: now >= election.candidacyEnd
 		}
 	};
 };
