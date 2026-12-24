@@ -23,7 +23,7 @@
 		</div>
 		<p class="label">{ja.law.readable}</p>
 		<p class="sub">{ja.law.readableMeta(data.law.lawNum, data.lastAmended, data.promulgationDate)}</p>
-		<LawScope lawId={data.law.id} />
+		<LawScope lawId={data.law.id} count={data.articles.length} />
 	</header>
 
 	<div class="layout">

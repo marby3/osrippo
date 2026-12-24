@@ -110,7 +110,7 @@
 				<DisplaySettings />
 			</div>
 			<p class="sub">{ja.law.meta(data.law.lawNum, data.current.enforcementDate)}</p>
-			<LawScope lawId={data.law.id} />
+			<LawScope lawId={data.law.id} count={data.articles.length} />
 			<p><a href="/hourei/{data.law.id}/hikaku">{ja.law.compareLink}</a></p>
 			<!-- 全文検索の入口（設計書 docs/spec/38.md 決めたこと7） -->
 			<p><a href="/kensaku">{ja.search.entry}</a></p>
