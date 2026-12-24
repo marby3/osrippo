@@ -8,7 +8,7 @@ import { inviteRequired } from '#lib/server/invites.ts';
 import { forgetSignup, goToProvider, refuseSender, signInPath } from '#lib/server/sign-in.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const next = safeNext(url.searchParams.get('next'), url.origin);
 	// すでにログインしていれば、戻り先へ送る
 	if (locals.user) redirect(303, next);
@@ -16,6 +16,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const closed = signupClosed(env.SIGNUP_CLOSED);
 	// 提供元から戻ったときの理由（docs/spec/199.md 決めたこと3）。値はそのまま画面に出さない
 	const reason = url.searchParams.get('error');
+	// 断られて戻ったら、/touroku で入れたものを残さない（登録の画面から、ここへ送り直されることもある）
+	if (reason !== null) forgetSignup(cookies);
 	const provider = parseProvider(url.searchParams.get('p'), line);
 	// 登録のない人。使った提供元だけを渡して、登録の画面へ
 	if (provider && !closed && (reason === 'agreement_required' || reason === 'invite_required')) redirect(303, signInPath('/touroku', next, provider));

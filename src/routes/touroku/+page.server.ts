@@ -21,16 +21,16 @@ function startOf(url: URL) {
 
 export const load: PageServerLoad = async ({ locals, url, cookies, setHeaders }) => {
 	if (locals.user) redirect(303, safeNext(url.searchParams.get('next'), url.origin));
-	const { next, provider } = startOf(url);
-	const closed = signupClosed(env.SIGNUP_CLOSED);
-	const needsInvite = !closed && (await inviteRequired(drizzle(env.DB)));
 	const reason = url.searchParams.get('error');
 	// 登録の hook がコードか同意で断ったときだけ、入れたものを欄に戻す。提供元の画面でやめたときなどは、次の人が戻ったのかもしれないので戻さない。
-	// Cookie はどの場合も消す（決めたこと4）
+	// Cookie は、ログインの画面へ送り直すときも含めて、どの場合も消す（決めたこと4）
 	const restore = reason === 'invite_required' || reason === 'agreement_required';
 	const code = restore ? (cookies.get(INVITE_COOKIE) ?? '') : '';
 	const agreed = restore && isCurrentAgreement(cookies.get(AGREEMENT_COOKIE));
 	forgetSignup(cookies);
+	const { next, provider } = startOf(url);
+	const closed = signupClosed(env.SIGNUP_CLOSED);
+	const needsInvite = !closed && (await inviteRequired(drizzle(env.DB)));
 	setHeaders({ 'cache-control': 'private, no-store' });
 	return {
 		next,
