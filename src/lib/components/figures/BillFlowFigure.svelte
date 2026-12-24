@@ -25,6 +25,8 @@
 	<p class="heading">{t.session}</p>
 	<p class="auto">{t.auto}</p>
 	<SessionBand {days} heading={false} discussNote={t.discussNote} />
+	<!-- 出口は採決からつながる（矢印が発議の真下に来ても、発議の結果と読ませない） -->
+	<p class="heading result">{t.result}</p>
 	<div class="exits">
 		<div class="exit" data-exit>
 			<div class="down"><Arrow down /><span>{t.passed}</span></div>
@@ -42,6 +44,11 @@
 		margin: 0 0 0.5rem;
 		color: var(--color-text-sub);
 		font-weight: bold;
+	}
+
+	.result {
+		margin: 0.75rem 0 0;
+		text-align: center;
 	}
 
 	.auto {

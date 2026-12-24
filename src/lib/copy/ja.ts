@@ -475,7 +475,7 @@ export const ja = {
 		/** 法案の書き方「法案ができるまで」 */
 		billFlow: {
 			label: (d: { proposeUntil: number; deliberation: number; discussUntil: number; vote: number }) =>
-				`図：法案ができるまで。いつでも、課題と解決策をだれでも出せて、提出者が法案の下書きを書き、ほかの人が賛同します。賛同がそろったら、提出者が「発議する」を押します（毎月${d.proposeUntil}日まで。自動では発議されません）。発議のあとは、日付で自動で進みます。会期は1か月で、発議は1日〜${d.proposeUntil}日、質疑と修正案は${d.deliberation}日〜${d.discussUntil}日、採決は${d.vote}日〜月末です。可決すると、IF世界の法律になります。否決・廃案になると、提出者が「出し直す」を押して、新しい下書きを作れます。`,
+				`図：法案ができるまで。いつでも、課題と解決策をだれでも出せて、提出者が法案の下書きを書き、ほかの人が賛同します。賛同がそろったら、提出者が「発議する」を押します（毎月${d.proposeUntil}日まで。自動では発議されません）。発議のあとは、日付で自動で進みます。会期は1か月で、発議は1日〜${d.proposeUntil}日、質疑と修正案は${d.deliberation}日〜${d.discussUntil}日、採決は${d.vote}日〜月末です。採決の結果、可決すると、IF世界の法律になります。否決・廃案になると、提出者が「出し直す」を押して、新しい下書きを作れます。`,
 			anytime: 'いつでも（自分たちで進めます）',
 			nodes: [
 				{ icon: 'issue', title: '課題', caption: 'だれでも出せる' },
@@ -489,6 +489,7 @@ export const ja = {
 			session: '会期（1か月）',
 			auto: '発議のあとは、日付で自動で進みます',
 			discussNote: 'と修正案',
+			result: '採決の結果',
 			passed: '可決すると',
 			ifLaw: 'IF世界の法律',
 			fictional: '架空',

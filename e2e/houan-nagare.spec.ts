@@ -34,6 +34,7 @@ test('基準4：図の出口は、可決と「否決・廃案」の2つ。後者
 	const { figure, steps } = await open(page);
 	const exits = figure.locator('[data-exit]');
 	await expect(exits).toHaveCount(2);
+	await expect(figure).toContainText('採決の結果');
 	await expect(exits.nth(0)).toContainText('可決すると');
 	await expect(exits.nth(0)).toContainText('IF世界の法律');
 	await expect(exits.nth(1)).toContainText('否決・廃案になると');
