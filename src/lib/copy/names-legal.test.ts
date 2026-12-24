@@ -12,7 +12,7 @@ const [wait, keep] = [`${NAME_CHANGE_INTERVAL / DAY}日`, `${NAME_LOG_KEEP / DAY
 
 test('プライバシーポリシー：任意でだれでも見られること、間隔、番号に戻せること、前の名前を運営だけが見ること、退会で消えることを書く', () => {
 	expect(section(privacy, /集める情報/)).toMatch(new RegExp(`自分で決めた名前（任意）.*前の表示名.*${keep}`));
-	expect(section(privacy, /公開される情報/)).toMatch(new RegExp(`だれでも見られます.*本名や連絡先.*${wait}に1回.*いつでも.*前の表示名.*運営だけ`));
+	expect(section(privacy, /公開される情報/)).toMatch(new RegExp(`だれでも見られます.*本名や連絡先.*${wait}に1回.*番号の名前には、${wait}を待たずに戻せます.*前の表示名.*運営だけ`));
 	expect(section(privacy, /保存する期間/)).toMatch(new RegExp(`前の表示名：.*${keep}`));
 	expect(section(privacy, /退会と削除/)).toMatch(/表示名と前の表示名.*すぐに消します/);
 });

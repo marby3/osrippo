@@ -16,6 +16,7 @@ import { LAUNCH_ELECTION } from '../domain/launch-chair';
 import { electionPage } from '../server/chairs';
 import { changeName, clashesWithVerified, dropName, nameStateOf, nameTaken, purgeOldNames } from '../server/names';
 import { nameReports, nameResetCounts, namesAt, resetName, verifiedAt } from '../server/name-staff';
+import type { NameSource } from '../domain/names';
 import { notificationPage } from '../server/notification-page';
 import { activeVerificationList, changeVerification, grantVerification } from '../server/verifications';
 import { openMemoryDb, type MemoryDb } from './memory';
@@ -267,6 +268,47 @@ describe('運営が戻す（基準7）', () => {
 		expect(await names('committee', 1)).toEqual(['さくら', 'もみじ']);
 		// 候補の一覧に、新しい名前が出る
 		expect((await electionPage(db, 1, S, null, Math.random, NOW)).candidates.map((c) => c.person)).toEqual([{ name: 'もみじ', verified: null }]);
+	});
+
+	test('非表示の投稿からは、名前も前の名前も出さず、戻せない。通報は対応が要るものから外れ、表示に戻ればまた出る', async () => {
+		addUser('c', '参加者100003');
+		const bill = addBill('b');
+		const commentary = run("INSERT INTO expert_commentaries (bill_id, user_id, body, created_at) VALUES (?, 'a', 'x', 1)", bill);
+		const event = run("INSERT INTO toben_events (user_id, target_kind, target_id, title, starts_at, ends_at, created_at) VALUES ('b', 'bill', ?, '回', 1, 2, 1)", bill);
+		const question = run("INSERT INTO toben_questions (event_id, user_id, body, created_at) VALUES (?, 'a', 'q', 1)", event);
+		const answer = run("INSERT INTO toben_answers (question_id, user_id, body, created_at) VALUES (?, 'a', 'x', 1)", question);
+		const own = addBill('a');
+		await changeName(db, 'a', 'わるい名前', NOW);
+		const actor = { userId: 'c', registeredAt: 0, ipHash: 'x' };
+		const report = { reason: 'name' as const, note: null };
+		await reportBill(db, actor, own, report, NOW + 1, null);
+		await reportCommentary(db, actor, { id: commentary, billId: bill }, report, NOW + 1);
+		await reportToben(db, actor, { kind: 'question', id: question, eventId: event }, report, NOW + 1);
+		await reportToben(db, actor, { kind: 'answer', id: answer, eventId: event }, report, NOW + 1);
+		const setStatus = (table: string, id: number, status: string) => run(`UPDATE ${table} SET moderation_status = ?, moderation_changed_at = 1 WHERE id = ?`, status, id);
+		const setBill = (id: number, status: string) => run("UPDATE bills SET moderation_status = ?, moderation_actor = 'operator', moderation_actor_user_id = 'op', moderation_reason = 'other', moderation_note = 'x', moderation_changed_at = 1 WHERE id = ?", status, id);
+		const work = async () => (await nameReports(db, OP, NOW + 2)).filter((r) => r.work).map((r) => r.kind).sort();
+		const all4 = ['bill', 'commentary', 'toben_answer', 'toben_question'];
+		expect(await work()).toEqual(all4);
+		// 法案が非表示なら解説も、質問が非表示なら答弁も、公開の画面に出ない
+		for (const [hide, show, places] of [
+			[() => setStatus('expert_commentaries', commentary, 'hidden'), () => setStatus('expert_commentaries', commentary, 'restored'), [['commentary', commentary]]],
+			[() => setBill(bill, 'hidden'), () => setBill(bill, 'restored'), [['commentary', commentary]]],
+			[() => setBill(own, 'auto_hidden'), () => setBill(own, 'restored'), [['bill', own]]],
+			[() => setStatus('toben_answers', answer, 'auto_hidden'), () => setStatus('toben_answers', answer, 'restored'), [['toben_answer', answer]]],
+			[() => setStatus('toben_questions', question, 'hidden'), () => setStatus('toben_questions', question, 'restored'), [['toben_question', question], ['toben_answer', answer]]]
+		] as [() => void, () => void, [NameSource, number][]][]) {
+			hide();
+			for (const [kind, id] of places) {
+				expect(await namesAt(db, kind, id, OP, NOW + 2), kind).toEqual([]);
+				expect(await resetName(db, OP, kind, id, 'わるい名前', 'role', NOW + 2), kind).toBe(false);
+			}
+			const left = all4.filter((k) => !places.some(([kind]) => kind === k));
+			expect(await work()).toEqual(left);
+			expect(await staffWorkCount(db, OP, NOW + 2)).toBe(left.length);
+			show();
+			expect(await work()).toEqual(all4);
+		}
 	});
 
 	test('委員会で出すのは、公開の画面に出ているものだけ：1月15日より前の役と、選挙の期間の外の候補は出さない', async () => {

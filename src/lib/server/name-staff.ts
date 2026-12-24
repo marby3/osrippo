@@ -10,23 +10,26 @@ import type { NameResetReason, NameSource } from '../domain/names';
 import { sessionAt } from '../domain/session';
 import type { BatchDb, Db } from './law';
 import { keepOldName, nameTaken, notWithdrawnUser, oldNamesOf, verifiedKeyOf } from './names';
-import { shownBillTitle } from './bill-visibility';
+import { billIdShown, shownBillTitle } from './bill-visibility';
 import { savedBill } from './bills';
+import { POST_SHOWN_SQL } from './post-status';
 import type { Operator } from './suspension-staff';
 import { activeVerification, personOf, verifiedColumns, verifiedJoin } from './verifications';
 
-/** その所に公開で名前が出ている人の番号 */
+const postShown = (t: SQL) => sql`${t}.moderation_status IN (${POST_SHOWN_SQL})`;
+
+/** その所に公開で名前が出ている人の番号。非表示の投稿と、非表示の法案の解説・非表示の質問の答弁は、公開の画面に出ないので除く */
 function shownIn(kind: Exclude<NameSource, 'verification'>, id: number | SQL, now: number): SQL {
 	switch (kind) {
 		case 'bill':
 			// 提出者、共同提出者、共同起草者
-			return sql`SELECT user_id FROM bills WHERE id = ${id} UNION SELECT user_id FROM bill_cosponsors WHERE bill_id = ${id} AND status = 'accepted' UNION SELECT user_id FROM amendments WHERE bill_id = ${id} AND status IN ('accepted', 'passed')`;
+			return sql`SELECT user_id FROM (SELECT user_id FROM bills WHERE id = ${id} UNION SELECT user_id FROM bill_cosponsors WHERE bill_id = ${id} AND status = 'accepted' UNION SELECT user_id FROM amendments WHERE bill_id = ${id} AND status IN ('accepted', 'passed')) WHERE ${billIdShown(id)}`;
 		case 'commentary':
-			return sql`SELECT user_id FROM expert_commentaries WHERE id = ${id}`;
+			return sql`SELECT c.user_id FROM expert_commentaries c WHERE c.id = ${id} AND ${postShown(sql`c`)} AND ${billIdShown(sql`c.bill_id`)}`;
 		case 'toben_question':
-			return sql`SELECT user_id FROM toben_questions WHERE id = ${id}`;
+			return sql`SELECT q.user_id FROM toben_questions q WHERE q.id = ${id} AND ${postShown(sql`q`)}`;
 		case 'toben_answer':
-			return sql`SELECT user_id FROM toben_answers WHERE id = ${id}`;
+			return sql`SELECT a.user_id FROM toben_answers a JOIN toben_questions q ON q.id = a.question_id WHERE a.id = ${id} AND ${postShown(sql`a`)} AND ${postShown(sql`q`)}`;
 		case 'committee': {
 			// 委員会のページに出ているあいだだけ：1月の役は15日から、候補は立候補か投票の期間だけ
 			const session = sessionAt(now, null);
