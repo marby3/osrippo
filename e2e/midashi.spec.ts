@@ -10,7 +10,8 @@ test('基準3：見出しが変わるところに、見出しをつないだ帯�
 	await expect(band).toHaveCount(1);
 	const b = (await band.boundingBox())!;
 	const before = (await article(page, '第2条').boundingBox())!;
-	const art3 = (await article(page, '第3条').boundingBox())!;
+	// 帯は、その章の最初の条の中にあり、条の見出しより上に出る（Issue #277。目次から移ると、帯から見える）
+	const art3 = (await article(page, '第3条').getByRole('heading', { level: 3 }).boundingBox())!;
 	expect(before.y).toBeLessThan(b.y);
 	expect(b.y).toBeLessThan(art3.y);
 	// 同じ節の続き（第3条の2）の上には帯を出さない：第二節の帯は1つだけ

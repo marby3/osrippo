@@ -30,10 +30,12 @@
 		{#if data.toc.length}<LawToc items={data.toc} />{/if}
 		<LazyArticles articles={data.articles}>
 			{#each data.articles as article (`${data.law.id} ${article.num}`)}
-				{#if article.band}<h2 class="band">{ja.law.band(article.band)}</h2>{/if}
 				<article id="jo-{article.num}" class="lazy" aria-labelledby="article-{article.num}">
-					<h3><span id="article-{article.num}">{article.label}</span><span class="caption">{article.caption}</span></h3>
-					<LawParagraphs paragraphs={article.paragraphs} />
+					{#if article.band}<h2 class="band">{ja.law.band(article.band)}</h2>{/if}
+					<div class="jo">
+						<h3><span id="article-{article.num}">{article.label}</span><span class="caption">{article.caption}</span></h3>
+						<LawParagraphs paragraphs={article.paragraphs} />
+					</div>
 				</article>
 			{/each}
 		</LazyArticles>
@@ -50,6 +52,11 @@
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: 1rem;
+	}
+
+	/* 長い読み仮名があっても縮める（縮まないと、「表示の設定」が右にはみ出す） */
+	.title-row h1 {
+		min-width: 0;
 	}
 
 	h1 {
@@ -80,7 +87,6 @@
 
 	article {
 		margin-bottom: 1.5rem;
-		scroll-margin-top: 1rem;
 	}
 
 	article h3 {

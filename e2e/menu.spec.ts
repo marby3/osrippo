@@ -366,3 +366,79 @@ test('#119 基準3：PC の案のないページは、本文がメニューの�
 	await s.setDay(22);
 	await check(s.reader, '/saiketsu/hoka');
 });
+
+test('#277：長いページを送っても、ヘッダーは画面の上に残る。IF世界の帯には重ならない。低い画面（拡大200%など）と印刷では残さない', async ({ page }) => {
+	const top = () => page.getByRole('banner').evaluate((el) => Math.round(el.getBoundingClientRect().top));
+	for (const path of [`/hourei/${LAW}`, `/if/hourei/${LAW}`, '/yakusoku', '/houan/kakikata']) {
+		await page.goto(path);
+		const band = page.locator('[data-if-band]').first();
+		if (path.startsWith('/if/')) {
+			const b = (await band.boundingBox())!;
+			expect(await top(), path).toBeGreaterThanOrEqual(Math.round(b.y + b.height));
+		}
+		await page.evaluate(() => scrollTo(0, 600));
+		await expect.poll(top, path).toBe(0);
+		// 見えているだけでなく、押せる（ほかの物が上に重ならない）
+		await page.getByRole('banner').getByRole('link', { name: SITE, exact: true }).click({ trial: true });
+	}
+	await page.goto(`/hourei/${LAW}`);
+	const viewport = page.viewportSize()!;
+	await page.setViewportSize({ width: 640, height: 400 });
+	await page.evaluate(() => scrollTo(0, 600));
+	await expect.poll(top).toBeLessThan(0);
+	await page.setViewportSize(viewport);
+	await page.emulateMedia({ media: 'print' });
+	await expect(page.getByRole('banner')).toHaveCSS('position', 'static');
+	await expect(page.getByRole('banner').locator('nav')).toBeHidden();
+});
+
+test('#277：キーボードで上へ戻っても、移った先がヘッダーに隠れない', async ({ page }) => {
+	await page.goto(`/hourei/${LAW}`);
+	await page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
+	const buttons = page.getByRole('button', { name: '変わった記録を見る' });
+	await buttons.nth(6).focus();
+	for (let i = 0; i < 12; i++) {
+		await page.keyboard.press('Shift+Tab');
+		const { top, under, tag } = await page.evaluate(() => {
+			const el = document.activeElement as HTMLElement;
+			return { top: el.getBoundingClientRect().top, under: document.querySelector('body header')!.getBoundingClientRect().bottom, tag: el.outerHTML.slice(0, 80) };
+		});
+		expect(top, tag).toBeGreaterThanOrEqual(under - 1);
+	}
+});
+
+test('#277：送った所からヘッダーの中へキーボードで移っても、ページは送られない', async ({ page }) => {
+	for (const path of [`/hourei/${LAW}`, '/houan/kakikata']) {
+		await page.goto(path);
+		await page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
+		await page.evaluate(() => scrollTo(0, 400));
+		await expect.poll(() => page.evaluate(() => scrollY)).toBe(400);
+		// ヘッダーのすぐ後ろ（本文の最初）と、すぐ前から、ヘッダーの中へ入る
+		const inHeader = () => page.evaluate(() => document.activeElement!.closest('header:has([data-menu-title])') !== null);
+		await page.evaluate(() => (document.querySelector('header:has([data-menu-title]) a.mine') as HTMLElement).focus({ preventScroll: true }));
+		for (const key of ['Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Tab', 'Tab']) {
+			await page.keyboard.press(key);
+			if (!(await inHeader())) continue;
+			await page.waitForTimeout(150);
+			expect(await page.evaluate(() => scrollY), `${path} ${key}`).toBe(400);
+		}
+	}
+});
+
+test('#277：低めの画面でも、「表示の設定」の保存のボタンが、下のタブに隠れない', async ({ page }, info) => {
+	test.skip(info.project.name !== 'sp', '下のタブはスマホだけ');
+	// 切り替えと札の分だけ、設定の枠が下に出るページ
+	await page.goto('/if/hourei/337AC0000000134');
+	await page.getByText('表示の設定', { exact: true }).click();
+	const save = page.getByRole('button', { name: '保存する' });
+	const { top, bottom } = await save.evaluate((el) => el.getBoundingClientRect().toJSON());
+	// 保存のボタンの真ん中が、下のタブに重なる高さにする
+	await page.setViewportSize({ width: 390, height: Math.round(bottom + 8) });
+	const tabs = await menu(page).evaluate((el) => el.getBoundingClientRect().top);
+	expect(tabs).toBeLessThan((top + bottom) / 2);
+	const hit = await save.evaluate((el) => {
+		const { left, top, width, height } = el.getBoundingClientRect();
+		return el.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+	});
+	expect(hit).toBe(true);
+});

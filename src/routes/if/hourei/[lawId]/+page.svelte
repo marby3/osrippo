@@ -47,14 +47,16 @@
 		{#if data.toc.length}<LawToc items={data.toc} />{/if}
 		<LazyArticles articles={data.articles}>
 			{#each data.articles as article (`${data.law.id} ${article.num}`)}
-				{#if article.band}<h2 class="band">{ja.law.band(article.band)}</h2>{/if}
-				<article id="jo-{article.num}" class="lazy" aria-labelledby="article-{article.num}" class:changed={article.changedBy}>
-					<h3><span id="article-{article.num}">{article.label}</span><span class="caption">{article.caption}</span></h3>
-					{#if article.conflict}<p class="conflict-mark">{ja.torikomi.mark}</p>{/if}
-					<LawParagraphs paragraphs={article.paragraphs} />
-					{#if article.changedBy}
-						<p class="changed-by">{ja.ifLaw.changedBy}<a href="/houan/{article.changedBy.id}">{article.changedBy.title}</a></p>
-					{/if}
+				<article id="jo-{article.num}" class="lazy" aria-labelledby="article-{article.num}">
+					{#if article.band}<h2 class="band">{ja.law.band(article.band)}</h2>{/if}
+					<div class="jo" class:changed={article.changedBy}>
+						<h3><span id="article-{article.num}">{article.label}</span><span class="caption">{article.caption}</span></h3>
+						{#if article.conflict}<p class="conflict-mark">{ja.torikomi.mark}</p>{/if}
+						<LawParagraphs paragraphs={article.paragraphs} />
+						{#if article.changedBy}
+							<p class="changed-by">{ja.ifLaw.changedBy}<a href="/houan/{article.changedBy.id}">{article.changedBy.title}</a></p>
+						{/if}
+					</div>
 				</article>
 			{/each}
 		</LazyArticles>
@@ -67,6 +69,11 @@
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: 1rem;
+	}
+
+	/* 長い読み仮名があっても縮める（縮まないと、「表示の設定」が右にはみ出す） */
+	.title-row h1 {
+		min-width: 0;
 	}
 
 	main {
@@ -134,7 +141,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	article.changed {
+	.changed {
 		padding: 1rem;
 		border: 2px solid var(--color-if);
 		border-radius: var(--radius-l);
