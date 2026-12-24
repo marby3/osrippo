@@ -239,17 +239,17 @@ describe('launch:operator', () => {
 		// 使われていないコードがあれば、もう1つは作らない。新しいファイルのコードが使えないことは、確かめで分かる
 		flow(sqlite, codeSql({ code: 'MNPQRSTUVWXY', now: 2000 }));
 		expect(codeSql({ code: 'MNPQRSTUVWXY', now: 2000 }).after.map((c) => all(sqlite, c.sql))).toEqual([[{ n: 0 }]]);
-		expect(all(sqlite, 'SELECT code, created_by, created_at, used_at FROM invites')).toEqual([{ code: CODE, created_by: OFFICE_ID, created_at: 1000, used_at: null }]);
+		expect(all(sqlite, 'SELECT code, created_by, created_at, max_uses, used_count FROM invites')).toEqual([{ code: CODE, created_by: OFFICE_ID, created_at: 1000, max_uses: 1, used_count: 0 }]);
 
 		person(sqlite, 'me', NAME);
 		person(sqlite, 'other', '参加者999999');
 		// まだコードを使っていない
 		flow(sqlite, roleSql({ name: NAME }));
 		expect(operators(sqlite)).toEqual([]);
-		expect(await useInvite(db, CODE, 3000)).toBe(true);
+		expect(await useInvite(db, CODE)).toBe(true);
 		flow(sqlite, roleSql({ name: NAME }));
 		expect(operators(sqlite), '使った人が、まだ書かれていない').toEqual([]);
-		await recordInviteUser(db, CODE, 'me');
+		await recordInviteUser(db, CODE, 'me', 3000);
 		const role = roleSql({ name: NAME });
 		// ほかの人の名前、いない人の名前では、何も変わらない
 		for (const name of ['参加者999999', '参加者000001']) flow(sqlite, roleSql({ name }));
@@ -265,7 +265,7 @@ describe('launch:operator', () => {
 		// 運営がいれば、コードも運営も増やさない
 		flow(sqlite, codeSql({ code: 'MNPQRSTUVWXY', now: 4000 }));
 		expect(all(sqlite, 'SELECT count(*) AS n FROM invites')).toEqual([{ n: 1 }]);
-		sqlite.exec(`INSERT INTO invites (code, created_by, created_at, used_by, used_at) VALUES ('NPQRSTUVWXYZ', '${OFFICE_ID}', 1, 'other', 1)`);
+		sqlite.exec(`INSERT INTO invites (code, created_by, created_at, used_count) VALUES ('NPQRSTUVWXYZ', '${OFFICE_ID}', 1, 1); INSERT INTO invite_uses (user_id, code, used_at) VALUES ('other', 'NPQRSTUVWXYZ', 1)`);
 		flow(sqlite, roleSql({ name: '参加者999999' }));
 		expect(operators(sqlite)).toEqual(['me']);
 	});
@@ -275,7 +275,7 @@ describe('launch:operator', () => {
 		flow(sqlite, codeSql({ code: CODE, now: 1000 }));
 		person(sqlite, 'me', NAME);
 		person(sqlite, 'op', '参加者999999');
-		sqlite.exec("INSERT INTO invites (code, created_by, created_at, used_by, used_at) VALUES ('NPQRSTUVWXYZ', 'op', 1, 'me', 1)");
+		sqlite.exec("INSERT INTO invites (code, created_by, created_at, used_count) VALUES ('NPQRSTUVWXYZ', 'op', 1, 1); INSERT INTO invite_uses (user_id, code, used_at) VALUES ('me', 'NPQRSTUVWXYZ', 1)");
 		flow(sqlite, roleSql({ name: NAME }));
 		expect(operators(sqlite)).toEqual([]);
 	});

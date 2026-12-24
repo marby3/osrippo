@@ -12,7 +12,7 @@
 	} from '#lib/domain/reports.ts';
 	import { VERIFICATION_NAME_MAX } from '#lib/domain/verification.ts';
 	import { ELECTION_NAME_MAX } from '#lib/domain/election.ts';
-	import { INVITE_BATCH_MAX } from '#lib/domain/invites.ts';
+	import { INVITE_BATCH_MAX, INVITE_USES_MAX } from '#lib/domain/invites.ts';
 	import { SUSPENSION_NOTE_MAX, type SuspensionSource } from '#lib/domain/suspensions.ts';
 	import type { PageProps } from './$types';
 
@@ -610,31 +610,41 @@
 		</section>
 	{/if}
 
-	<!-- 招待コード（Issue #199、設計書 docs/spec/199.md 決めたこと5）。運営にだけ出す。使った人は出さない -->
+	<!-- 招待コード（Issue #199・#274、設計書 docs/spec/274.md）。運営にだけ出す。使った人は出さない -->
 	{#if data.invites}
 		<section class="verify" aria-labelledby="invite-heading">
 			<h2 id="invite-heading" class="section">{ja.invite.heading}</h2>
-			<p>{ja.invite.lead}</p>
+			<p class="status">{ja.invite.now(data.invites.required)}</p>
 			{#if form && 'invite' in form && 'message' in form}<p role="alert">{form.message}</p>{/if}
+			{#if form && 'invite' in form && 'switched' in form}<p role="status">{ja.invite.switched}</p>{/if}
+			<!-- 要る・要らないの切り替え。確かめのチェックを入れて送る -->
+			<form method="post" action="?/inviteSwitch" use:enhance class="confirm">
+				<input type="hidden" name="required" value={data.invites.required ? '0' : '1'} />
+				<p>{ja.invite.switchNote}</p>
+				<label class="choice"><input type="checkbox" name="confirm" value="1" required />{ja.invite.switchConfirm(data.invites.required)}</label>
+				<button>{ja.invite.switchTo(!data.invites.required)}</button>
+			</form>
 			<form method="post" action="?/inviteCreate" use:enhance>
 				<label for="invite-count">{ja.invite.count}</label>
 				<input id="invite-count" name="count" type="number" min="1" max={INVITE_BATCH_MAX} value="1" required />
+				<label for="invite-max">{ja.invite.maxUses}</label>
+				<input id="invite-max" name="maxUses" type="number" min="1" max={INVITE_USES_MAX} value="1" />
 				<button>{ja.invite.create}</button>
 			</form>
 			{#if form && 'invite' in form && 'created' in form && form.created}<p role="status" class="created">{ja.invite.created(form.created)}</p>{/if}
 			<h3>{ja.invite.listHeading}</h3>
-			{#if data.invites.length === 0}
+			{#if data.invites.list.length === 0}
 				<p>{ja.invite.empty}</p>
 			{:else}
 				<ul class="verified">
-					{#each data.invites as v (v.code)}
+					{#each data.invites.list as v (v.code)}
 						<li>
 							<p><code>{v.code}</code></p>
 							<p class="account">
-								{ja.invite.createdAt(v.createdAt)} ・
-								{#if v.usedAt !== null}{ja.invite.used(v.usedAt)}{:else if v.revokedAt !== null}{ja.invite.revoked(v.revokedAt)}{:else}{ja.invite.unused}{/if}
+								{ja.invite.createdAt(v.createdAt)} ・ {ja.invite.uses(v.usedCount, v.maxUses)} ・
+								{#if v.revokedAt !== null}{ja.invite.revoked(v.revokedAt)}{:else if v.usedCount >= v.maxUses}{ja.invite.full}{:else}{ja.invite.usable}{/if}
 							</p>
-							{#if v.usedAt === null && v.revokedAt === null}
+							{#if v.revokedAt === null && v.usedCount < v.maxUses}
 								<form method="post" action="?/inviteRevoke" use:enhance>
 									<input type="hidden" name="code" value={v.code} />
 									<button>{ja.invite.revoke}</button>

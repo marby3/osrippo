@@ -1836,23 +1836,49 @@ export const lawRefs = sqliteTable(
 );
 
 /**
- * 招待コード（Issue #199。設計書 docs/spec/199.md）。β のあいだ、新規登録に使う。行そのものが記録になる。
- * 公開の記録（/unei）には出さない（使った人が分かってしまうため）
+ * 招待コード（Issue #199・#274。設計書 docs/spec/199.md・274.md）。新規登録に使う。
+ * 公開の記録（/unei）には出さない
  */
-export const invites = sqliteTable('invites', {
-	/** 12文字（domain/invites.ts の決まり） */
-	code: text('code').primaryKey(),
-	/** 作った運営 */
-	createdBy: text('created_by')
+export const invites = sqliteTable(
+	'invites',
+	{
+		/** 12文字（domain/invites.ts の決まり） */
+		code: text('code').primaryKey(),
+		/** 作った運営 */
+		createdBy: text('created_by')
+			.notNull()
+			.references(() => user.id),
+		createdAt: integer('created_at').notNull(),
+		/** 使える人数 */
+		maxUses: integer('max_uses').notNull().default(1),
+		/** 使った人数。登録と同時に1つの UPDATE で増やす（server/invites.ts の useInvite） */
+		usedCount: integer('used_count').notNull().default(0),
+		/** 止めた時刻 */
+		revokedAt: integer('revoked_at')
+	},
+	(t) => [check('invites_max_uses', sql`${t.maxUses} BETWEEN 1 AND 1000`), check('invites_used_count', sql`${t.usedCount} BETWEEN 0 AND ${t.maxUses}`)]
+);
+
+/** どのコードで登録したか（Issue #274）。1人は1つのコードだけ。**どの画面にも出さない** */
+export const inviteUses = sqliteTable('invite_uses', {
+	userId: text('user_id')
+		.primaryKey()
+		.references(() => user.id),
+	code: text('code')
+		.notNull()
+		.references(() => invites.code),
+	usedAt: integer('used_at').notNull()
+});
+
+/** 新規登録に招待コードが要るかの切り替え（Issue #274）。足すだけで、いちばん新しい行がいまの設定。行がなければ「要る」。公開の記録（/unei）にも出す */
+export const inviteRequirementLogs = sqliteTable('invite_requirement_logs', {
+	id: integer('id').primaryKey({ autoIncrement: true }),
+	required: integer('required', { mode: 'boolean' }).notNull(),
+	/** 切り替えた運営。どの画面にも出さない */
+	actorUserId: text('actor_user_id')
 		.notNull()
 		.references(() => user.id),
-	createdAt: integer('created_at').notNull(),
-	/** 使って登録した人。1人は1つのコードだけ */
-	usedBy: text('used_by')
-		.unique()
-		.references(() => user.id),
-	usedAt: integer('used_at'),
-	revokedAt: integer('revoked_at')
+	createdAt: integer('created_at').notNull()
 });
 
 /**

@@ -1,6 +1,6 @@
-// Issue #199 招待コード（設計書 docs/spec/199.md）。同じコードを2回使えないことの DB の確かめは src/lib/db/invites.test.ts
+// Issue #199・#274 招待コード（設計書 docs/spec/199.md・274.md）。同時に使っても上限を超えないことの DB の確かめは src/lib/db/invites.test.ts
 import { expect, test, type APIResponse, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { INVITE_ERA, ORIGIN, loginAs, newUser } from './helpers';
+import { ORIGIN, THREE_ORIGIN, loginAs, newUser } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -9,10 +9,10 @@ test.afterEach(async () => {
 
 let serial = 0;
 /** 幅ごと・人ごとに別の回線（IP）と名前にする */
-async function person(browser: Browser, p: string, who: string, role?: 'moderator' | 'operator', now = INVITE_ERA) {
+async function person(browser: Browser, p: string, who: string, role?: 'moderator' | 'operator', { now, origin = ORIGIN }: { now?: string; origin?: string } = {}) {
 	const n = ++serial;
 	const name = `inv-${who}-${p}-${Date.now() % 1e7}${n}`;
-	const u = await newUser(browser, { ip: `10.199.${p === 'sp' ? 1 : 2}.${n % 250}`, now });
+	const u = await newUser(browser, { ip: `10.199.${p === 'sp' ? 1 : 2}.${n % 250}`, now, origin });
 	contexts.push(u.context);
 	if (role) await loginAs(u.page, name, 2, role);
 	return { ...u, name };
@@ -23,12 +23,15 @@ const section = (page: Page) => page.getByRole('region', { name: '招待コー�
 /** 一覧のそのコードの行 */
 const row = (page: Page, code: string) => section(page).getByRole('listitem').filter({ hasText: code });
 
-/** 運営の画面で招待コードを作り、作ったコードを返す */
-async function createInvites(op: Page, count: number): Promise<string[]> {
+/** 運営の画面で招待コードを作り、作ったコードを返す。max は1つのコードで登録できる人数（省くと、はじめの値の1） */
+async function createInvites(op: Page, count: number, max?: number): Promise<string[]> {
 	await op.goto('/kanri');
 	await hydrated(op);
 	const s = section(op);
 	await s.getByLabel('作る数（1〜20）').fill(String(count));
+	const people = s.getByLabel('1つのコードで登録できる人数（1〜1000）');
+	await expect(people).toHaveValue('1');
+	if (max) await people.fill(String(max));
 	await s.getByRole('button', { name: '招待コードを作る' }).click();
 	const done = s.getByRole('status');
 	await expect(done).toContainText('作りました');
@@ -38,11 +41,11 @@ async function createInvites(op: Page, count: number): Promise<string[]> {
 }
 
 /** ログインのフォームと同じ POST（提供元へは行かない。リダイレクトを追わない）。β版のお約束には同意する（Issue #200。同意のないときは e2e/yakusoku.spec.ts） */
-async function loginPost(page: Page, invite?: string): Promise<APIResponse> {
+async function loginPost(page: Page, invite?: string, origin = ORIGIN): Promise<APIResponse> {
 	await page.goto('/login');
 	return page.request.post('/login?/google', {
 		form: { next: '/', 'cf-turnstile-response': 'test-pass', agree: 'beta-1', ...(invite === undefined ? {} : { invite }) },
-		headers: { origin: ORIGIN, accept: 'text/html' },
+		headers: { origin, accept: 'text/html' },
 		maxRedirects: 0
 	});
 }
@@ -61,39 +64,50 @@ const signup = (page: Page, name: string) => page.goto(`/test-login?signup=1&nam
 
 const REFUSED = '招待コードが使えませんでした。コードを確かめてください。';
 
-test('基準1：運営はコードを作り、取り消せる。使ったかどうかが一覧に出る。運営協力者には出さない', async ({ browser }, info) => {
+test('#274 基準1・2・8：運営は使える人数を決めてコードを作り、止められる。使った人数と上限が一覧に出て、使った人は出ない', async ({ browser }, info) => {
 	const p = info.project.name;
 	const op = await person(browser, p, 'op', 'operator');
-	const [revoked, used, unused] = await createInvites(op.page, 3);
+	const [stopped, shared, unused] = await createInvites(op.page, 3, 2);
+	const [single] = await createInvites(op.page, 1);
 
-	// 1つを取り消す
-	await row(op.page, revoked).getByRole('button', { name: '取り消す' }).click();
-	await expect(row(op.page, revoked)).toContainText('取り消した日');
+	// 1つを止める
+	await row(op.page, stopped).getByRole('button', { name: 'このコードを止める' }).click();
+	await expect(row(op.page, stopped)).toContainText('止めた日');
 
-	// 1つをログインの画面から使う
-	const guest = await person(browser, p, 'new');
-	expect((await loginPost(guest.page, used)).status()).toBe(303);
-	await signup(guest.page, guest.name);
-	await expect(guest.page.getByText(`テスト用のログイン：${guest.name}`)).toBeVisible();
+	// 2人まで使えるコードを、2人が使う。3人目は断る
+	const guests = [await person(browser, p, 'new1'), await person(browser, p, 'new2'), await person(browser, p, 'new3')];
+	for (const g of guests) {
+		expect((await loginPost(g.page, shared)).status()).toBe(303);
+		await signup(g.page, g.name);
+		if (g !== guests[2]) await expect(g.page.getByText(`テスト用のログイン：${g.name}`)).toBeVisible();
+	}
+	await expect(guests[2].page.getByRole('alert')).toHaveText(REFUSED);
+	// 止めたコードでも断る
+	expect((await loginPost(guests[2].page, stopped)).status()).toBe(303);
+	await signup(guests[2].page, guests[2].name);
+	await expect(guests[2].page.getByRole('alert')).toHaveText(REFUSED);
 
 	await op.page.goto('/kanri');
-	await expect(row(op.page, revoked)).toContainText(/取り消した日：\d+年\d+月\d+日/);
-	await expect(row(op.page, used)).toContainText(/使った日：\d+年\d+月\d+日/);
-	await expect(row(op.page, unused)).toContainText('使っていない');
-	for (const code of [revoked, used, unused]) await expect(row(op.page, code)).toContainText(/作った日：\d+年\d+月\d+日/);
-	// 使った人の名前は出さない。使った・取り消したコードには取り消しのボタンを出さない
-	await expect(row(op.page, used)).not.toContainText('参加者');
-	await expect(row(op.page, used).getByRole('button', { name: '取り消す' })).toHaveCount(0);
-	await expect(row(op.page, revoked).getByRole('button', { name: '取り消す' })).toHaveCount(0);
-	await expect(row(op.page, unused).getByRole('button', { name: '取り消す' })).toHaveCount(1);
-	// 使ったコードを取り消そうとしても断る
-	const again = await op.page.request.post('/kanri?/inviteRevoke', {
-		form: { code: used },
-		headers: { origin: ORIGIN, accept: 'text/html' },
-		maxRedirects: 0
-	});
+	await expect(row(op.page, stopped)).toContainText(/使った人数：0人／2人.*止めた日：\d+年\d+月\d+日/);
+	await expect(row(op.page, shared)).toContainText('使った人数：2人／2人 ・ 上限の人数に達しました');
+	await expect(row(op.page, unused)).toContainText('使った人数：0人／2人 ・ 使えます');
+	await expect(row(op.page, single)).toContainText('使った人数：0人／1人 ・ 使えます');
+	for (const code of [stopped, shared, unused]) await expect(row(op.page, code)).toContainText(/作った日：\d+年\d+月\d+日/);
+	// 使った人の名前は、どこにも出さない。止めた・上限に達したコードには、止めるボタンを出さない
+	expect(await section(op.page).innerHTML()).not.toContain('参加者');
+	for (const [code, n] of [[stopped, 0], [shared, 0], [unused, 1]] as const) await expect(row(op.page, code).getByRole('button', { name: 'このコードを止める' })).toHaveCount(n);
+
+	// 上限に達したコードを止めようとしても断る。人数の形の違う値も断る
+	const send = (action: string, form: Record<string, string>) =>
+		op.page.request.post(`/kanri?/${action}`, { form, headers: { origin: ORIGIN, accept: 'text/html' }, maxRedirects: 0 });
+	const again = await send('inviteRevoke', { code: shared });
 	expect(again.status()).toBe(400);
-	expect(await again.text()).toContain('すでに使われたか、取り消されています');
+	expect(await again.text()).toContain('上限の人数に達したか、もう止めてあります');
+	for (const maxUses of ['0', '1001', '-1', '1.5', 'abc']) {
+		const res = await send('inviteCreate', { count: '1', maxUses });
+		expect(res.status(), maxUses).toBe(400);
+		expect(await res.text(), maxUses).toContain('登録できる人数は1から1000までの数で入れてください');
+	}
 
 	// 運営協力者には区画が出ず、操作も 404
 	const mod = await person(browser, p, 'mod', 'moderator');
@@ -103,16 +117,18 @@ test('基準1：運営はコードを作り、取り消せる。使ったかど�
 	await expect(mod.page.getByText(unused)).toHaveCount(0);
 	for (const [action, form] of [
 		['inviteCreate', { count: '1' }],
-		['inviteRevoke', { code: unused }]
+		['inviteRevoke', { code: unused }],
+		['inviteSwitch', { required: '0', confirm: '1' }]
 	] as const) {
 		const res = await mod.page.request.post(`/kanri?/${action}`, { form, headers: { origin: ORIGIN, accept: 'text/html' }, maxRedirects: 0 });
 		expect(res.status(), action).toBe(404);
 	}
 	await op.page.goto('/kanri');
-	await expect(row(op.page, unused)).toContainText('使っていない');
+	await expect(row(op.page, unused)).toContainText('使えます');
+	await expect(section(op.page)).toContainText('いまは、招待コードを持っている人だけが新しく登録できます。');
 });
 
-test('基準2：使っていないコードがあるときだけ登録できる。使用済み・コードなしは断り、理由が出る', async ({ browser }, info) => {
+test('基準2：使えるコードがあるときだけ登録できる。使用済み・コードなしは断り、理由が出る', async ({ browser }, info) => {
 	const p = info.project.name;
 	const op = await person(browser, p, 'op', 'operator');
 	const [code] = await createInvites(op.page, 1);
@@ -215,53 +231,93 @@ test('信頼の境界：形の違うコードは Cookie に入れず、400 で�
 	expect(await inviteCookie(guest.context)).toBeUndefined();
 });
 
-// Issue #235：2027年1月1日 0:00 から、招待コードなしで登録できる。直前（INVITE_ERA）に断ることは、上の基準2が確かめる
-const OPEN = '2027-01-01T00:00:00+09:00';
+// Issue #274：招待コードは、時刻では要らなくならない。運営が切り替える
+const NEW_YEAR = '2027-01-01T00:00:00+09:00';
 
-test('#235 基準1・3・4：1月1日 0:00 からはコードなしで登録できる。お約束への同意は要る。アカウントのある人はそのまま入れる', async ({ browser }, info) => {
+test('#274 基準4：1月1日 0:00 を過ぎても、招待コードがなければ登録できない。登録した人は入れる', async ({ browser }, info) => {
 	const p = info.project.name;
-	const fresh = await person(browser, p, 'open', undefined, OPEN);
-
-	// お約束に同意していなければ登録しない
+	const fresh = await person(browser, p, 'jan', undefined, { now: NEW_YEAR });
+	expect((await loginPost(fresh.page)).status()).toBe(303);
 	await signup(fresh.page, fresh.name);
-	await expect(fresh.page).toHaveURL('/login?error=agreement_required');
+	await expect(fresh.page).toHaveURL('/login?error=invite_required');
+	await expect(fresh.page.getByRole('alert')).toHaveText(REFUSED);
+	await fresh.page.goto('/yakusoku');
+	await expect(fresh.page.getByRole('main')).toContainText('招待コードを人に譲ったり、売ったりしないでください。');
 
-	// お約束に同意して送る（loginPost が同意を付ける）。古い画面から送られたコードは、使えない形でも見ない（Cookie にも入れない）
-	expect((await loginPost(fresh.page, 'ABC')).status()).toBe(303);
-	expect(await inviteCookie(fresh.context)).toBeUndefined();
-	await signup(fresh.page, fresh.name);
-	await expect(fresh.page.getByText(`テスト用のログイン：${fresh.name}`)).toBeVisible();
-
-	// 切り替えの前に作ったアカウントは、同意のチェックなしで入れる
-	const before = await person(browser, p, 'openold');
+	const before = await person(browser, p, 'janold');
 	await loginAs(before.page, before.name);
-	const again = await person(browser, p, 'openold2', undefined, OPEN);
+	const again = await person(browser, p, 'janold2', undefined, { now: NEW_YEAR });
 	await signup(again.page, before.name);
 	await expect(again.page.getByText(`テスト用のログイン：${before.name}`)).toBeVisible();
 });
 
-test('#235 基準2：1月1日 0:00 からは、ログインの画面・お約束・図に招待コードが出ない。前は出る', async ({ browser }, info) => {
-	const p = info.project.name;
-	for (const { now, shown } of [
-		{ now: INVITE_ERA, shown: true },
-		{ now: OPEN, shown: false }
-	]) {
-		const guest = await person(browser, p, 'copy', undefined, now);
+test('#274 基準5・6：運営は、確かめてから招待コードを要らなくし、また要るようにできる。記録に残り、画面の説明が合う', async ({ browser }, info) => {
+	// 設定はサーバーに1つなので、ほかのテストが使わないサーバー（4175番）で、1回だけ流す。2つの幅は中で見る
+	test.skip(info.project.name !== 'pc', '設定が1つなので、片方の幅だけで流す');
+	const op = await person(browser, 'pc', 'sw', 'operator', { origin: THREE_ORIGIN });
+	const guest = await person(browser, 'pc', 'swguest', undefined, { origin: THREE_ORIGIN });
+	const send = (form: Record<string, string>) =>
+		op.page.request.post('/kanri?/inviteSwitch', { form, headers: { origin: THREE_ORIGIN, accept: 'text/html' }, maxRedirects: 0 });
+	const s = section(op.page);
+
+	/** 招待コードの文が、ログインの画面とお約束と図に、出るか出ないか */
+	const expectCopy = async (shown: boolean) => {
 		const main = guest.page.getByRole('main');
-		await guest.page.goto('/login');
-		await expect(guest.page.getByLabel('招待コード（はじめての方）')).toHaveCount(shown ? 1 : 0);
-		await expect(main.getByText('お約束にチェックを入れる')).toBeVisible();
-		await expect(main.getByText('招待コードを入れる', { exact: true })).toHaveCount(shown ? 1 : 0);
-		// 図の読み上げの文と、画面のデータも含めて見る
-		const login = await main.innerHTML();
-		await guest.page.goto('/yakusoku');
-		await expect(main.getByText('1人1アカウントです。')).toBeVisible();
-		await expect(main.getByText('招待コードは譲らない')).toHaveCount(shown ? 1 : 0);
-		const promise = await main.innerHTML();
-		// 招待コードで断られたときの URL を、切り替えのあとに開いても、招待コードの文を出さない
-		await guest.page.goto('/login?error=invite_required');
-		await expect(main.getByRole('alert')).toHaveText(shown ? REFUSED : 'ログインできませんでした。もう一度お試しください。');
-		const refused = await main.innerHTML();
-		for (const [path, html] of [['/login', login], ['/yakusoku', promise], ['/login?error', refused]]) expect(html.includes('招待'), `${path} ${now}`).toBe(shown);
+		for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+			await guest.page.setViewportSize(viewport);
+			for (const [path, there] of [['/login', 'β版のお約束に同意します'], ['/yakusoku', '1人1アカウントです。'], ['/login?error=invite_required', 'ログイン']]) {
+				await guest.page.goto(path);
+				await expect(main.getByText(there).first()).toBeVisible();
+				expect((await main.innerHTML()).includes('招待'), `${path} ${viewport.width}`).toBe(shown);
+			}
+			await expect(main.getByRole('alert')).toHaveText(shown ? REFUSED : 'ログインできませんでした。もう一度お試しください。');
+		}
+	};
+	const switchTo = async (button: string) => {
+		await op.page.goto('/kanri');
+		await hydrated(op.page);
+		// 確かめのチェックがないと送れない
+		await s.getByRole('button', { name: button }).click();
+		await expect(s.getByRole('status')).toHaveCount(0);
+		await s.getByRole('checkbox').check();
+		await s.getByRole('button', { name: button }).click();
+		await expect(s.getByRole('status')).toHaveText('切り替えました。');
+	};
+
+	await expectCopy(true);
+	// サーバーでも、確かめと値を見る
+	for (const form of [{ required: '0' }, { required: '0', confirm: 'on' }, { required: '2', confirm: '1' }, { confirm: '1' }] as Record<string, string>[]) expect((await send(form)).status()).toBe(400);
+	// 同じ状態への切り替えは断り、記録しない
+	expect((await send({ required: '1', confirm: '1' })).status()).toBe(409);
+	const log = guest.page.getByRole('region', { name: '招待コードの切り替え' });
+	await guest.page.goto('/unei');
+	await expect(log).toContainText('まだ記録はありません');
+
+	try {
+		await switchTo('招待コードを要らなくする');
+		await expect(s).toContainText('いまは、だれでも招待コードなしで新しく登録できます。');
+		await expectCopy(false);
+		// お約束への同意だけで登録できる。古い画面から送られたコードは、使えない形でも見ない（Cookie にも入れない）
+		await signup(guest.page, guest.name);
+		await expect(guest.page).toHaveURL('/login?error=agreement_required');
+		expect((await loginPost(guest.page, 'ABC', THREE_ORIGIN)).status()).toBe(303);
+		expect((await guest.context.cookies(THREE_ORIGIN)).some((c) => c.name === 'invite')).toBe(false);
+		await signup(guest.page, guest.name);
+		await expect(guest.page.getByText(`テスト用のログイン：${guest.name}`)).toBeVisible();
+	} finally {
+		await send({ required: '1', confirm: '1' });
 	}
+	await op.page.goto('/kanri');
+	await expect(s).toContainText('いまは、招待コードを持っている人だけが新しく登録できます。');
+	await guest.page.goto('/unei');
+	const rows = log.getByRole('row').filter({ hasText: '新しい登録に' });
+	await expect(rows).toHaveCount(2);
+	await expect(rows.nth(0)).toContainText('招待コードを要るようにした');
+	await expect(rows.nth(1)).toContainText('招待コードを要らなくした');
+	await expect(rows.nth(0)).toContainText('運営');
+	await expect(log).not.toContainText(op.name);
+	const other = await person(browser, 'pc', 'swafter', undefined, { origin: THREE_ORIGIN });
+	expect((await loginPost(other.page, undefined, THREE_ORIGIN)).status()).toBe(303);
+	await signup(other.page, other.name);
+	await expect(other.page).toHaveURL('/login?error=invite_required');
 });

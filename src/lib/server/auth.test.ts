@@ -6,7 +6,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { AGREEMENT_VERSION } from '../domain/agreement';
 import { ja } from '../copy/ja';
 import { openMemoryDb } from '../db/memory';
-import { guardConsole, logFailure } from './log';
+import { setInviteRequired } from './invites';
+import { guardConsole, logFailure, showOriginals } from './log';
 
 const held = vi.hoisted(() => {
 	const env: Record<string, unknown> = {};
@@ -22,6 +23,9 @@ vi.mock('$app/server', () => ({
 }));
 
 const { createAuth } = await import('./auth');
+const { handle } = await import('../../hooks.server');
+// 入口は、手元ではもとの失敗も出す。ここでは本番と同じく出さない
+showOriginals(false);
 const { actions, load } = await import('../../routes/login/+page.server');
 
 const ORIGIN = 'http://localhost:4173';
@@ -29,7 +33,7 @@ const CODE = 'ABCDEFGHJKLM';
 const ACCOUNT_SECRET = 'test-account-id-secret-0123456789abcdef';
 /** 提供元の番号の代わりに保存する値（Issue #254）。実装とは別に計算する */
 const keyOf = (provider: string, sub: string, secret = ACCOUNT_SECRET) => `h1-${createHmac('sha256', secret).update(`${provider}:${sub}`).digest('hex')}`;
-/** 招待コードが要る時期と、一般公開のあと */
+/** 一般公開の前とあと。招待コードが要るかは、時刻では変わらない（Issue #274） */
 const BEFORE = '2026-12-20T12:00:00+09:00';
 const OPEN = '2027-01-10T12:00:00+09:00';
 
@@ -55,9 +59,10 @@ function d1Of(sqlite: DatabaseSync) {
 }
 
 let sqlite: DatabaseSync;
+let db: ReturnType<typeof openMemoryDb>['db'];
 let jar: Map<string, string>;
 beforeEach(() => {
-	sqlite = openMemoryDb().sqlite;
+	({ sqlite, db } = openMemoryDb());
 	sqlite.exec(`INSERT INTO user (id, name, email, created_at, updated_at) VALUES ('op', '運営1', 'o@test.invalid', 0, 0); INSERT INTO invites (code, created_by, created_at) VALUES ('${CODE}', 'op', 0)`);
 	jar = new Map();
 	for (const k of Object.keys(held.env)) delete held.env[k];
@@ -75,6 +80,10 @@ beforeEach(() => {
 		LINE_LOGIN: '1'
 	});
 });
+
+/** 運営が、招待コードを要らなくする・要るようにする */
+const requireInvite = (required: boolean) => setInviteRequired(db, required, 'op', 1);
+const usedCount = (code = CODE) => rows(`SELECT used_count AS n FROM invites WHERE code = '${code}'`)[0].n as number;
 
 const setCookie = (name: string, value: string, options?: { maxAge?: number }) => void (options?.maxAge === 0 ? jar.delete(name) : jar.set(name, value));
 /** 要求1つ。Cookie はブラウザのように持ち越す */
@@ -114,7 +123,8 @@ async function comeBack(provider: 'google' | 'line', authorize: URL, now: string
 	});
 	try {
 		const event = eventOf(`/api/auth/callback/${provider}?code=c&state=${authorize.searchParams.get('state')}`, now);
-		const res = await createAuth(held.env as never).handler(event.request);
+		// 本物と同じ入口（src/hooks.server.ts）を通す
+		const res = await handle({ event: event as never, resolve: async () => new Response('ほかの経路', { status: 500 }) });
 		for (const line of res.headers.getSetCookie()) {
 			const [, name, value] = /^([^=]+)=([^;]*)/.exec(line)!;
 			setCookie(name, decodeURIComponent(value), /max-age=0/i.test(line) ? { maxAge: 0 } : {});
@@ -129,7 +139,7 @@ async function comeBack(provider: 'google' | 'line', authorize: URL, now: string
 const rows = (sql: string) => JSON.parse(JSON.stringify(sqlite.prepare(sql).all()));
 const people = () => rows("SELECT email FROM user WHERE id <> 'op' ORDER BY email").map((r: { email: string }) => r.email);
 const agree = { agree: AGREEMENT_VERSION };
-const page = (now: string, search = '') => load(eventOf(`/login${search}`, now) as never) as Record<string, unknown>;
+const page = async (now: string, search = '') => (await load(eventOf(`/login${search}`, now) as never)) as Record<string, unknown>;
 
 test('基準1：提供元に頼む権限は、使うものだけ（LINE は openid、Google は openid と profile。メールは頼まない）', async () => {
 	const scope = async (p: 'google' | 'line') => ((await press(p, OPEN)) as URL).searchParams.get('scope')?.split(' ').sort();
@@ -138,6 +148,7 @@ test('基準1：提供元に頼む権限は、使うものだけ（LINE は open
 });
 
 test.each(['google', 'line'] as const)('メールも名前も返らなくても、登録、2回目のログインが通り、トークン類は残らない（%s）', async (p) => {
+	await requireInvite(false);
 	const go = async (form = {}) => comeBack(p, (await press(p, OPEN, form)) as URL, OPEN, 'abc123');
 	expect(await go(agree)).toBe('/watashi');
 	expect(await go()).toBe('/watashi');
@@ -148,12 +159,13 @@ test.each(['google', 'line'] as const)('メールも名前も返らなくても�
 });
 
 test('基準3：LINE_LOGIN が "1" のときだけ LINE で入れる。ほかの値と書き忘れでは、ボタンを出さず、送信も、戻ってきた人も断る', async () => {
-	expect(page(OPEN).line).toBe(true);
+	await requireInvite(false);
+	expect((await page(OPEN)).line).toBe(true);
 	const started = (await press('line', OPEN, agree)) as URL;
 	expect(started.host).toBe('access.line.me');
 	for (const value of [undefined, '', '0', 'true', ' 1']) {
 		held.env.LINE_LOGIN = value;
-		expect(page(OPEN).line, String(value)).toBe(false);
+		expect((await page(OPEN)).line, String(value)).toBe(false);
 		expect(await press('line', OPEN, agree), String(value)).toMatchObject({ status: 403, data: { message: ja.login.lineClosed } });
 		expect(((await press('google', OPEN)) as URL).host).toBe('accounts.google.com');
 	}
@@ -177,7 +189,7 @@ test('SIGNUP_CLOSED が "1" なら新しい登録だけを断る。招待コー�
 	expect(await go('new', { ...agree, invite: CODE }, true)).toMatch(/^\/login\?error=signup_closed/);
 	// 同意もコードもなくても、理由は「止めている」
 	expect(await go('new')).toMatch(/^\/login\?error=signup_closed/);
-	expect(rows(`SELECT used_at, used_by FROM invites WHERE code = '${CODE}'`)).toEqual([{ used_at: null, used_by: null }]);
+	expect(usedCount()).toBe(0);
 	expect(await go('old')).toBe('/watashi');
 	expect(people()).toEqual([`google-${keyOf('google', 'old')}@users.invalid`]);
 	// 戻すと、残ったコードで登録できる
@@ -185,15 +197,82 @@ test('SIGNUP_CLOSED が "1" なら新しい登録だけを断る。招待コー�
 	expect(await go('new', { ...agree, invite: CODE })).toBe('/watashi');
 });
 
-test('登録を止めているあいだは、ログインの画面に前もって出す。止めていないときに、止めたときの URL を開いても出さない', () => {
+test('登録を止めているあいだは、ログインの画面に前もって出す。止めていないときに、止めたときの URL を開いても出さない', async () => {
 	for (const value of [undefined, '', '0']) {
 		held.env.SIGNUP_CLOSED = value;
-		expect(page(BEFORE)).toMatchObject({ signupClosed: false, inviteRequired: true });
-		expect(page(BEFORE, '?error=signup_closed').failed).toBe('other');
+		expect(await page(BEFORE)).toMatchObject({ signupClosed: false, inviteRequired: true });
+		expect((await page(BEFORE, '?error=signup_closed')).failed).toBe('other');
 	}
 	held.env.SIGNUP_CLOSED = '1';
-	expect(page(BEFORE)).toMatchObject({ signupClosed: true, inviteRequired: false, failed: null });
-	expect(page(BEFORE, '?error=signup_closed').failed).toBe('closed');
+	expect(await page(BEFORE)).toMatchObject({ signupClosed: true, inviteRequired: false, failed: null });
+	expect((await page(BEFORE, '?error=signup_closed')).failed).toBe('closed');
+});
+
+// Issue #274：1つのコードを決めた人数まで（設計書 docs/spec/274.md）
+describe('Issue #274：招待コードの人数と、要る・要らないの切り替え', () => {
+	const go = async (sub: string, form: Record<string, string> = {}, before?: () => void) => {
+		const to = (await press('google', OPEN, form)) as URL;
+		before?.();
+		return comeBack('google', to, OPEN, sub);
+	};
+	const withCode = { ...agree, invite: CODE };
+
+	test('基準2・4：1月1日を過ぎてもコードが要る。上限の人数まで登録でき、次の人は断る。登録した人はコードなしで入れる', async () => {
+		sqlite.exec('UPDATE invites SET max_uses = 2');
+		expect(await go('a', agree)).toMatch(/^\/login\?error=invite_required/);
+		expect(await go('a', withCode)).toBe('/watashi');
+		expect(await go('b', withCode)).toBe('/watashi');
+		expect(await go('c', withCode)).toMatch(/^\/login\?error=invite_required/);
+		expect(await go('a')).toBe('/watashi');
+		expect(usedCount()).toBe(2);
+		expect(rows('SELECT count(*) AS n, count(DISTINCT user_id) AS u FROM invite_uses')).toEqual([{ n: 2, u: 2 }]);
+		expect(people()).toHaveLength(2);
+	});
+
+	test('基準3：同意がない、コードが止まった、利用者の行を作れないときは、使った人数が増えない', async () => {
+		expect(await go('a', withCode, () => jar.delete('agree'))).toMatch(/^\/login\?error=agreement_required/);
+		expect(usedCount()).toBe(0);
+		const real = held.env.DB;
+		const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const broken = () => {
+			const d1 = d1Of(sqlite);
+			const no = async () => Promise.reject(new Error('D1_ERROR: UNIQUE constraint failed: user.email'));
+			const s = { bind: () => s, all: no, raw: no, run: no };
+			held.env.DB = { ...d1, prepare: (sql: string) => (/insert into "user"/i.test(sql) ? s : d1.prepare(sql)) };
+		};
+		expect(await go('a', withCode, broken)).toMatch(/^\/login\?error=/);
+		quiet.mockRestore();
+		held.env.DB = real;
+		expect(usedCount()).toBe(0);
+		expect(await go('a', withCode, () => sqlite.exec('UPDATE invites SET revoked_at = 1'))).toMatch(/^\/login\?error=invite_required/);
+		sqlite.exec('UPDATE invites SET revoked_at = NULL');
+		expect(await go('a', withCode)).toBe('/watashi');
+		expect(usedCount()).toBe(1);
+	});
+
+	test('基準2：登録したあとの記録に失敗しても、人数は戻さない（登録した人がいるのに減ると、上限を超える）', async () => {
+		const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+		sqlite.exec("CREATE TRIGGER kowasu BEFORE INSERT ON agreements BEGIN SELECT RAISE(ABORT, 'x'); END");
+		await go('a', withCode).then(() => {}, () => {});
+		quiet.mockRestore();
+		expect(people()).toHaveLength(1);
+		expect(usedCount()).toBe(1);
+		// どのコードで登録したかは、同意の記録より先に書く（最初の運営を決める SQL が使う）
+		expect(rows('SELECT code FROM invite_uses')).toEqual([{ code: CODE }]);
+	});
+
+	test('基準5：要らなくすると同意だけで登録でき、送られたコードは見ない。また要るようにすると断る', async () => {
+		expect(await page(OPEN)).toMatchObject({ inviteRequired: true });
+		await requireInvite(false);
+		expect(await page(OPEN)).toMatchObject({ inviteRequired: false });
+		expect(await go('a', { ...agree, invite: CODE })).toBe('/watashi');
+		expect(usedCount()).toBe(0);
+		// お約束への同意は、要らないあいだも要る
+		expect(await go('b')).toMatch(/^\/login\?error=agreement_required/);
+		// 要らないあいだに始めた人も、戻ったときの設定で決まる
+		expect(await go('b', agree, () => sqlite.exec("INSERT INTO invite_requirement_logs (required, actor_user_id, created_at) VALUES (1, 'op', 2)"))).toMatch(/^\/login\?error=invite_required/);
+		expect(people()).toHaveLength(1);
+	});
 });
 
 // Issue #203：DB が失敗したときの記録（設計書 docs/spec/203.md の4）。Better Auth は、失敗をそのまま console に渡す
@@ -201,7 +280,8 @@ describe('DB が失敗しても、記録に値を残さない', () => {
 	const METHODS = ['error', 'warn', 'log', 'info', 'debug'] as const;
 	const original = Object.fromEntries(METHODS.map((m) => [m, console[m]]));
 	let shown: string[];
-	beforeEach(() => {
+	beforeEach(async () => {
+		await requireInvite(false);
 		shown = [];
 		for (const m of METHODS) console[m] = (...a: unknown[]) => void shown.push(a.map((x) => (x instanceof Error ? `${x.stack} ${JSON.stringify(x)}` : inspect(x, { depth: 6 }))).join(' '));
 	});
@@ -272,6 +352,7 @@ describe('DB が失敗しても、記録に値を残さない', () => {
 });
 
 describe('Issue #254：DB が流出しても、ログインや本人の特定に使えない', () => {
+	beforeEach(async () => void (await requireInvite(false)));
 	/** DB の全部の表の、全部の文字の値 */
 	const everyText = () => {
 		const tables = rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").map((t: { name: string }) => t.name) as string[];

@@ -1,16 +1,12 @@
-// 招待コード（設計書 docs/spec/199.md 決めたこと1・4）。作るのと確かめるのを、この1つの決まりでそろえる
-
-/** 招待コードなしで登録できるようになる時刻（2027-01-01 0:00 JST。Issue #235）。環境変数にはしない */
-export const OPEN_AT = Date.parse('2027-01-01T00:00:00+09:00');
-
-/** 新規登録に招待コードが要るか。一般公開より前だけ */
-export const inviteRequired = (now: number): boolean => now < OPEN_AT;
+// 招待コード（設計書 docs/spec/199.md 決めたこと1、docs/spec/274.md）。作るのと確かめるのを、この1つの決まりでそろえる
 
 /** 使う文字（紛らわしい 0・O・1・I を除いた32文字） */
 export const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const INVITE_LENGTH = 12;
 /** 1回に作れる数 */
 export const INVITE_BATCH_MAX = 20;
+/** 1つのコードで登録できる人数の上限（Issue #274。表の CHECK と同じ） */
+export const INVITE_USES_MAX = 1000;
 
 const INVITE_PATTERN = /^[A-HJ-NP-Z2-9]{12}$/;
 
@@ -34,5 +30,13 @@ export function isInviteCode(code: string): boolean {
 export function parseInviteCount(raw: string): number | null {
 	const t = raw.trim();
 	if (!/^[1-9]\d?$/.test(t) || Number(t) > INVITE_BATCH_MAX) return null;
+	return Number(t);
+}
+
+/** 1つのコードで登録できる人数（1〜1000 の整数）。何も入れなければ1。違えば null */
+export function parseInviteMax(raw: string | null): number | null {
+	const t = (raw ?? '').trim();
+	if (!t) return 1;
+	if (!/^[1-9]\d{0,3}$/.test(t) || Number(t) > INVITE_USES_MAX) return null;
 	return Number(t);
 }

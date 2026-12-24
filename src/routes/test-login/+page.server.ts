@@ -9,10 +9,10 @@ import * as schema from '#lib/db/schema.ts';
 import { AGREEMENT_VERSION } from '#lib/domain/agreement.ts';
 import { safeNext } from '#lib/domain/auth.ts';
 import { recordAgreement } from '#lib/server/agreements.ts';
-import { authOptions } from '#lib/server/auth.ts';
+import { authOptions, withInviteRelease } from '#lib/server/auth.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ url, cookies }) => {
+export const load: PageServerLoad = async ({ url, cookies, locals }) => {
 	// 動く条件は2つとも：TEST_LOGIN が "1"、要求のホストが localhost か 127.0.0.1
 	if (env.TEST_LOGIN !== '1' || !['localhost', '127.0.0.1'].includes(url.hostname)) error(404);
 	const name = url.searchParams.get('name') ?? '';
@@ -41,9 +41,9 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 	const createdAt = new Date(Date.now() - Number(days) * 24 * 60 * 60 * 1000);
 	let userId = found?.id;
 	if (!userId && signup) {
-		// hook が招待コードを確かめて使い切る。断ったら、本物の提供元から戻ったときと同じ画面へ
+		// hook が招待コードを確かめて1人分を使う。断ったら、本物の提供元から戻ったときと同じ画面へ
 		try {
-			userId = (await test.saveUser({ id: crypto.randomUUID(), email, name, emailVerified: false, createdAt, updatedAt: createdAt })).id;
+			userId = (await withInviteRelease(env, locals, () => test.saveUser({ id: crypto.randomUUID(), email, name, emailVerified: false, createdAt, updatedAt: createdAt }))).id;
 		} catch (e) {
 			const code = (e as { body?: { code?: unknown } } | null)?.body?.code;
 			if (code === 'invite_required' || code === 'agreement_required' || code === 'signup_closed') redirect(303, `/login?error=${code}`);

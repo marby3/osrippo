@@ -16,7 +16,7 @@ Issue #190 の決めたこと8のうち、コードでやるものを確かめ�
 
 | 操作 | 送信先 | Turnstile | レート制限 | テスト |
 | --- | --- | --- | --- | --- |
-| 登録（ログイン） | `/login?/google`・`?/line` | あり | なし（下の「残っていること」）。2026年12月31日までは、新規登録に使っていない招待コードが要る（1つのコードで1人。運営が `/kanri` で作る。Issue #199） | `kadai.spec.ts`、`shotai.spec.ts`、`src/lib/db/invites.test.ts` |
+| 登録（ログイン） | `/login?/google`・`?/line` | あり | なし（下の「残っていること」）。新規登録には、人数の残っている招待コードが要る（1つのコードで1〜1000人。運営が `/kanri` で作り、要らなくする切り替えもできる。Issue #199・#274） | `kadai.spec.ts`、`shotai.spec.ts`、`src/lib/db/invites.test.ts` |
 | 問い合わせの窓口（ログインなし・国外からも使える。Issue #231） | `/toiawase` | あり | 1回線24時間に5件、全体で200件（削除依頼は全体に数えない）。`CONTACT_LIMITS`（`src/lib/domain/contact.ts`） | `toiawase.spec.ts`、`src/lib/db/contact.test.ts` |
 | 課題 | `/kadai/kaku` | あり | `post-account`・`post-new`・`post-ip` | `kadai.spec.ts`、`kaiki.spec.ts` |
 | 解決策 | `/kadai/[id]/kaiketsu/kaku` | あり | `solution-account`・`solution-new`・`solution-ip` | `kaiketsu.spec.ts` |
@@ -60,5 +60,5 @@ Issue #190 の決めたこと8のうち、コードでやるものを確かめ�
 
 ## 残っていること
 
-- **ログインのレート制限**：いまは国の確認と Turnstile だけです。2026年12月31日までは招待コード（#199）で新規登録を絞っていますが、2027年1月1日からは要りません（#235）。それまでに、Cloudflare の WAF で回線ごとの上限をかけるかを決めます。
+- **ログインのレート制限**：いまは国の確認と Turnstile だけです。新規登録は招待コード（#199・#274）で絞っています。運営が招待コードを要らなくする前に、Cloudflare の WAF で回線ごとの上限をかけるかを決めます。
 - **上限を確かめるテストがないもの**：出し直しと統合案を作るときの `bill-draft-*`。下書きを作るときの `bill-draft-*` は `houan.spec.ts` で確かめていて、同じ判定を使います。

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// ログインのはじめての方への説明の図（Issue #225）：登録の3つの手順。招待コードが要らなくなると2つ（Issue #235）
+	// ログインのはじめての方への説明の図（Issue #225）：登録の3つの手順。招待コードが要らなくなると2つ（Issue #274）
 	import { ja } from '#lib/copy/ja.ts';
 	import Figure from './Figure.svelte';
 	import NodeRow from './NodeRow.svelte';

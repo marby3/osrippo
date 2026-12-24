@@ -1,7 +1,7 @@
 // 本番の設定（wrangler.jsonc の env.production）が、出してよい形かを見る（設計書 docs/spec/203.md の4）。
 // env.production の build.command から呼ばれるので、手で wrangler deploy を流しても、仮の値のままなら止まる
 import ts from 'typescript';
-import { OPEN_AT } from '../domain/invites';
+import { LAUNCH_START } from '../domain/launch';
 import { noindexUntil } from '../server/robots';
 import { SECRET_NAMES } from './secrets';
 
@@ -35,7 +35,7 @@ type Env = {
 /** 一般公開の前は、公開の時刻ちょうどだけ（打ち間違いで、早く載ることも、公開のあとも載らないこともないように）。公開のあとは、いま載る値なら何でもよい */
 function badNoindex(value: string | undefined, now: number): boolean {
 	const until = noindexUntil(value);
-	return until === null || (now < OPEN_AT ? until !== OPEN_AT : until > now);
+	return until === null || (now < LAUNCH_START ? until !== LAUNCH_START : until > now);
 }
 
 /** 出してはいけない理由（なければ空） */

@@ -160,7 +160,9 @@ function world(kind: Kind): World {
 	insert('toben_want_logs', { question_id: question, user_id: U, ip_hash: `ip-${U}`, op: 'add', created_at: 1 });
 	insert('toben_reports', { target_kind: 'question', target_id: question, user_id: U, reason: 'other', note: '私の書いた文', counted: 1, created_at: 1 });
 	insert('toben_moderation_logs', { event_id: past, target_kind: 'question', target_id: question, action: 'hide', actor: 'operator', actor_user_id: U, created_at: 1 });
-	insert('invites', { code: 'AAAABBBBCCCC', created_by: U, created_at: 1, used_by: U, used_at: 1 });
+	insert('invites', { code: 'AAAABBBBCCCC', created_by: U, created_at: 1, used_count: 1 });
+	insert('invite_uses', { user_id: U, code: 'AAAABBBBCCCC', used_at: 1 });
+	insert('invite_requirement_logs', { required: 0, actor_user_id: U, created_at: 1 });
 	insert('agreements', { user_id: U, version: 'v1', agreed_at: 1 });
 	return { sqlite, db };
 }
