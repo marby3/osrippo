@@ -4,7 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { sessionDays } from '../src/lib/domain/session';
 
 /** 図を足す画面 */
-const PAGES = ['/asobikata', '/asobikata/2', '/asobikata/3', '/houan/kakikata', '/yakusoku'];
+const PAGES = ['/asobikata', '/asobikata/2', '/asobikata/3', '/asobikata/4', '/asobikata/5', '/houan/kakikata', '/yakusoku'];
 /** 図は data-figure の付いた figure */
 const figures = (page: Page) => page.locator('main figure[data-figure]');
 const box = async (l: Locator) => {
@@ -19,10 +19,9 @@ async function expectInOrder(l: Locator, words: string[]) {
 	expect([...at].sort((a, b) => a - b), `${words.join('・')} の順`).toEqual(at);
 }
 
-test('基準1：遊び方の3つの段に、見出しと文のあいだに図が1つずつある', async ({ page }) => {
-	const d = sessionDays();
-	const firstLine = ['暮らしの中で', '課題と解決策をもとに', `${d.vote}日から採決です`];
-	for (const [i, path] of ['/asobikata', '/asobikata/2', '/asobikata/3'].entries()) {
+test('基準1：遊び方の5つのステップに、見出しと文のあいだに図が1つずつある', async ({ page }) => {
+	const firstLine = ['参加者が議員のように', '暮らしの中で', '解決策をもとに', '分からないところや', 'くじで選ばれた法案'];
+	for (const [i, path] of PAGES.slice(0, 5).entries()) {
 		await page.goto(path);
 		await expect(figures(page), path).toHaveCount(1);
 		const figure = figures(page);
@@ -34,16 +33,20 @@ test('基準1：遊び方の3つの段に、見出しと文のあいだに図が
 	}
 
 	await page.goto('/asobikata');
-	await expectInOrder(figures(page), ['課題', 'わかる', '解決策']);
+	await expectInOrder(figures(page), ['困りごと', '法案', '話し合い', '投票']);
 
 	await page.goto('/asobikata/2');
-	await expectInOrder(figures(page), ['発議', '質疑', '採決']);
-	// この段（1日〜質疑の終わり）が目立つ：発議と質疑
-	await expect(figures(page).locator('[data-current]')).toHaveCount(2);
-	await expect(figures(page).locator('[data-current]').nth(0)).toContainText('発議');
-	await expect(figures(page).locator('[data-current]').nth(1)).toContainText('質疑');
+	await expectInOrder(figures(page), ['課題', 'わかる', '解決策']);
 
-	await page.goto('/asobikata/3');
+	// 説明している時期だけが目立つ：3 は発議、4 は質疑
+	for (const [path, name] of [['/asobikata/3', '発議'], ['/asobikata/4', '質疑']]) {
+		await page.goto(path);
+		await expectInOrder(figures(page), ['発議', '質疑', '採決']);
+		await expect(figures(page).locator('[data-current]')).toHaveCount(1);
+		await expect(figures(page).locator('[data-current]')).toContainText(name);
+	}
+
+	await page.goto('/asobikata/5');
 	const ifLane = figures(page).locator('[data-lane="if"]');
 	const realLane = figures(page).locator('[data-lane="real"]');
 	await expect(ifLane).toContainText('IF法律');
@@ -177,10 +180,10 @@ test('基準6：図の文字は画像にせず、文言は ja.ts に置く。図
 });
 
 test('基準7：目立たせるところは色のほかでも示し、改正の図は取り消し線と「−」、下線と「＋」', async ({ page }) => {
-	await page.goto('/asobikata/2');
+	await page.goto('/asobikata/3');
 	const segments = figures(page).locator('[data-segment]');
 	await expect(segments).toHaveCount(3);
-	await expect(figures(page)).toContainText('この段');
+	await expect(figures(page)).toContainText('ステップ3でやること');
 	for (let i = 0; i < 3; i++) {
 		const s = segments.nth(i);
 		const current = (await s.getAttribute('data-current')) !== null;
@@ -245,10 +248,11 @@ test('基準9：図の日付は会期の決まりの値から作り、本文と�
 	const d = sessionDays();
 	const days = [`1〜${d.proposeUntil}日`, `${d.deliberation}〜${d.discussUntil}日`, `${d.vote}日〜月末`];
 
-	await page.goto('/asobikata/2');
+	await page.goto('/asobikata/3');
 	await expectInOrder(figures(page), days);
 	await expect(page.getByRole('main')).toContainText(`毎月${d.proposeUntil}日まで`);
-	await expect(page.getByRole('main')).toContainText(`毎月1日〜${d.discussUntil}日`);
+	await page.goto('/asobikata/4');
+	await expect(page.getByRole('main')).toContainText(`毎月${d.deliberation}日〜${d.discussUntil}日`);
 
 	await page.goto('/houan/kakikata');
 	const flow = page.locator('#nagare figure[data-figure]');

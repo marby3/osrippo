@@ -3,7 +3,7 @@
 	let { title, fictional, note }: { title: string; fictional: string; note?: string } = $props();
 </script>
 
-<div class="if" data-lane="if">
+<div class="if" data-lane="if" data-box>
 	<span class="tag">{fictional}</span>
 	<span class="title">{title}</span>
 	{#if note}<span class="note">{note}</span>{/if}
@@ -15,6 +15,8 @@
 		flex-direction: column;
 		gap: 0.25rem;
 		align-items: center;
+		justify-content: center;
+		box-sizing: border-box;
 		padding: 0.625rem 0.5rem;
 		border-radius: var(--radius-m);
 		background-image: var(--pattern-if);

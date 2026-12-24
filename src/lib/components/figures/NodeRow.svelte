@@ -9,10 +9,10 @@
 </script>
 
 <div class="box" class:stack>
-	<div class="row" class:gapped={!arrows}>
+	<div class="row" class:gapped={!arrows} data-boxes>
 		{#each nodes as node, i (node.title)}
 			{#if arrows && i > 0}<span class="sep"><Arrow /></span>{/if}
-			<div class="node">
+			<div class="node" data-box>
 				<span class="mark">
 					{#if numbered}<span class="num">{i + 1}</span>{/if}
 					<FigureIcon name={node.icon} />

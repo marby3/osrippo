@@ -90,6 +90,21 @@ const CONTACT_ADDRESS = 'contact@os-rippo.jp';
 /** ログインに使うサービスの名前 */
 const PROVIDER_NAMES = { google: 'Google', line: 'LINE' } as const;
 
+/** 遊び方の文に出す、決まりの値 */
+type GuideRules = {
+	proposeUntil: number;
+	deliberation: number;
+	discussUntil: number;
+	vote: number;
+	waitDays: number;
+	launchWaitDays: number;
+	percent: number;
+	min: number;
+	assignments: number;
+	quorumPercent: number;
+	quorumMin: number;
+};
+
 export const ja = {
 	siteName: 'オープンソース立法府',
 	/** 見つからないページと、失敗したときの画面（Issue #287、設計書 docs/spec/287.md）。番号だけで決め、失敗の中身は出さない */
@@ -497,34 +512,53 @@ export const ja = {
 	},
 	/** はじめての方へ：遊び方（Issue #131）。中学生でも読める言葉で。日付は会期の決まりの値から渡す */
 	asobikata: {
-		entry: 'はじめての方へ：遊び方（3分）',
+		entry: 'はじめての方へ：遊び方（5分）',
 		/** 法案の書き方のページの冒頭から戻るリンク */
 		back: 'はじめての方へ：遊び方',
-		pageTitle: (n: number) => `遊び方（${n} / 3）｜オープンソース立法府`,
-		stepsLabel: '遊び方の段',
-		pager: '前後の段へ',
-		stepCount: (n: number) => `ステップ ${n} / 3`,
+		pageTitle: (n: number) => `遊び方（${n} / 5）｜オープンソース立法府`,
+		stepsLabel: '遊び方のステップ',
+		pager: '前後のステップへ',
+		stepCount: (n: number) => `ステップ ${n} / 5`,
 		prev: '前へ',
 		next: '次へ',
 		home: 'ホームへ',
-		steps: (d: { proposeUntil: number; deliberation: number; discussUntil: number; vote: number }) => [
+		/** 文は Issue #294 で確かめたもの。label は進み具合の棒の下の短い名前。launch は公開月か（Issue #228） */
+		steps: (d: GuideRules, launch: boolean) => [
 			{
+				label: 'はじめに',
+				title: 'どんなゲーム？',
+				when: null,
+				body: [
+					'参加者が議員のように法案を書き、話し合い、投票して、架空の法律を変えていくゲームです。',
+					'変わるのは「IF法律」です。いまの日本の法律をもとにした、「もしも」の法律です。現実の法律は変わりません。',
+					'1か月でひと回りします。毎月1日に始まり、月末に投票が終わります。',
+					'読むだけなら登録はいりません。法律の知識がなくても、困りごとを書くところから参加できます。'
+				],
+				links: []
+			},
+			{
+				label: '困りごと',
 				title: '困りごとを出す',
 				when: 'いつでも',
 				body: [
-					'暮らしの中で「これはおかしい」「こまっている」と思うことを、課題として書きます。',
-					'同じことでこまっている課題があれば、「わかる」を押します。',
-					'どうすればよくなるか思いついたら、解決策として書きます。'
+					'暮らしの中で「これはおかしい」「困っている」と思うことを、「課題」として書きます。だれが、どんなときに困るかを書くと伝わります。',
+					'例：「ネットの定期購入をやめたいのに、電話がつながらない」',
+					'同じことで困っている課題を見つけたら、「わかる」を押します。',
+					'よくする方法を思いついたら、「解決策」を書きます。ふつうの文章でかまいません。'
 				],
 				links: [{ href: '/kadai', label: '課題を見る' }]
 			},
 			{
-				title: '法案にして話し合う',
-				when: `毎月1日〜${d.discussUntil}日`,
+				label: '法案',
+				title: '法案を書いて、賛同を集める',
+				when: `毎月${d.proposeUntil}日まで`,
 				body: [
-					'課題と解決策をもとに、法律をどう変えるかを法案に書きます。',
-					`賛同を集めて発議します（毎月${d.proposeUntil}日まで）。`,
-					`${d.deliberation}日からは質疑です。わからないところを質問したり、直す案（修正案）を出したりします。`
+					'解決策をもとに、法律のどこをどう変えるかを書いたものが「法案」です。',
+					launch
+						? `1月は、登録から${d.launchWaitDays}日たつと法案を書けます（2月からは、登録から${d.waitDays}日たってからです）。`
+						: `法案を書けるのは、登録から${d.waitDays}日たってからです。`,
+					`今月の参加者の${d.percent}%（最低${d.min}人）が賛同すると、正式に提出できます。これを「発議」といいます。`,
+					'自分で書かなくても、よいと思う法案に賛同して応援できます。'
 				],
 				links: [
 					{ href: '/houan', label: '法案を見る' },
@@ -532,11 +566,28 @@ export const ja = {
 				]
 			},
 			{
+				label: '質問',
+				title: '質問して、法案をよくする',
+				when: `毎月${d.deliberation}日〜${d.discussUntil}日`,
+				body: [
+					'法案の分からないところや心配なところを質問します。これを「質疑」といいます。法案を出した人たちが答えます。',
+					'「ここをこう直したほうがよい」と思ったら、修正案を出せます。',
+					'反対の立場でも、筋が通っていると思った意見は評価できます。'
+				],
+				links: []
+			},
+			{
+				label: '投票',
 				title: '投票して決める',
 				when: `毎月${d.vote}日〜月末`,
 				body: [
-					`${d.vote}日から採決です。くじで選ばれた法案（3本まで）にすべて投票すると、あなたの票が数えた票になります。`,
-					'可決した法案は、IF法律になります。IF法律は、みんなで作る「もしも」の法律で、現実の法律は変わりません。'
+					`くじで選ばれた法案（${d.assignments}本まで）に、賛成・反対・棄権で投票します。選ばれた法案すべてに投票すると、あなたの票が結果に数えられます。`,
+					launch
+						? `1月は、1月${d.discussUntil}日までに登録して、投稿や賛同などをした人の票が、結果に数えられます。`
+						: '結果に数えられるのは、前の月までに登録して、投稿や賛同などをした人の票です。',
+					'途中の票数は見えません。月が変わると結果が出ます。',
+					`賛成が反対より多ければ可決です。可決した法案は、IF法律になります。投票した人が足りないとき（今月の参加者の${d.quorumPercent}%、最低${d.quorumMin}人）は、廃案になります。`,
+					'まずは、課題を読んで「わかる」を押すところから始めましょう。'
 				],
 				links: [{ href: '/saiketsu', label: '採決を見る' }]
 			}
@@ -547,7 +598,17 @@ export const ja = {
 	 * label は読み上げ用の説明。日付は会期の決まりの値から渡す
 	 */
 	figures: {
-		/** 遊び方 1 / 3 */
+		/** 遊び方 1 / 5 */
+		game: {
+			label: '図：困りごとを出し、法案を書き、話し合い、投票して決めます。1か月でひと回りします。',
+			nodes: [
+				{ icon: 'issue', title: '困りごと', caption: '課題を出す' },
+				{ icon: 'draft', title: '法案', caption: '変え方を書く' },
+				{ icon: 'talk', title: '話し合い', caption: '質問して直す' },
+				{ icon: 'vote', title: '投票', caption: 'みんなで決める' }
+			] as const
+		},
+		/** 遊び方 2 / 5 */
 		issue: {
 			label: '図：課題を書くと、同じことでこまっている人が「わかる」を押し、よくする案が解決策としてつながります。',
 			nodes: [
@@ -556,19 +617,19 @@ export const ja = {
 				{ icon: 'solution', title: '解決策', caption: 'よくする案を書く' }
 			] as const
 		},
-		/** 遊び方 2 / 3 の会期の帯。法案の書き方の流れの図でも使う */
+		/** 遊び方 3 / 5・4 / 5 の会期の帯。法案の書き方の流れの図でも使う */
 		session: {
-			label: (d: { proposeUntil: number; deliberation: number; discussUntil: number; vote: number }) =>
-				`図：1か月の会期。発議は毎月1日〜${d.proposeUntil}日、質疑は${d.deliberation}日〜${d.discussUntil}日、採決は${d.vote}日〜月末。この段は、発議と質疑です。`,
+			label: (d: { proposeUntil: number; deliberation: number; discussUntil: number; vote: number }, step: number, name: string) =>
+				`図：1か月の会期。発議は毎月1日〜${d.proposeUntil}日、質疑は${d.deliberation}日〜${d.discussUntil}日、採決は${d.vote}日〜月末。ステップ${step}でやることは、${name}です。`,
 			heading: '1か月の会期（毎月くり返す）',
 			segments: (d: { proposeUntil: number; deliberation: number; discussUntil: number; vote: number }) => [
 				{ title: '発議', days: `1〜${d.proposeUntil}日` },
 				{ title: '質疑', days: `${d.deliberation}〜${d.discussUntil}日` },
 				{ title: '採決', days: `${d.vote}日〜月末` }
 			],
-			here: 'この段'
+			here: (step: number) => `ステップ${step}でやること`
 		},
-		/** 遊び方 3 / 3 */
+		/** 遊び方 5 / 5 */
 		ifWorld: {
 			label: '図：可決した法案は、IF法律を変えます。IF法律は架空の法律で、現実の法律は変わりません。',
 			passed: '可決した法案',

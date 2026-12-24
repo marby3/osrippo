@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 遊び方 3 / 3 の図（Issue #225）：可決 → IF世界の法律は変わる／現実の法律は変わらない（2本の道）
+	// 遊び方 5 / 5 の図（Issue #225）：可決 → IF世界の法律は変わる／現実の法律は変わらない（2本の道）
 	import { ja } from '#lib/copy/ja.ts';
 	import Arrow from './Arrow.svelte';
 	import Figure from './Figure.svelte';
@@ -14,18 +14,20 @@
 		<span class="icon"><FigureIcon name="vote" /></span>
 		<span>{t.passed}</span>
 	</div>
-	<div class="lanes">
+	<div class="lanes" data-boxes>
 		<div class="lane">
-			<Arrow down />
+			<span class="way" data-lane-mark><Arrow down /></span>
 			<IfLaw title={t.ifLaw} fictional={t.fictional} note={t.changes} />
 		</div>
 		<div class="lane">
 			<!-- 現実の側は、点線の道の先に×（届かない） -->
-			<svg class="blocked" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-				<path class="road" d="M12 1v9" />
-				<path d="M8 13l8 8M16 13l-8 8" />
-			</svg>
-			<div class="real" data-lane="real">
+			<span class="way" data-lane-mark>
+				<svg class="blocked" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+					<path class="road" d="M12 2v7" />
+					<path d="M7 12l10 10M17 12L7 22" />
+				</svg>
+			</span>
+			<div class="real" data-lane="real" data-box>
 				<span class="title">{t.realLaw}</span>
 				<span class="note">{t.unchanged}</span>
 			</div>
@@ -55,24 +57,26 @@
 
 	.lanes {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 0.75rem;
 	}
 
+	/* 2つの箱は同じ大きさ（Issue #294）。上の印は決まった高さ、残りを箱が埋める */
 	.lane {
-		display: flex;
-		flex-direction: column;
+		display: grid;
+		grid-template-rows: 1.5rem 1fr;
 		gap: 0.375rem;
-		align-items: stretch;
 		padding-top: 0.375rem;
 	}
 
-	.lane > :global(.arrow),
-	.blocked {
-		align-self: center;
+	.way {
+		justify-self: center;
+		width: 1.5rem;
+		height: 1.5rem;
 	}
 
 	.blocked {
+		display: block;
 		width: 1.5rem;
 		height: 1.5rem;
 		color: var(--color-text-sub);
@@ -84,7 +88,8 @@
 		stroke-dasharray: 2 3;
 	}
 
-	.lane :global(.arrow) {
+	.way :global(.arrow) {
+		display: block;
 		width: 1.5rem;
 		height: 1.5rem;
 	}
@@ -94,6 +99,8 @@
 		flex-direction: column;
 		gap: 0.25rem;
 		align-items: center;
+		justify-content: center;
+		box-sizing: border-box;
 		padding: 0.625rem 0.5rem;
 		border: 2px solid var(--color-input-border);
 		border-radius: var(--radius-m);

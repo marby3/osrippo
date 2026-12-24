@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export type IconName = 'issue' | 'support' | 'solution' | 'draft' | 'game' | 'open' | 'person' | 'vote' | 'calendar' | 'amend' | 'repeal' | 'enact';
+	export type IconName = 'issue' | 'support' | 'solution' | 'draft' | 'game' | 'open' | 'person' | 'vote' | 'calendar' | 'amend' | 'repeal' | 'enact' | 'talk';
 </script>
 
 <script lang="ts">
@@ -28,6 +28,10 @@
 		<!-- 投票箱 -->
 		<path d="M3.5 12h17v8.5h-17z" />
 		<path d="M8.5 12V4h7v8M10.5 8l1.2 1.2L14 6.8" />
+	{:else if name === 'talk'}
+		<!-- 2つの吹き出し -->
+		<path d="M3.5 4h11v8H8l-4.5 3.5z" />
+		<path d="M17 9h3.5v11.5L16.5 17H10v-2.5" />
 	{:else if name === 'game'}
 		<!-- さいころ -->
 		<rect x="4" y="4" width="16" height="16" rx="3" />

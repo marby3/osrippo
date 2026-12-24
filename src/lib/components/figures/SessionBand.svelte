@@ -1,26 +1,25 @@
 <script lang="ts">
-	// 1か月の会期の帯（Issue #225）。区切りはホームの会期の帯と同じ 2:1:1。
-	// current を渡すと、その区切りを色のほかに太字・塗り・「この段」で示し、ほかは点線にする。渡さなければ、どれも同じ実線。
+	// 1か月の会期の帯（Issue #225）。3つの箱は同じ幅にし、長さの違いは日付の文字で示す（Issue #294）。
+	// current を渡すと、その区切りを色のほかに太字・塗り・上の文（note）で示し、ほかは点線にする。渡さなければ、どれも同じ実線。
 	// notes は、区切りの順に添えるひとこと（空なら出さない。Issue #280）
 	import { ja } from '#lib/copy/ja.ts';
 	import FigureIcon from './FigureIcon.svelte';
 
 	type Days = { proposeUntil: number; deliberation: number; discussUntil: number; vote: number };
-	let { days, current = [], heading = true, notes = [] }: { days: Days; current?: number[]; heading?: boolean; notes?: string[] } = $props();
+	let { days, current = null, heading = true, notes = [] }: { days: Days; current?: { index: number; note: string } | null; heading?: boolean; notes?: string[] } = $props();
 	const t = ja.figures.session;
 	const segments = $derived(t.segments(days));
-	/** 「この段」の括りが、どの列からどの列までか（current は続いた区切り）。全部が current なら括らない */
-	const span = $derived(current.length && current.length < segments.length ? `${Math.min(...current) + 1} / ${Math.max(...current) + 2}` : null);
 </script>
 
 {#if heading}<p class="heading"><FigureIcon name="calendar" />{t.heading}</p>{/if}
-<div class="band" class:marked={current.length > 0}>
-	{#if span}<span class="here" style:grid-column={span}>{t.here}</span>{/if}
+<div class="band" class:marked={current !== null} data-boxes>
+	{#if current}<span class="here" style:grid-column={current.index + 1}>{current.note}</span>{/if}
 	{#each segments as s, i (s.title)}
-		<div class="segment" data-segment data-current={current.includes(i) ? '' : undefined} style:grid-column={i + 1}>
+		<div class="segment" data-segment data-box data-current={current?.index === i ? '' : undefined} style:grid-column={i + 1}>
 			<span class="title">{s.title}</span>
-			{#if notes[i]}<span>{notes[i]}</span>{/if}
 			<span class="days">{s.days}</span>
+			<!-- ひとことは最後に置き、名前と日付の高さを3つの箱でそろえる -->
+			{#if notes[i]}<span>{notes[i]}</span>{/if}
 		</div>
 	{/each}
 </div>
@@ -37,18 +36,20 @@
 
 	.band {
 		display: grid;
-		grid-template-columns: 2fr 1fr 1fr;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 0.25rem;
 	}
 
-	/* 「この段」の括り：帯の上に、括る区切りの幅で線と文字 */
+	/* 目立たせる区切りの上に、線と文 */
 	.here {
 		grid-row: 1;
+		align-self: end;
 		padding-bottom: 0.125rem;
 		border-bottom: 3px solid var(--color-base);
 		color: var(--color-base);
 		font-weight: bold;
 		text-align: center;
+		text-wrap: balance;
 	}
 
 	.segment {
