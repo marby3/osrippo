@@ -124,32 +124,34 @@
 	{#if data.toc.length}<LawToc items={data.toc} />{/if}
 	<LazyArticles articles={data.articles}>
 	{#each data.articles as article (`${data.law.id} ${article.num}`)}
-		{#if article.band}<h2 class="band">{ja.law.band(article.band)}</h2>{/if}
-		<article id="jo-{article.num}" class="lazy" aria-labelledby="article-{article.num}" class:selected={openNum === article.num}>
-			<h3><span id="article-{article.num}">{article.label}</span><span class="caption">{article.caption}</span></h3>
-			<LawParagraphs paragraphs={article.paragraphs} />
-			<p class="amended">
+		<article id="jo-{article.num}" class="lazy" aria-labelledby="article-{article.num}">
+			{#if article.band}<h2 class="band">{ja.law.band(article.band)}</h2>{/if}
+			<div class="jo" class:selected={openNum === article.num}>
+				<h3><span id="article-{article.num}">{article.label}</span><span class="caption">{article.caption}</span></h3>
+				<LawParagraphs paragraphs={article.paragraphs} />
+				<p class="amended">
+					{#if article.lastAmended}
+						<strong>{ja.law.amended(article.lastAmended, fullYears(article.lastAmended, data.today))}</strong>
+					{:else if article.enacted}
+						{ja.law.enacted(article.enacted, fullYears(article.enacted, data.today))}
+					{:else}
+						{ja.law.unchangedSinceBaseline}
+					{/if}
+				</p>
 				{#if article.lastAmended}
-					<strong>{ja.law.amended(article.lastAmended, fullYears(article.lastAmended, data.today))}</strong>
-				{:else if article.enacted}
-					{ja.law.enacted(article.enacted, fullYears(article.enacted, data.today))}
-				{:else}
-					{ja.law.unchangedSinceBaseline}
+					<button
+						class="open"
+						aria-expanded={openNum === article.num}
+						aria-controls={openNum === article.num ? 'record' : undefined}
+						onclick={() => toggle(article.num)}
+					>
+						{ja.law.openRecord}
+					</button>
+					{#if !wide && openNum === article.num}
+						{#if record}{@render recordPanel(record)}{:else if failed}<p role="alert">{ja.law.recordFailed}</p>{/if}
+					{/if}
 				{/if}
-			</p>
-			{#if article.lastAmended}
-				<button
-					class="open"
-					aria-expanded={openNum === article.num}
-					aria-controls={openNum === article.num ? 'record' : undefined}
-					onclick={() => toggle(article.num)}
-				>
-					{ja.law.openRecord}
-				</button>
-				{#if !wide && openNum === article.num}
-					{#if record}{@render recordPanel(record)}{:else if failed}<p role="alert">{ja.law.recordFailed}</p>{/if}
-				{/if}
-			{/if}
+			</div>
 		</article>
 	{/each}
 	</LazyArticles>
@@ -256,10 +258,6 @@
 		font-weight: bold;
 	}
 
-	article {
-		scroll-margin-top: 1rem;
-	}
-
 	/* 開くと「⌄」が上を向く */
 	.open::after {
 		content: '⌄';
@@ -356,7 +354,7 @@
 		.layout > aside {
 			grid-area: 1 / 3 / span 2;
 			position: sticky;
-			top: 1rem;
+			top: calc(var(--stuck) + 1rem);
 		}
 
 		.record {
@@ -364,7 +362,7 @@
 		}
 
 		/* 右の欄に記録を出している条を枠で示す */
-		article.selected {
+		.selected {
 			border: 2px solid var(--color-base);
 			border-radius: var(--radius-l);
 			padding: 0 1rem 1rem;

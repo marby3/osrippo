@@ -52,11 +52,13 @@ test('#229：長い法律は残りをあとから描く。条へのリンクの�
 type Place = { id: string | null; top: number };
 const reading = (page: Page): Promise<Place> =>
 	page.evaluate(() => {
-		const article = [...document.querySelectorAll('article')].filter((a) => a.getBoundingClientRect().top <= 17).at(-1);
+		const article = [...document.querySelectorAll('article')].filter((a) => a.getBoundingClientRect().top <= parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 17).at(-1);
 		return article ? { id: article.id, top: article.getBoundingClientRect().top } : { id: null, top: scrollY };
 	});
 const TOP: Place = { id: null, top: 0 };
-const head = (num: number): Place => ({ id: `jo-${num}`, top: 16 });
+/** 上に残るヘッダー（下の線 1px を含む）の下に、余白 16px。スマホは 56px、PC は 64px */
+const landing = (page: Page) => (page.viewportSize()!.width < 1024 ? 57 : 65) + 16;
+const head = (page: Page, num: number): Place => ({ id: `jo-${num}`, top: landing(page) });
 
 /**
  * 描いている途中のページで待つときは、expect の toHaveURL や toHaveCount を使わない。合わないあいだ、失敗の報告のために、調べるたびに
@@ -130,7 +132,7 @@ for (const { when, anchoring } of [
 
 		test('#で着くとその条に出る。一番上へ戻ってから離れると、戻っても読み直しても一番上', async ({ page }) => {
 			await open(page, `${MINPO}#jo-709`);
-			await stays(page, head(709));
+			await stays(page, head(page, 709));
 			await wheel(page, -9_000_000);
 			await stays(page, TOP);
 			await leave(page, '/');
@@ -169,11 +171,11 @@ for (const { when, anchoring } of [
 			});
 			const before = await wheel(page, 5000);
 			await follow(page, '#jo-90');
-			await stays(page, head(90));
+			await stays(page, head(page, 90));
 			await page.goBack();
 			await stays(page, before);
 			await page.goForward();
-			await stays(page, head(90));
+			await stays(page, head(page, 90));
 		});
 
 		test('別の法律へ移ると一番上（# があればその条）に出て、戻ると読んでいた所', async ({ page }) => {
@@ -182,7 +184,7 @@ for (const { when, anchoring } of [
 			await leave(page, '/hourei/412AC0000000061');
 			await stays(page, TOP);
 			await leave(page, `${MINPO}#jo-600`);
-			await stays(page, head(600));
+			await stays(page, head(page, 600));
 			await page.goBack();
 			await stays(page, TOP);
 			await page.goBack();
@@ -244,4 +246,24 @@ test('#229：壊れた # で開いても、エラーにならず、最後まで�
 	await someDrawn(page);
 	await allDrawn(page);
 	expect(errors).toEqual([]);
+});
+
+test('#277：目次から章へ移ると、ヘッダーのすぐ下に、章の見出しと最初の条が見える。IF世界でも同じ', async ({ page }) => {
+	for (const [path, chapter, num] of [[MINPO, /^第一章　総則$/, '175'], ['/if/hourei/412AC0000000061', /^第二節　/, null]] as const) {
+		await page.goto(path);
+		await page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
+		if (page.viewportSize()!.width < 1024) await page.getByRole('button', { name: '目次から探す' }).click();
+		const links = page.getByRole('navigation', { name: '目次' }).getByRole('link', { name: chapter });
+		const link = num ? links.and(page.locator(`[href="#jo-${num}"]`)) : links.first();
+		const article = page.locator(`article${(await link.getAttribute('href'))!.replace('#', '[id="')}"]`);
+		await link.click();
+		const box = async (selector: string) => {
+			const { top, bottom } = await article.locator(selector).first().evaluate((el) => el.getBoundingClientRect().toJSON());
+			return { top, bottom };
+		};
+		await expect.poll(async () => Math.abs((await box('h2')).top - landing(page))).toBeLessThanOrEqual(3);
+		expect((await box('h3')).bottom).toBeLessThan(page.viewportSize()!.height);
+		const header = (await page.getByRole('banner').boundingBox())!;
+		expect((await box('h2')).top).toBeGreaterThan(header.y + header.height);
+	}
 });

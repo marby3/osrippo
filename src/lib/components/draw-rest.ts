@@ -2,6 +2,8 @@
 // 遅らせたままだと、まだ描いていない条が、読み上げの木に名前も本文もない形で入る（Chrome で確かめた）。
 // 全部を一度に描くと画面が固まるので、最初は見える所だけを描き、残りは分けて描いて、最後は遅らせないのと同じ形にする
 
+import { stuckTop } from '../stuck.ts';
+
 /**
  * 1回に並べる時間の目安（ミリ秒）と、条の数の上限。押しても、描いているあいだは気づけないので、短くする。
  * 並べるたびに、画面に出し直す時間もかかるので、短く刻みすぎると、描き終えるのが遅くなる。測った値は docs/spec/229.md
@@ -43,8 +45,8 @@ export function createReading(leaving: () => boolean) {
 		return shifts.some((by) => Math.abs(scrollY - Math.abs((sum += by))) <= 1 && scrollY > 1);
 	};
 
-	/** #jo-N で着いた条の上端が来る位置（scroll-margin-top） */
-	const head = () => (all.length && parseFloat(getComputedStyle(all[0]).scrollMarginTop)) || 0;
+	/** #jo-N で着いた条の上端が来る位置（上に残るヘッダーの下に、scroll-margin-top の余白） */
+	const head = () => stuckTop() + ((all.length && parseFloat(getComputedStyle(all[0]).scrollMarginTop)) || 0);
 	/** 画面の上からこの線までに始まる、最後の条。何も渡さなければ、画面の上端の条 */
 	const reading = (line = head() + 1): typeof kept => {
 		// 条は上から順に並んでいる

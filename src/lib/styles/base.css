@@ -1,5 +1,27 @@
 /* 要素の既定のスタイル。値は tokens.css の変数だけを使う */
 
+/*
+ * 送っても画面の上に残るヘッダー（SiteHeader.svelte。Issue #277）。高さと、残すかどうかは、ここだけで決める。
+ * --bar はヘッダーの高さ、--stuck は画面の上でふさがる高さ。移った先（#、キーボード）は、scroll-padding-top の分だけ下に出る。
+ * 低い画面（スマホの横向き、拡大200%）と印刷では、読む所を狭めないように残さない
+ */
+:root {
+	--bar: 3.5rem;
+	--stuck: 0px;
+	scroll-padding-top: var(--stuck);
+}
+@media (min-width: 64rem) {
+	:root {
+		--bar: 4rem;
+	}
+}
+@media screen and (min-height: 30rem) {
+	:root {
+		/* 下の線の 1px も */
+		--stuck: calc(var(--bar) + 1px);
+	}
+}
+
 /* 表示の設定（Issue #129）。大きさはすべて rem なので、根を変えると全体がそろって大きくなる */
 :root[data-text-size='l'] {
 	font-size: var(--text-scale-l);
@@ -69,8 +91,14 @@ a:hover {
  * 残りはすき間をあけて少しずつ描き（src/lib/components/draw-rest.ts が data-drawn を付ける）、最後は遅らせないのと同じ形になる。
  * スクリプトが無効なら遅らせない。対応していないブラウザ（iOS 17 まで、scripting を知らない古いもの）は、この指定を読み飛ばして、はじめから全部を描く
  */
+/* 条へ移ったとき、上に空ける余白 */
+.lazy {
+	scroll-margin-top: 1rem;
+}
+
 @media screen and (scripting: enabled) {
-	.lazy:not([data-drawn]) {
+	/* 遅らせるのは条の中身（.jo）だけ。章の見出しは、はじめから出す */
+	.lazy:not([data-drawn]) > .jo {
 		content-visibility: auto;
 		contain-intrinsic-size: auto 10rem;
 		/* 条の端にある言葉のフォーカスの枠を切らない */

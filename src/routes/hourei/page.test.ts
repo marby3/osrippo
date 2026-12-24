@@ -44,3 +44,13 @@ test('Issue #272：条の多い法律にだけ、開いてからしばらくは�
 	const fake = { law: law('351AC0000000057'), toc: [], repealedBy: null, enactedBy: null, ifBand: true, real: true };
 	expect(html(IfPage, { ...fake, articles: many(9) })).toContain(DRAWING);
 });
+
+test('#277：章の見出しは、その章の最初の条の中の、いちばん上に入る（目次から移ると、見出しから見える）。遅らせる部分と、枠の外に置く', () => {
+	const banded = { ...article, band: ['第二編　物権', '第一章　総則'] };
+	const pages = [
+		html(Page, { kind: 'readable', lastAmended: null, promulgationDate: '1896-04-27', law: law('129AC0000000089'), articles: [banded], toc: [] }),
+		html(Page, { kind: 'playable', current: { enforcementDate: '2025-06-01' }, enforced: [], scheduled: [], enacted: null, today: '2026-12-24', law: law('337AC0000000134'), articles: [banded], toc: [] }),
+		html(IfPage, { law: law('337AC0000000134'), articles: [{ ...banded, changedBy: { id: 1, title: '法案' } }], toc: [], repealedBy: null, enactedBy: null, ifBand: true, real: true })
+	];
+	for (const body of pages) expect(body.replace(/<!--.*?-->/g, '')).toMatch(/<article id="jo-1"[^>]*>\s*<h2[^>]*>第二編　物権[^<]*第一章　総則<\/h2>\s*<div class="jo[ "]/);
+});

@@ -4,6 +4,7 @@
 	// いま画面のいちばん上に出ている章（節）に aria-current を付けて太字にする（スクリプトがないときは付けない）
 	import { onMount } from 'svelte';
 	import { ja } from '#lib/copy/ja.ts';
+	import { stuckTop } from '#lib/stuck.ts';
 	import type { tableOfContents } from '#lib/domain/law/display.ts';
 
 	type Item = ReturnType<typeof tableOfContents>[number];
@@ -17,13 +18,13 @@
 	const flatten = (list: Item[]): Item[] => list.flatMap((h) => [h, ...flatten(h.children)]);
 	const entries = $derived(flatten(items).filter((h) => h.first !== null));
 
-	/** 見出しの最初の条がこの線（画面の上からの px）より上に来たら、その見出しの中にいるとみなす */
+	/** 見出しの最初の条がこの線（上に残るヘッダーの下からの px）より上に来たら、その見出しの中にいるとみなす */
 	const LINE = 120;
 
 	function update() {
 		// ページの下まで送ったら、最後の章が短くても線まで上がらないので、画面に見えている最後の見出しにする
 		const bottom = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
-		const line = bottom ? innerHeight : LINE;
+		const line = bottom ? innerHeight : stuckTop() + LINE;
 		let found: Item | null = null;
 		for (const h of entries) {
 			const el = document.getElementById(`jo-${h.first}`);
@@ -147,8 +148,8 @@
 		nav {
 			display: block;
 			position: sticky;
-			top: 1rem;
-			max-height: calc(100vh - 2rem);
+			top: calc(var(--stuck) + 1rem);
+			max-height: calc(100vh - var(--stuck) - 2rem);
 			overflow-y: auto;
 		}
 	}

@@ -5,6 +5,9 @@ import type { createReading as Create } from './draw-rest';
 /** 「文書を開いて最初か」を覚えているので、テストごとに読み込み直す */
 let createReading: typeof Create;
 
+/** #jo-N で着いた条の上端が来る所 */
+const LANDING = 57 + 16;
+
 type Listener = (event: { type: string; target?: unknown }) => void;
 
 /** 高さ160の条が20個、縦に並ぶ画面（高さ800）。最初の条の上に、見出しが400ある */
@@ -30,7 +33,8 @@ function fakePage(hash: string, startAt = 0, opened: 'navigate' | 'reload' = 'na
 		location: { hash },
 		document: { readyState: 'complete', documentElement: { style: { setProperty: (k: string) => style.add(k), removeProperty: (k: string) => style.delete(k) } } },
 		CSS: { supports: () => true },
-		getComputedStyle: () => ({ scrollMarginTop: '16px' }),
+		// 上に残るヘッダーの分（57）は根の scroll-padding-top、余白（16）は条の scroll-margin-top
+		getComputedStyle: (el: object) => ('getBoundingClientRect' in el ? { scrollMarginTop: '16px' } : { scrollPaddingTop: '57px' }),
 		scrollBy: move,
 		scrollTo: ({ top }: { top: number }) => void (g.scrollY = top),
 		addEventListener: listen,
@@ -82,9 +86,9 @@ afterEach(() => {
 test('描いて上の条が伸びても、# の条は動かない', () => {
 	const page = fakePage('#jo-10');
 	page.attach();
-	expect(page.top(10)).toBe(16);
+	expect(page.top(10)).toBe(LANDING);
 	page.grow(3, 500);
-	expect(page.top(10)).toBe(16);
+	expect(page.top(10)).toBe(LANDING);
 });
 
 test('描いている途中に、条の中のボタンで欄を開いても、押した条は動かない（指でもキーでも）', () => {
@@ -128,7 +132,7 @@ test('読み直したときは、# の条へ動かさない（覚えた所がな
 	// そのあと、サイトの中で # 付きの法律へ移ったときは、その条へ
 	const next = fakePage('#jo-10', 0, 'reload');
 	next.attach();
-	expect(next.top(10)).toBe(16);
+	expect(next.top(10)).toBe(LANDING);
 });
 
 // 混んだ PC の記録（設計書）：条が伸びたときは、いきなり、戻した分とちょうど同じ所に出る。縮んだときは、一番上に着いた次のフレームで、そこへ動く

@@ -366,3 +366,43 @@ test('#119 基準3：PC の案のないページは、本文がメニューの�
 	await s.setDay(22);
 	await check(s.reader, '/saiketsu/hoka');
 });
+
+test('#277：長いページを送っても、ヘッダーは画面の上に残る。IF世界の帯には重ならない。低い画面（拡大200%など）と印刷では残さない', async ({ page }) => {
+	const top = () => page.getByRole('banner').evaluate((el) => Math.round(el.getBoundingClientRect().top));
+	for (const path of [`/hourei/${LAW}`, `/if/hourei/${LAW}`, '/yakusoku', '/houan/kakikata']) {
+		await page.goto(path);
+		const band = page.locator('[data-if-band]').first();
+		if (path.startsWith('/if/')) {
+			const b = (await band.boundingBox())!;
+			expect(await top(), path).toBeGreaterThanOrEqual(Math.round(b.y + b.height));
+		}
+		await page.evaluate(() => scrollTo(0, 600));
+		await expect.poll(top, path).toBe(0);
+		// 見えているだけでなく、押せる（ほかの物が上に重ならない）
+		await page.getByRole('banner').getByRole('link', { name: SITE, exact: true }).click({ trial: true });
+	}
+	await page.goto(`/hourei/${LAW}`);
+	const viewport = page.viewportSize()!;
+	await page.setViewportSize({ width: 640, height: 400 });
+	await page.evaluate(() => scrollTo(0, 600));
+	await expect.poll(top).toBeLessThan(0);
+	await page.setViewportSize(viewport);
+	await page.emulateMedia({ media: 'print' });
+	await expect(page.getByRole('banner')).toHaveCSS('position', 'static');
+	await expect(page.getByRole('banner').locator('nav')).toBeHidden();
+});
+
+test('#277：キーボードで上へ戻っても、移った先がヘッダーに隠れない', async ({ page }) => {
+	await page.goto(`/hourei/${LAW}`);
+	await page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
+	const buttons = page.getByRole('button', { name: '変わった記録を見る' });
+	await buttons.nth(6).focus();
+	for (let i = 0; i < 12; i++) {
+		await page.keyboard.press('Shift+Tab');
+		const { top, under, tag } = await page.evaluate(() => {
+			const el = document.activeElement as HTMLElement;
+			return { top: el.getBoundingClientRect().top, under: document.querySelector('body header')!.getBoundingClientRect().bottom, tag: el.outerHTML.slice(0, 80) };
+		});
+		expect(top, tag).toBeGreaterThanOrEqual(under - 1);
+	}
+});
