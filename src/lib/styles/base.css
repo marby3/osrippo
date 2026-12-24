@@ -3,12 +3,18 @@
 /*
  * 送っても画面の上に残るヘッダー（SiteHeader.svelte。Issue #277）。高さと、残すかどうかは、ここだけで決める。
  * --bar はヘッダーの高さ、--stuck は画面の上でふさがる高さ。移った先（#、キーボード）は、scroll-padding-top の分だけ下に出る。
- * 低い画面（スマホの横向き、拡大200%）と印刷では、読む所を狭めないように残さない
+ * 画面の高さが 30rem に満たないとき（スマホの横向き、小さい画面の拡大）と印刷では、読む所を狭めないように残さない
  */
 :root {
 	--bar: 3.5rem;
 	--stuck: 0px;
 	scroll-padding-top: var(--stuck);
+	/* 根では何も動かさない。src/lib/stuck.ts が、高さを px で読むため */
+	scroll-margin-top: var(--stuck);
+}
+/* ヘッダーの中は、上に空ける分の中にあるので、そのままだと、隠れているとみなされて、移るたびにページが送られる */
+:root:has([data-site-header] :focus) {
+	scroll-padding-top: 0;
 }
 @media (min-width: 64rem) {
 	:root {

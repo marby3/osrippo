@@ -89,6 +89,27 @@ test('基準2：議員のヘッダーに「議員用」、ダッシュボード�
 	await expect(g.page.getByRole('link', { name: /議員用/ })).toHaveCount(0);
 });
 
+test('#277：スマホの議員のヘッダーは、文字をとても大きくしても折り返さず、上に空ける分と高さが合う', async ({ browser }, info) => {
+	const w = info.project.name as Width;
+	test.skip(w !== 'sp', 'スマホの上の帯（SpNav）');
+	const { p } = await legislator(browser, w, at(MONTH[w], 3));
+	for (const width of [390, 360]) {
+		await p.page.setViewportSize({ width, height: 800 });
+		for (const path of ['/', '/yakusoku', '/hourei/412AC0000000061']) {
+			await p.page.goto(path);
+			await expect(p.page.getByRole('banner').getByRole('link', { name: /議員用/ })).toBeVisible();
+			const at = await p.page.evaluate(() => {
+				document.documentElement.dataset.textSize = 'xl';
+				const header = document.querySelector('header:has([data-menu-title])')!.getBoundingClientRect();
+				const mine = document.querySelector('header a.mine')!.getBoundingClientRect();
+				return { height: header.height, stuck: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop), right: mine.right };
+			});
+			expect(Math.abs(at.height - at.stuck), `${width} ${path} ${JSON.stringify(at)}`).toBeLessThanOrEqual(1);
+			expect(at.right, `${width} ${path}`).toBeLessThanOrEqual(width);
+		}
+	}
+});
+
 test('基準3：見出しと説明と注記', async ({ browser }, info) => {
 	const w = info.project.name as Width;
 	const { p } = await legislator(browser, w, at(MONTH[w], 3));

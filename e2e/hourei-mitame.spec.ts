@@ -134,3 +134,19 @@ test('基準5：PC の比較は、変わった条ごとに注記の行と見出�
 	expect(hb.x).toBeLessThan(ha.x);
 	expect(n.x).toBeLessThan(hb.x + 32);
 });
+
+test('#277：スマホの幅で、長い法令名の行が横にはみ出さない（現実の法律、IF世界、読める法律）', async ({ page }, info) => {
+	test.skip(!sp(info.project.name), 'スマホの案（SpLaw）');
+	for (const width of [390, 360]) {
+		await page.setViewportSize({ width, height: 800 });
+		for (const path of ['/hourei/337AC0000000134', '/if/hourei/337AC0000000134', '/hourei/351AC0000000057', '/if/hourei/351AC0000000057', '/hourei/129AC0000000089']) {
+			await page.goto(path);
+			const right = await page.getByText('表示の設定', { exact: true }).evaluate((el) => el.getBoundingClientRect().right);
+			expect(right, `${width} ${path}`).toBeLessThanOrEqual(width - 16 + 1);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width} ${path}`).toBeLessThanOrEqual(width);
+			// 読み仮名も、法令名の枠の中
+			const name = page.getByRole('heading', { level: 1 });
+			expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth), `${width} ${path}`).toBeLessThanOrEqual(0);
+		}
+	}
+});

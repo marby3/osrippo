@@ -196,6 +196,11 @@
 		gap: 1rem;
 	}
 
+	/* 長い読み仮名があっても縮める（縮まないと、「表示の設定」が右にはみ出す） */
+	.title-row h1 {
+		min-width: 0;
+	}
+
 	main {
 		padding: 1rem;
 	}

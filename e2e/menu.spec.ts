@@ -406,3 +406,39 @@ test('#277：キーボードで上へ戻っても、移った先がヘッダー�
 		expect(top, tag).toBeGreaterThanOrEqual(under - 1);
 	}
 });
+
+test('#277：送った所からヘッダーの中へキーボードで移っても、ページは送られない', async ({ page }) => {
+	for (const path of [`/hourei/${LAW}`, '/houan/kakikata']) {
+		await page.goto(path);
+		await page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
+		await page.evaluate(() => scrollTo(0, 400));
+		await expect.poll(() => page.evaluate(() => scrollY)).toBe(400);
+		// ヘッダーのすぐ後ろ（本文の最初）と、すぐ前から、ヘッダーの中へ入る
+		const inHeader = () => page.evaluate(() => document.activeElement!.closest('header:has([data-menu-title])') !== null);
+		await page.evaluate(() => (document.querySelector('header:has([data-menu-title]) a.mine') as HTMLElement).focus({ preventScroll: true }));
+		for (const key of ['Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Tab', 'Tab']) {
+			await page.keyboard.press(key);
+			if (!(await inHeader())) continue;
+			await page.waitForTimeout(150);
+			expect(await page.evaluate(() => scrollY), `${path} ${key}`).toBe(400);
+		}
+	}
+});
+
+test('#277：低めの画面でも、「表示の設定」の保存のボタンが、下のタブに隠れない', async ({ page }, info) => {
+	test.skip(info.project.name !== 'sp', '下のタブはスマホだけ');
+	// 切り替えと札の分だけ、設定の枠が下に出るページ
+	await page.goto('/if/hourei/337AC0000000134');
+	await page.getByText('表示の設定', { exact: true }).click();
+	const save = page.getByRole('button', { name: '保存する' });
+	const { top, bottom } = await save.evaluate((el) => el.getBoundingClientRect().toJSON());
+	// 保存のボタンの真ん中が、下のタブに重なる高さにする
+	await page.setViewportSize({ width: 390, height: Math.round(bottom + 8) });
+	const tabs = await menu(page).evaluate((el) => el.getBoundingClientRect().top);
+	expect(tabs).toBeLessThan((top + bottom) / 2);
+	const hit = await save.evaluate((el) => {
+		const { left, top, width, height } = el.getBoundingClientRect();
+		return el.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+	});
+	expect(hit).toBe(true);
+});

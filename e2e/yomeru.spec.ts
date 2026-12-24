@@ -52,7 +52,7 @@ test('#229：長い法律は残りをあとから描く。条へのリンクの�
 type Place = { id: string | null; top: number };
 const reading = (page: Page): Promise<Place> =>
 	page.evaluate(() => {
-		const article = [...document.querySelectorAll('article')].filter((a) => a.getBoundingClientRect().top <= parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 17).at(-1);
+		const article = [...document.querySelectorAll('article')].filter((a) => a.getBoundingClientRect().top <= parseFloat(getComputedStyle(document.documentElement).scrollMarginTop) + 17).at(-1);
 		return article ? { id: article.id, top: article.getBoundingClientRect().top } : { id: null, top: scrollY };
 	});
 const TOP: Place = { id: null, top: 0 };
@@ -249,7 +249,7 @@ test('#229：壊れた # で開いても、エラーにならず、最後まで�
 });
 
 test('#277：目次から章へ移ると、ヘッダーのすぐ下に、章の見出しと最初の条が見える。IF世界でも同じ', async ({ page }) => {
-	for (const [path, chapter, num] of [[MINPO, /^第一章　総則$/, '175'], ['/if/hourei/412AC0000000061', /^第二節　/, null]] as const) {
+	for (const [path, chapter, num] of [[MINPO, /^第一章\s総則$/, '175'], ['/if/hourei/412AC0000000061', /^第二節\s/, null]] as const) {
 		await page.goto(path);
 		await page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
 		if (page.viewportSize()!.width < 1024) await page.getByRole('button', { name: '目次から探す' }).click();

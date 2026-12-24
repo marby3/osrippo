@@ -126,7 +126,7 @@ export function createReading(leaving: () => boolean) {
 				const article = (e.target as Element).closest<HTMLElement>('.lazy');
 				if (!article) return;
 				const { top, bottom } = article.getBoundingClientRect();
-				if (bottom <= 0 || top >= innerHeight) return;
+				if (bottom <= stuckTop() || top >= innerHeight) return;
 				kept = { article, top };
 				seen = scrollY;
 			};

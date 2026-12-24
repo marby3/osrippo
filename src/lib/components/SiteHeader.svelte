@@ -35,7 +35,7 @@
 	</svg>
 {/snippet}
 
-<header>
+<header data-site-header>
 	<div class="bar frame">
 		<a class="brand" href="/">
 			<span class="mark" aria-hidden="true">立</span>
@@ -82,12 +82,12 @@
 		background: var(--color-bg);
 	}
 
-	/* 送っても画面の上に残す。残す条件（低い画面では残さない）と高さは base.css の --stuck・--bar。重なりは、下に留める帯や「表示の設定」より上 */
+	/* 送っても画面の上に残す。残す条件（低い画面では残さない）と高さは base.css の --stuck・--bar。重なりの順は前のタブと同じ：下に留める帯より上、「表示の設定」を開いた枠より下 */
 	@media screen and (min-height: 30rem) {
 		header {
 			position: sticky;
 			top: 0;
-			z-index: 11;
+			z-index: 10;
 		}
 	}
 
@@ -169,8 +169,13 @@
 		height: 1.25rem;
 	}
 
+	/* 1行に収める。折り返すとヘッダーが高くなり、上に空ける分（--stuck）と合わなくなる */
 	.title {
 		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 		font-size: var(--font-size-heading);
 		font-weight: 700;
 	}

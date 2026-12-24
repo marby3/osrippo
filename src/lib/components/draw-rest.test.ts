@@ -33,8 +33,8 @@ function fakePage(hash: string, startAt = 0, opened: 'navigate' | 'reload' = 'na
 		location: { hash },
 		document: { readyState: 'complete', documentElement: { style: { setProperty: (k: string) => style.add(k), removeProperty: (k: string) => style.delete(k) } } },
 		CSS: { supports: () => true },
-		// 上に残るヘッダーの分（57）は根の scroll-padding-top、余白（16）は条の scroll-margin-top
-		getComputedStyle: (el: object) => ('getBoundingClientRect' in el ? { scrollMarginTop: '16px' } : { scrollPaddingTop: '57px' }),
+		// 上に残るヘッダーの分（57）は根の scroll-margin-top、余白（16）は条の scroll-margin-top
+		getComputedStyle: (el: object) => ('getBoundingClientRect' in el ? { scrollMarginTop: '16px' } : { scrollMarginTop: '57px' }),
 		scrollBy: move,
 		scrollTo: ({ top }: { top: number }) => void (g.scrollY = top),
 		addEventListener: listen,
@@ -110,6 +110,16 @@ test('画面の外の条にフォーカスが残ったままキーを押して�
 	page.press('keydown', 1);
 	page.grow(2, 300);
 	expect(page.top(7)).toBe(before);
+});
+
+test('ヘッダーの裏に隠れた条にフォーカスが残っているときも、見えている条を留める', () => {
+	// 第5条の下端が、ヘッダー（57）の裏の50にある
+	const page = fakePage('', 400 + 160 * 5 - 50);
+	page.attach();
+	const before = page.top(8);
+	page.press('keydown', 5);
+	page.grow(6, 300);
+	expect(page.top(8)).toBe(before);
 });
 
 test('壊れた # でも止まらず、最後まで描いて片づける', () => {
