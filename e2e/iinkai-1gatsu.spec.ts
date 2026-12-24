@@ -25,10 +25,10 @@ async function person(browser: Browser, name: string, ip: string, now: string, o
 }
 
 /** 2つの幅で、横にはみ出さないことを見る */
-async function look(page: Page, _name: string) {
+async function look(page: Page, name: string) {
 	for (const [width, height] of [[390, 844], [1280, 800]]) {
 		await page.setViewportSize({ width, height });
-		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), String(width)).toBeLessThanOrEqual(0);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name} ${width}`).toBeLessThanOrEqual(0);
 	}
 }
 
