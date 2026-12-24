@@ -659,5 +659,8 @@ describe('Issue #291：3つの文書と、票と立場の記録への同意', ()
 		expect(await login()).toBe('/watashi');
 		sqlite.exec("UPDATE agreements SET version = 'beta-2'");
 		expect(await login()).toBe('/yakusoku?next=%2Fwatashi&login=1');
+		// 登録の画面から入ったときも同じ（登録の hook が動かないので、ここで記録する）
+		expect(await comeBack('google', (await press('google', OPEN, { ...agree, invite: CODE })) as URL, OPEN, 'a')).toBe('/yakusoku?next=%2Fwatashi&login=1');
+		expect(usedCount()).toBe(1);
 	});
 });

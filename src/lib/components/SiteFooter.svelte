@@ -1,6 +1,6 @@
 <script lang="ts">
 	// フッター（Issue #291 基準7）。リンクは「きまり」と「このサイト」の2組。PC は横に並べ、スマホは組ごとに折り返す
-	import { ja } from '../copy/ja';
+	import { ja } from '#lib/copy/ja.ts';
 
 	const groups = [
 		{ id: 'footer-rules', heading: ja.footer.rules, links: ja.agreement.docs.map((d) => ({ href: d.href, name: d.name })) },
@@ -78,12 +78,6 @@
 		.groups {
 			display: flex;
 			justify-content: space-between;
-		}
-	}
-
-	@media print {
-		footer nav {
-			display: none;
 		}
 	}
 </style>

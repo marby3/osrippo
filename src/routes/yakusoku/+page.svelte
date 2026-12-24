@@ -30,6 +30,7 @@
 			<p class="ask">{t.ask}</p>
 			{#if form?.message}<p role="alert">{form.message}</p>{/if}
 			<AgreeChecks
+				here="/yakusoku"
 				version={data.version}
 				agreed={form?.agreed ?? false}
 				records={form?.records ?? false}

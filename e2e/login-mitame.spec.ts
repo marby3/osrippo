@@ -158,7 +158,7 @@ test('#275 基準2・3・6：登録の画面は、使った提供元のボタン
 			await page.keyboard.press('Tab');
 			await expect(main.getByRole('link', { name, exact: true })).toBeFocused();
 		}
-		for (const name of ['β版のお約束と利用規約、プライバシーポリシーに同意します', '票と立場の記録を、プライバシーポリシーの目的に使うことに同意します']) {
+		for (const name of ['β版のお約束と利用規約、プライバシーポリシーに同意します', '票と立場の記録を集め、プライバシーポリシーの目的に使うことに同意します']) {
 			await page.keyboard.press('Tab');
 			await expect(main.getByRole('checkbox', { name })).toBeFocused();
 			await expect(main.getByRole('checkbox', { name })).not.toBeChecked();

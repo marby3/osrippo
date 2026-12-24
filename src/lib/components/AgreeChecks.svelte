@@ -3,15 +3,17 @@
 	// 登録の画面（/touroku）と、お約束の画面（/yakusoku）で使う。文書は別のタブで開き、入れたものを失わないようにする
 	import { ja } from '#lib/copy/ja.ts';
 
-	type Props = { version: string; agreed: boolean; records: boolean; agreeError: string | null; recordsError: string | null };
-	let { version, agreed, records, agreeError, recordsError }: Props = $props();
+	type Props = { version: string; agreed: boolean; records: boolean; agreeError: string | null; recordsError: string | null; here?: string };
+	let { version, agreed, records, agreeError, recordsError, here }: Props = $props();
 	const t = ja.agreement;
+	/** 開いているページ（here）へのリンクは出さない */
+	const docs = $derived(t.docs.filter((d) => d.href !== here));
 </script>
 
 <div class="field">
 	<p id="agree-docs" class="docs">
 		<span class="lead">{t.docsLead}</span>
-		{#each t.docs as doc (doc.href)}<a href={doc.href} target="_blank" rel="noopener">{doc.name}</a>{/each}
+		{#each docs as doc (doc.href)}<a href={doc.href} target="_blank" rel="noopener">{doc.name}</a>{/each}
 	</p>
 	<label>
 		<input
