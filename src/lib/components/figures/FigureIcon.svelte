@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export type IconName = 'issue' | 'support' | 'solution' | 'draft' | 'invite' | 'check' | 'login' | 'game' | 'open' | 'person' | 'vote' | 'calendar' | 'amend' | 'repeal' | 'enact';
+	export type IconName = 'issue' | 'support' | 'solution' | 'draft' | 'game' | 'open' | 'person' | 'vote' | 'calendar' | 'amend' | 'repeal' | 'enact';
 </script>
 
 <script lang="ts">
@@ -28,18 +28,6 @@
 		<!-- 投票箱 -->
 		<path d="M3.5 12h17v8.5h-17z" />
 		<path d="M8.5 12V4h7v8M10.5 8l1.2 1.2L14 6.8" />
-	{:else if name === 'invite'}
-		<!-- 招待券 -->
-		<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z" />
-		<path d="M9 7v10" class="dash" />
-	{:else if name === 'check'}
-		<!-- チェックを入れた四角 -->
-		<rect x="4" y="4" width="16" height="16" rx="2.5" />
-		<path d="M8 12.2l2.8 2.8L16.2 9" />
-	{:else if name === 'login'}
-		<!-- 扉へ入る矢印 -->
-		<path d="M13.5 4H19v16h-5.5" />
-		<path d="M4 12h10.5M10.5 8l4 4-4 4" />
 	{:else if name === 'game'}
 		<!-- さいころ -->
 		<rect x="4" y="4" width="16" height="16" rx="3" />
@@ -89,9 +77,5 @@
 	.dot {
 		fill: currentColor;
 		stroke: none;
-	}
-
-	.dash {
-		stroke-dasharray: 1.5 2;
 	}
 </style>

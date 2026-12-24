@@ -1,0 +1,78 @@
+// はじめての方の登録（Issue #275。設計書 docs/spec/275.md）。登録のないアカウントで提供元から戻った人が着く
+import { fail, redirect } from '@sveltejs/kit';
+import { env } from 'cloudflare:workers';
+import { drizzle } from 'drizzle-orm/d1';
+import { ja } from '#lib/copy/ja.ts';
+import { AGREEMENT_VERSION, isCurrentAgreement } from '#lib/domain/agreement.ts';
+import { lineLoginOpen, parseProvider, safeNext, signupClosed } from '#lib/domain/auth.ts';
+import { isInviteCode, normalizeInviteCode } from '#lib/domain/invites.ts';
+import { AGREEMENT_COOKIE, INVITE_COOKIE } from '#lib/server/auth.ts';
+import { inviteRequired } from '#lib/server/invites.ts';
+import { forgetSignup, goToProvider, refuseSender, signInPath } from '#lib/server/sign-in.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+/** URL の提供元と行き先。提供元が分からなければ、ログインの画面へ */
+function startOf(url: URL) {
+	const next = safeNext(url.searchParams.get('next'), url.origin);
+	const provider = parseProvider(url.searchParams.get('p'), lineLoginOpen(env.LINE_LOGIN));
+	if (!provider) redirect(303, signInPath('/login', next));
+	return { next, provider };
+}
+
+export const load: PageServerLoad = async ({ locals, url, cookies, setHeaders }) => {
+	if (locals.user) redirect(303, safeNext(url.searchParams.get('next'), url.origin));
+	const { next, provider } = startOf(url);
+	const closed = signupClosed(env.SIGNUP_CLOSED);
+	const needsInvite = !closed && (await inviteRequired(drizzle(env.DB)));
+	const reason = url.searchParams.get('error');
+	// 断られて戻ったときだけ、入れたものを欄に戻す。Cookie はどの場合も消し、次の人に使われないようにする（決めたこと4）
+	const code = reason === null ? '' : (cookies.get(INVITE_COOKIE) ?? '');
+	const agreed = reason !== null && isCurrentAgreement(cookies.get(AGREEMENT_COOKIE));
+	forgetSignup(cookies);
+	setHeaders({ 'cache-control': 'private, no-store' });
+	return {
+		next,
+		provider,
+		failed: reason === null ? null : reason === 'signup_closed' && closed ? ('closed' as const) : reason === 'invite_required' && needsInvite ? ('invite' as const) : reason === 'agreement_required' ? ('agreement' as const) : ('other' as const),
+		invite: needsInvite && isInviteCode(code) ? code : '',
+		agreed,
+		agreementVersion: AGREEMENT_VERSION,
+		/** 招待コードの欄を出すか（運営が切り替える。Issue #274） */
+		inviteRequired: needsInvite,
+		/** 新しい登録を止めているか。登録の操作を出さない（docs/spec/230.md の4） */
+		signupClosed: closed,
+		siteKey: env.TURNSTILE_SITE_KEY
+	};
+};
+
+/** 招待コードと同意を、登録の hook まで運ぶ Cookie */
+const CARRY = { path: '/', httpOnly: true, secure: true, sameSite: 'lax', maxAge: 600 } as const;
+
+export const actions: Actions = {
+	default: async (event) => {
+		const { cookies, request, url } = event;
+		const { next, provider } = startOf(url);
+		const form = await request.formData();
+		const raw = String(form.get('invite') ?? '');
+		// チェックの値は、いまの版そのものだけを同意とする
+		const agreed = isCurrentAgreement(form.get('agree'));
+		/** 断るときは、入れたものを画面に返し、前に入れた Cookie を残さない */
+		const refuse = (status: number, why: { message?: string; inviteError?: string | null; agreeError?: string | null }) => {
+			forgetSignup(cookies);
+			return fail(status, { message: null, inviteError: null, agreeError: null, ...why, invite: raw.slice(0, 100), agreed });
+		};
+		if (signupClosed(env.SIGNUP_CLOSED)) return refuse(403, { message: ja.login.signupClosed });
+		const refused = await refuseSender(event, form);
+		if (refused) return refuse(refused.status, { message: refused.message });
+		// 招待コードは形だけを確かめる（使えるかを外から試せないように。docs/spec/199.md 決めたこと2）。要らないあいだは、送られても見ない
+		const needsInvite = await inviteRequired(drizzle(env.DB));
+		const invite = normalizeInviteCode(raw);
+		const inviteError = !needsInvite || isInviteCode(invite) ? null : invite ? ja.touroku.inviteInvalid : ja.touroku.inviteMissing;
+		const agreeError = agreed ? null : ja.touroku.agreeRequired;
+		if (inviteError || agreeError) return refuse(400, { inviteError, agreeError });
+		forgetSignup(cookies);
+		if (needsInvite) cookies.set(INVITE_COOKIE, invite, CARRY);
+		cookies.set(AGREEMENT_COOKIE, AGREEMENT_VERSION, CARRY);
+		return goToProvider(event, provider, next, signInPath('/touroku', next, provider));
+	}
+};

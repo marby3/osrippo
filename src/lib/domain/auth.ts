@@ -22,6 +22,9 @@ export type Provider = 'google' | 'line';
  */
 export const lineLoginOpen = (value: string | undefined): boolean => value === '1';
 
+/** URL の値から提供元を決める（Issue #275）。使える提供元の名前そのものだけを通し、ほかは null */
+export const parseProvider = (value: string | null, line: boolean): Provider | null => (value === 'google' || (value === 'line' && line) ? value : null);
+
 /** 新しい登録を止めているか（wrangler secret put で入れる SIGNUP_CLOSED。設計書 docs/spec/230.md の4）。"1" のときだけ */
 export const signupClosed = (value: string | undefined): boolean => value === '1';
 

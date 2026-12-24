@@ -26,6 +26,9 @@ export const load: PageServerLoad = async ({ url, cookies, locals }) => {
 	// 新規登録の経路（docs/spec/199.md 決めたこと6）。Better Auth の user.create の hook を通す。役職は付けない
 	const signup = url.searchParams.get('signup');
 	if (signup !== null && (signup !== '1' || role !== null)) error(400);
+	// どの画面から始めた登録か。断られたときの戻り先を、本物（errorCallbackURL）に合わせる（docs/spec/275.md）
+	const from = url.searchParams.get('from');
+	if (from !== null && (from !== 'touroku' || signup === null)) error(400);
 	// β版のお約束（Issue #200）。新しく作る人は、既定でいまの版に同意済みにする（これまでのテストと pnpm simulate のため）。
 	// agreed=0 で同意のない人を作る。新規登録の経路は、本物と同じくログインの画面で入れた Cookie を見るので、指定できない
 	const agreed = url.searchParams.get('agreed');
@@ -46,7 +49,9 @@ export const load: PageServerLoad = async ({ url, cookies, locals }) => {
 			userId = (await withInviteRelease(env, locals, () => test.saveUser({ id: crypto.randomUUID(), email, name, emailVerified: false, createdAt, updatedAt: createdAt }))).id;
 		} catch (e) {
 			const code = (e as { body?: { code?: unknown } } | null)?.body?.code;
-			if (code === 'invite_required' || code === 'agreement_required' || code === 'signup_closed') redirect(303, `/login?error=${code}`);
+			if (code === 'invite_required' || code === 'agreement_required' || code === 'signup_closed') {
+				redirect(303, `${from ? '/touroku' : '/login'}?p=google&error=${code}`);
+			}
 			throw e;
 		}
 	} else if (!userId) {
