@@ -488,7 +488,8 @@ export const ja = {
 			proposeNote: (until: number) => `毎月${until}日まで。自動では発議されません`,
 			session: '会期（1か月）',
 			auto: '発議のあとは、日付で自動で進みます',
-			discussNote: 'と修正案',
+			/** 会期の帯の区切り（発議・質疑・採決の順）に添えるひとこと */
+			segmentNotes: ['', '修正案も', ''],
 			result: '採決の結果',
 			passed: '可決すると',
 			ifLaw: 'IF世界の法律',

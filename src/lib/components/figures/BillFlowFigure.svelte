@@ -24,7 +24,7 @@
 	<div class="down"><Arrow down /></div>
 	<p class="heading">{t.session}</p>
 	<p class="auto">{t.auto}</p>
-	<SessionBand {days} heading={false} discussNote={t.discussNote} />
+	<SessionBand {days} heading={false} notes={t.segmentNotes} />
 	<!-- 出口は採決からつながる（矢印が発議の真下に来ても、発議の結果と読ませない） -->
 	<p class="heading result">{t.result}</p>
 	<div class="exits">

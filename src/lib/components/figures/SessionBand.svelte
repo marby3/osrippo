@@ -1,12 +1,12 @@
 <script lang="ts">
 	// 1か月の会期の帯（Issue #225）。区切りはホームの会期の帯と同じ 2:1:1。
 	// current を渡すと、その区切りを色のほかに太字・塗り・「この段」で示し、ほかは点線にする。渡さなければ、どれも同じ実線。
-	// discussNote は、質疑の区切りに添えるひとこと（Issue #280）
+	// notes は、区切りの順に添えるひとこと（空なら出さない。Issue #280）
 	import { ja } from '#lib/copy/ja.ts';
 	import FigureIcon from './FigureIcon.svelte';
 
 	type Days = { proposeUntil: number; deliberation: number; discussUntil: number; vote: number };
-	let { days, current = [], heading = true, discussNote }: { days: Days; current?: number[]; heading?: boolean; discussNote?: string } = $props();
+	let { days, current = [], heading = true, notes = [] }: { days: Days; current?: number[]; heading?: boolean; notes?: string[] } = $props();
 	const t = ja.figures.session;
 	const segments = $derived(t.segments(days));
 	/** 「この段」の括りが、どの列からどの列までか（current は続いた区切り）。全部が current なら括らない */
@@ -19,7 +19,7 @@
 	{#each segments as s, i (s.title)}
 		<div class="segment" data-segment data-current={current.includes(i) ? '' : undefined} style:grid-column={i + 1}>
 			<span class="title">{s.title}</span>
-			{#if discussNote && i === 1}<span>{discussNote}</span>{/if}
+			{#if notes[i]}<span>{notes[i]}</span>{/if}
 			<span class="days">{s.days}</span>
 		</div>
 	{/each}
