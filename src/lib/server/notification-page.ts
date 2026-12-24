@@ -3,6 +3,7 @@ import { and, count, desc, eq, gt, gte, inArray, isNull, lte, max, ne, sql } fro
 import { amendments, billAdjustments, bills, chairTerms, issues, notificationReads, notifications, posts, solutions, tobenEvents } from '../db/schema';
 import { ACTING_AFTER } from '../domain/chairs';
 import { PAGE_SIZE } from '../domain/issues';
+import { chairStartsAt, electionSkipped, LAUNCH_ELECTION, launchElectionOn } from '../domain/launch-chair';
 import { hrefOf, targetOf, type NoticeKind, type NotificationKind, type TimedKind } from '../domain/notifications';
 import { sessionAt } from '../domain/session';
 import { shownBillTitle } from './bill-visibility';
@@ -19,10 +20,14 @@ export async function timedNotices(db: Db, userId: string, now: number, minutes:
 	const session = sessionAt(now, minutes);
 	const previous = sessionAt(session.startsAt - 1, minutes);
 	const items: TimedNotice[] = [];
+	// 1月の選挙（docs/spec/278.md）。立候補と投票の期間が分かれているので、それぞれの期間だけ出す
+	if (launchElectionOn(session, now) && (await roleOf(db, userId)) === null) {
+		items.push(now < LAUNCH_ELECTION.votingFrom ? { kind: 'launch_candidacy_open', at: LAUNCH_ELECTION.candidacyFrom } : { kind: 'launch_voting_open', at: LAUNCH_ELECTION.votingFrom });
+	}
 	if (now >= session.voteAt) {
 		const anyBill = await db.select({ id: bills.id }).from(bills).where(inVote(session, previous)).limit(1);
 		if (anyBill.length) items.push({ kind: 'vote_open', at: session.voteAt });
-		if ((await roleOf(db, userId)) === null) items.push({ kind: 'election_open', at: session.voteAt });
+		if (!electionSkipped(session) && (await roleOf(db, userId)) === null) items.push({ kind: 'election_open', at: session.voteAt });
 	}
 	if (now >= session.deliberationAt) {
 		const mine = await db
@@ -62,7 +67,7 @@ export async function timedNotices(db: Db, userId: string, now: number, minutes:
 			.from(chairTerms)
 			.where(and(eq(chairTerms.committeeId, directing[0].committeeId), eq(chairTerms.sessionKey, session.key), eq(chairTerms.role, 'chair')));
 		if (chair && chair.recalledAt === null) {
-			const at = ((await lastChairAction(db, chair.userId, session)) ?? session.startsAt) + ACTING_AFTER;
+			const at = ((await lastChairAction(db, chair.userId, session)) ?? chairStartsAt(session)) + ACTING_AFTER;
 			if (at <= now) items.push({ kind: 'acting', at });
 		}
 	}

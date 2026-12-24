@@ -1280,7 +1280,7 @@ export const voteReviews = sqliteTable(
 
 export const CHAIR_ROLES = ['chair', 'director'] as const;
 
-/** 立候補。session_key は選挙をする会期。取り下げると行を消す */
+/** 立候補。session_key は選挙をする会期（2027年1月の委員長の選挙だけは '2027-01-first'。docs/spec/278.md）。取り下げると行を消す */
 export const chairCandidates = sqliteTable(
 	'chair_candidates',
 	{

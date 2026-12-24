@@ -11,7 +11,7 @@ import { billOutcome, billStage, quorumRequirement, SETTLE_GRACE } from '../doma
 import { amendmentLawTitleSql, settleAmendments } from './amendments';
 import { shownBillTitle } from './bill-visibility';
 import { billById, sessionParticipants, type Bill } from './bills';
-import { settleElection } from './chairs';
+import { settleElection, settleLaunchElection } from './chairs';
 import { WHOLE_COMMITTEE } from './committees';
 import { adjustmentOf, adjustmentRowOf, applySession, ifPlacesOf, importReal, notifyConflicts } from './if-world';
 import type { BatchDb, Db } from './law';
@@ -251,6 +251,12 @@ export async function runSessionEnd(db: BatchDb, now: number) {
 	try {
 		// 委員長は全体で1人（docs/spec/251.md）
 		await settleElection(db, WHOLE_COMMITTEE, last, now, Math.random, null);
+	} catch (e) {
+		causes.push(e);
+	}
+	// 1月の委員長（docs/spec/278.md）。前の会期の選挙の確定が失敗しても走らせる
+	try {
+		await settleLaunchElection(db, WHOLE_COMMITTEE, current, now, Math.random);
 	} catch (e) {
 		causes.push(e);
 	}

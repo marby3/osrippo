@@ -279,11 +279,11 @@ test('基準5：元の質疑の評価はスコアに残り、立候補の資格�
 	await recordViews(db, reader, target, [source], null, NOW);
 	expect(sqlite.prepare('SELECT count(*) AS n FROM post_views WHERE post_id = ?').get(source)).toEqual({ n: 0 });
 	// 立候補の資格に数える
-	expect(await standBlock(db, writer, 1, SESSION, PREVIOUS)).toBeNull();
+	expect(await standBlock(db, writer, 1, SESSION, PREVIOUS, SESSION.voteAt)).toBeNull();
 	// 運営が非表示にしたものは今までどおり数えない
 	const hiddenWriter = w.addUser();
 	await w.hide(w.addPost(bill, hiddenWriter), { userId: 'x', role: 'operator' } as never);
-	expect(await standBlock(db, hiddenWriter, 1, SESSION, PREVIOUS)).toBe('noPost');
+	expect(await standBlock(db, hiddenWriter, 1, SESSION, PREVIOUS, SESSION.voteAt)).toBe('noPost');
 });
 
 test('基準6：公開の記録に本文も統合先の番号も出ない。委員長の操作は最後の操作に数え、理事は数えない。書いた人に通知が届く', async () => {

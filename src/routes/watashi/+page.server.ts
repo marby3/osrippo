@@ -1,10 +1,11 @@
 // わたしの記録（Issue #171。SpRecord・PcRecord）。本人だけが読む。得票・順位・票・立場・賛否の傾向は渡さない
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
-import { candidacyEnd, candidacySteps } from '#lib/domain/chairs.ts';
+import { candidacySteps, electionOf } from '#lib/domain/chairs.ts';
+import { electionSkipped } from '#lib/domain/launch-chair.ts';
 import { sessionAt } from '#lib/domain/session.ts';
 import { dividedCommittees, WHOLE_COMMITTEE } from '#lib/server/committees.ts';
-import { candidacyChecks, committeeNameOf, settleElection } from '#lib/server/chairs.ts';
+import { candidacyChecks, committeeNameOf, settleElection, settleLaunchElection } from '#lib/server/chairs.ts';
 import { nowOf, sessionsAt } from '#lib/server/client.ts';
 import type { BatchDb } from '#lib/server/law.ts';
 import { unreadCount } from '#lib/server/notification-page.ts';
@@ -26,6 +27,12 @@ export const load: PageServerLoad = async (event) => {
 	} catch (e) {
 		logFailure('委員長選挙を確定できませんでした', e);
 	}
+	// 1月の選挙（docs/spec/278.md）。前の会期の確定が失敗しても走らせる
+	try {
+		await settleLaunchElection(db as unknown as BatchDb, WHOLE_COMMITTEE, session, now, Math.random);
+	} catch (e) {
+		logFailure('1月の委員長選挙を確定できませんでした', e);
+	}
 	// 自分の法案に、前の会期が終わって結果の行がない法案（集計中）があるときだけ、前の会期の結果を確定して読み直す
 	const myBills = async () => {
 		const first = await draftedBills(db, user.id, now, minutes);
@@ -38,13 +45,13 @@ export const load: PageServerLoad = async (event) => {
 		unreadCount(db, user.id, now, minutes),
 		isMember(db, user.id, session),
 		committeeNameOf(db, WHOLE_COMMITTEE),
-		chairRoleOf(db, user.id, WHOLE_COMMITTEE, session),
+		chairRoleOf(db, user.id, WHOLE_COMMITTEE, session, now),
 		myBills(),
 		adoptedAmendments(db, user.id),
-		candidacyChecks(db, user.id, WHOLE_COMMITTEE, session, previous)
+		candidacyChecks(db, user.id, WHOLE_COMMITTEE, session, previous, now)
 	]);
 	const divided = (await dividedCommittees(db)).length > 0;
-	const end = candidacyEnd(session);
+	const election = electionOf(session, now);
 	return {
 		name: user.name,
 		registeredAt: user.createdAt.getTime(),
@@ -61,10 +68,14 @@ export const load: PageServerLoad = async (event) => {
 		candidacy: {
 			session,
 			next: sessionAt(session.endsAt, minutes),
-			end,
+			end: election.candidacyEnd,
+			// 1月の委員長を決める選挙か（docs/spec/278.md）
+			launch: election.launch,
+			// 選挙をしない12月か
+			skipped: electionSkipped(session),
 			staff: checks.staff,
 			steps: candidacySteps(checks, session, now, user.createdAt.getTime()),
-			closed: now >= end
+			closed: now >= election.candidacyEnd
 		}
 	};
 };

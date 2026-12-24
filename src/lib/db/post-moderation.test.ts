@@ -322,7 +322,7 @@ test('基準5：非表示と、その下の投稿には評価も読んだ記録�
 	expect((await scores()).get(four[3])?.changed).toBe(1);
 
 	// 立候補の資格：自動、委員長、理事の非表示は数え、運営と運営協力者の非表示は数えない
-	const stand = (userId: string) => standBlock(db, userId, 1, SESSION, PREVIOUS);
+	const stand = (userId: string) => standBlock(db, userId, 1, SESSION, PREVIOUS, SESSION.voteAt);
 	const candidate = async (act: (post: number) => Promise<unknown>) => {
 		const id = w.addUser();
 		const post = w.addPost(bill, id);

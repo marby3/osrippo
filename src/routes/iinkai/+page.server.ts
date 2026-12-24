@@ -4,9 +4,10 @@ import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '#lib/copy/ja.ts';
-import { candidacyEnd, candidacyOpen, electionOpen } from '#lib/domain/chairs.ts';
+import { candidacyOpen, electionOf, electionOpen } from '#lib/domain/chairs.ts';
 import { parseIssueId } from '#lib/domain/issues.ts';
 import { isLaunchAt } from '#lib/domain/launch.ts';
+import { electionSkipped } from '#lib/domain/launch-chair.ts';
 import { billWaitUntil } from '#lib/domain/limits.ts';
 import { dividedCommittees, WHOLE_COMMITTEE } from '#lib/server/committees.ts';
 import {
@@ -18,6 +19,7 @@ import {
 	recallBlock,
 	recallStateOf,
 	settleElection,
+	settleLaunchElection,
 	signRecall,
 	staffRoleOf,
 	standBlock,
@@ -41,6 +43,12 @@ export const load: PageServerLoad = async (event) => {
 	} catch (e) {
 		logFailure('委員長選挙を確定できませんでした', e);
 	}
+	// 1月の選挙（docs/spec/278.md）。前の会期の確定が失敗しても走らせる
+	try {
+		await settleLaunchElection(db as unknown as BatchDb, WHOLE_COMMITTEE, session, now, Math.random);
+	} catch (e) {
+		logFailure('1月の委員長選挙を確定できませんでした', e);
+	}
 	const userId = event.locals.user?.id ?? null;
 	const panel = await chairPanelOf(db, WHOLE_COMMITTEE, session, now);
 	const [name, election, recall] = await Promise.all([
@@ -52,19 +60,25 @@ export const load: PageServerLoad = async (event) => {
 		userId === null
 			? null
 			: {
-					stand: candidacyOpen(session, now) ? await standBlock(db, userId, WHOLE_COMMITTEE, session, previous) : null,
-					vote: electionOpen(session, now) ? await voteBlock(db, userId, session) : null,
-					recall: recall?.open ? await recallBlock(db, userId, WHOLE_COMMITTEE, session) : null
+					stand: candidacyOpen(session, now) ? await standBlock(db, userId, WHOLE_COMMITTEE, session, previous, now) : null,
+					vote: electionOpen(session, now) ? await voteBlock(db, userId, session, now) : null,
+					recall: recall?.open ? await recallBlock(db, userId, WHOLE_COMMITTEE, session, now) : null
 				};
+	const { launch, candidacyFrom, candidacyEnd, votingFrom, endsAt } = electionOf(session, now);
 	return {
 		name,
 		committees: await dividedCommittees(db),
 		panel,
 		election: {
 			...election,
-			voteAt: session.voteAt,
-			candidacyEnd: candidacyEnd(session),
-			endsAt: session.endsAt,
+			// 1月の委員長を決める選挙か（docs/spec/278.md）
+			launch,
+			// 選挙をしない12月か
+			skipped: electionSkipped(session),
+			candidacyFrom,
+			candidacyEnd,
+			votingFrom,
+			endsAt,
 			candidacyOpen: candidacyOpen(session, now),
 			open: electionOpen(session, now)
 		},
@@ -104,7 +118,7 @@ async function undoer(event: RequestEvent) {
 	return { db, actor: { userId: user.id, registeredAt: user.createdAt.getTime(), ipHash: await ipHashOf(ip) } };
 }
 
-const STATUS = { closed: 409, noCandidate: 409, staff: 403, consecutive: 403, noPost: 403, ineligible: 403, forbidden: 403 } as const;
+const STATUS = { closed: 409, noCandidate: 409, staff: 403, consecutive: 403, noPost: 403, noJoin: 403, ineligible: 403, lateJoin: 403, forbidden: 403 } as const;
 
 /** 断る理由から画面の失敗を作る */
 const refused = (reason: keyof typeof STATUS) => fail(STATUS[reason], { message: ja.chair.blocks[reason] });
@@ -145,7 +159,7 @@ export const actions: Actions = {
 		const result = await signRecall(checked.db as unknown as BatchDb, checked.actor, WHOLE_COMMITTEE, session, previous, now);
 		if (result.ok) return { signed: true };
 		if ('refusal' in result) return fail(429, { message: refusalMessage(result.refusal) });
-		return result.reason === 'ineligible' ? fail(403, { message: ja.chair.blocks.recallIneligible }) : refused(result.reason);
+		return result.reason === 'ineligible' ? fail(403, { message: isLaunchAt(now) ? ja.chair.blocks.launchRecallIneligible : ja.chair.blocks.recallIneligible }) : refused(result.reason);
 	},
 	cancelRecall: async (event) => {
 		const now = nowOf(event);
