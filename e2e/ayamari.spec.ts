@@ -24,7 +24,8 @@ async function expectScreen(page: Page, heading: string) {
 test('基準5：ないページと、見る権限のないページは、同じ画面で、応答も見分けられない', async ({ page }, info) => {
 	/**
 	 * 見る権限がないか、もとの記録がない道と、道そのものがない所の組。全体の枠は、道の名前（書く画面と投票でタブを隠す）、
-	 * URL（いまのタブ）、ページのデータ（IF世界の帯、下の帯）で変わるので、変わりうる所を選ぶ。どれも、同じタブの下どうしで比べる
+	 * URL（いまのタブ）、ページのデータ（IF世界の帯、下の帯）で変わるので、変わりうる所を選ぶ。どれも、同じタブの下どうしで比べる。
+	 * /tsuchi は入れない：全体の枠が ?page= を読んだことがデータに残るが、ログインした人はだれでも開けるページなので、隠すものがない
 	 */
 	const pairs = [
 		['/kanri', '/nai-page'],
@@ -42,8 +43,7 @@ test('基準5：ないページと、見る権限のないページは、同じ�
 		['/saiketsu/999999999/kekka', '/saiketsu/nai/nai/nai/nai'],
 		['/if/hourei/999AC0000000999', '/if/hourei/nai/nai/nai/nai'],
 		['/if/hourei/999AC0000000999/torikomi', '/if/hourei/nai/nai/nai/nai'],
-		['/kaiki/2020-01', '/kaiki/nai/nai/nai'],
-		['/tsuchi?page=999999', '/nai-page']
+		['/kaiki/2099-01', '/kaiki/nai/nai/nai']
 	];
 	const compare = async (loggedIn: boolean) => {
 		for (const [refused, missing] of pairs) {
