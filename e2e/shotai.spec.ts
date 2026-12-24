@@ -40,11 +40,15 @@ async function createInvites(op: Page, count: number, max?: number): Promise<str
 	return codes;
 }
 
-/** ログインのフォームと同じ POST（提供元へは行かない。リダイレクトを追わない）。β版のお約束には同意する（Issue #200。同意のないときは e2e/yakusoku.spec.ts） */
+/** はじめての方の登録の画面を開いた形（/login から始めて、登録のないアカウントで戻ったところ。Issue #275） */
+const REGISTER = '/touroku?p=google';
+const FIELD = '招待コード';
+
+/** 登録のフォームと同じ POST（提供元へは行かない。リダイレクトを追わない）。β版のお約束には同意する（Issue #200。同意のないときは e2e/yakusoku.spec.ts） */
 async function loginPost(page: Page, invite?: string, origin = ORIGIN): Promise<APIResponse> {
-	await page.goto('/login');
-	return page.request.post('/login?/google', {
-		form: { next: '/', 'cf-turnstile-response': 'test-pass', agree: 'beta-1', ...(invite === undefined ? {} : { invite }) },
+	await page.goto(REGISTER);
+	return page.request.post(REGISTER, {
+		form: { 'cf-turnstile-response': 'test-pass', agree: 'beta-1', ...(invite === undefined ? {} : { invite }) },
 		headers: { origin, accept: 'text/html' },
 		maxRedirects: 0
 	});
@@ -60,7 +64,13 @@ const setCookies = (res: APIResponse) =>
 const inviteCookie = async (context: BrowserContext) => (await context.cookies(ORIGIN)).find((c) => c.name === 'invite');
 
 /** テスト用のログインで新しく登録する（hook を通る） */
-const signup = (page: Page, name: string) => page.goto(`/test-login?signup=1&name=${encodeURIComponent(name)}`);
+const signup = (page: Page, name: string) => page.goto(`/test-login?signup=1&from=touroku&name=${encodeURIComponent(name)}`);
+/** ログインの画面のボタンから入る（招待コードも同意も入れない） */
+async function loginOnly(page: Page, name: string) {
+	const res = await page.request.post('/login?/google', { form: { next: '/', 'cf-turnstile-response': 'test-pass' }, headers: { origin: ORIGIN, accept: 'text/html' }, maxRedirects: 0 });
+	expect(res.status()).toBe(303);
+	await page.goto(`/test-login?signup=1&name=${encodeURIComponent(name)}`);
+}
 
 const REFUSED = '招待コードが使えませんでした。コードを確かめてください。';
 
@@ -155,22 +165,36 @@ test('基準2：使えるコードがあるときだけ登録できる。使用�
 	const second = await person(browser, p, 'b');
 	expect((await loginPost(second.page, code)).status()).toBe(303);
 	await signup(second.page, second.name);
-	await expect(second.page).toHaveURL('/login?error=invite_required');
+	await expect(second.page).toHaveURL('/touroku?p=google&error=invite_required');
 	await expect(second.page.getByRole('alert')).toHaveText(REFUSED);
+	// 入れたものが残り、その欄から直せる。読み直すと消える（共用のブラウザで、次の人に見せない）
+	await expect(second.page.getByLabel(FIELD, { exact: true })).toHaveValue(code);
+	await expect(second.page.getByLabel(FIELD, { exact: true })).toBeFocused();
+	await expect(second.page.getByRole('checkbox')).toBeChecked();
+	expect(await inviteCookie(second.context)).toBeUndefined();
+	await second.page.reload();
+	await expect(second.page.getByLabel(FIELD, { exact: true })).toHaveValue('');
 	// 断られた人は作られていない（もう一度でも断られる）
 	await signup(second.page, second.name);
-	await expect(second.page).toHaveURL('/login?error=invite_required');
+	await expect(second.page).toHaveURL('/touroku?p=google&error=agreement_required');
 
 	// コードなしでも断る
 	const third = await person(browser, p, 'c');
-	expect((await loginPost(third.page)).status()).toBe(303);
-	await signup(third.page, third.name);
-	await expect(third.page).toHaveURL('/login?error=invite_required');
-	await expect(third.page.getByRole('alert')).toHaveText(REFUSED);
+	const missing = await loginPost(third.page);
+	expect(missing.status()).toBe(400);
+	expect(await missing.text()).toContain('招待コードを入れてください。');
+	// ログインの画面から始めた人は、登録の画面に着く。断られた理由は出ない
+	await loginOnly(third.page, third.name);
+	await expect(third.page).toHaveURL(REGISTER);
+	await expect(third.page.getByRole('heading', { level: 1 })).toHaveText('はじめての方の登録');
+	await expect(third.page.getByRole('main')).toContainText('このGoogleアカウントは、まだ登録されていません。招待コードを入れると、参加できます。');
+	await expect(third.page.getByRole('alert')).toHaveCount(0);
 
 	// ほかの理由で戻ったときは、いままでの文
 	await third.page.goto('/login?error=access_denied');
 	await expect(third.page.getByRole('alert')).toHaveText('ログインできませんでした。もう一度お試しください。');
+	await third.page.goto('/touroku?p=google&error=access_denied');
+	await expect(third.page.getByRole('alert')).toHaveText('登録できませんでした。もう一度お試しください。');
 });
 
 test('基準4：アカウントのある人はコードなしで入れる。ログインしていない人も読める', async ({ browser }, info) => {
@@ -181,8 +205,7 @@ test('基準4：アカウントのある人はコードなしで入れる。ロ�
 
 	// 別のブラウザで、コードなしで入る
 	const again = await person(browser, p, 'old2');
-	expect((await loginPost(again.page)).status()).toBe(303);
-	await signup(again.page, before.name);
+	await loginOnly(again.page, before.name);
 	await expect(again.page.getByText(`テスト用のログイン：${before.name}`)).toBeVisible();
 	await again.page.goto('/watashi');
 	await expect(again.page.getByText(before.name, { exact: true })).toBeVisible();
@@ -216,15 +239,20 @@ test('信頼の境界：形の違うコードは Cookie に入れず、400 で�
 	}
 
 	// 画面から送ると、欄の下に理由が出る
-	await guest.page.goto('/login');
+	await guest.page.goto(`${REGISTER}&next=%2Fkadai`);
 	await hydrated(guest.page);
-	const field = guest.page.getByLabel('招待コード（はじめての方）');
-	await field.fill('ABCDEFGHJKLMN');
-	await guest.page.getByRole('button', { name: 'Googleでログイン' }).click();
+	await guest.page.getByLabel(FIELD, { exact: true }).fill('ABCDEFGHJKLMN');
+	await guest.page.getByLabel('β版のお約束に同意します').check();
+	await guest.page.getByRole('button', { name: 'Googleで登録する' }).click();
 	const reason = guest.page.getByRole('alert').filter({ hasText: REASON });
 	await expect(reason).toBeVisible();
-	const after = guest.page.getByLabel('招待コード（はじめての方）');
+	const after = guest.page.getByLabel(FIELD, { exact: true });
 	await expect(after).toHaveAttribute('aria-invalid', 'true');
+	// 入れたものと行き先が残り、その欄から直せる
+	await expect(after).toHaveValue('ABCDEFGHJKLMN');
+	await expect(after).toBeFocused();
+	await expect(guest.page.getByRole('checkbox')).toBeChecked();
+	await expect(guest.page.getByRole('link', { name: '別の方法でログインする' })).toHaveAttribute('href', '/login?next=%2Fkadai');
 	// 2つの位置は同じ瞬間に測る（別々に測ると、間に文字の読み込みで画面がずれることがある）
 	const gap = await after.evaluate((el) => document.getElementById('invite-error')!.getBoundingClientRect().top - el.getBoundingClientRect().bottom);
 	expect(gap).toBeGreaterThanOrEqual(0);
@@ -237,9 +265,10 @@ const NEW_YEAR = '2027-01-01T00:00:00+09:00';
 test('#274 基準4：1月1日 0:00 を過ぎても、招待コードがなければ登録できない。登録した人は入れる', async ({ browser }, info) => {
 	const p = info.project.name;
 	const fresh = await person(browser, p, 'jan', undefined, { now: NEW_YEAR });
-	expect((await loginPost(fresh.page)).status()).toBe(303);
+	expect((await loginPost(fresh.page)).status()).toBe(400);
+	expect((await loginPost(fresh.page, 'ABCDEFGHJKLM')).status()).toBe(303);
 	await signup(fresh.page, fresh.name);
-	await expect(fresh.page).toHaveURL('/login?error=invite_required');
+	await expect(fresh.page).toHaveURL('/touroku?p=google&error=invite_required');
 	await expect(fresh.page.getByRole('alert')).toHaveText(REFUSED);
 	await fresh.page.goto('/yakusoku');
 	await expect(fresh.page.getByRole('main')).toContainText('招待コードを人に譲ったり、売ったりしないでください。');
@@ -260,17 +289,17 @@ test('#274 基準5・6：運営は、確かめてから招待コードを要ら�
 		op.page.request.post('/kanri?/inviteSwitch', { form, headers: { origin: THREE_ORIGIN, accept: 'text/html' }, maxRedirects: 0 });
 	const s = section(op.page);
 
-	/** 招待コードの文が、ログインの画面とお約束と図に、出るか出ないか */
+	/** 招待コードの文が、登録の画面とお約束と図に、出るか出ないか。ログインの画面には、いつも出ない */
 	const expectCopy = async (shown: boolean) => {
 		const main = guest.page.getByRole('main');
 		for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
 			await guest.page.setViewportSize(viewport);
-			for (const [path, there] of [['/login', 'β版のお約束に同意します'], ['/yakusoku', '1人1アカウントです。'], ['/login?error=invite_required', 'ログイン']]) {
+			for (const [path, there] of [['/login', 'ログイン'], ['/yakusoku', '1人1アカウントです。'], [REGISTER, 'β版のお約束に同意します'], [`${REGISTER}&error=invite_required`, 'はじめての方の登録']]) {
 				await guest.page.goto(path);
 				await expect(main.getByText(there).first()).toBeVisible();
-				expect((await main.innerHTML()).includes('招待'), `${path} ${viewport.width}`).toBe(shown);
+				expect((await main.innerHTML()).includes('招待'), `${path} ${viewport.width}`).toBe(shown && path !== '/login');
 			}
-			await expect(main.getByRole('alert')).toHaveText(shown ? REFUSED : 'ログインできませんでした。もう一度お試しください。');
+			await expect(main.getByRole('alert')).toHaveText(shown ? REFUSED : '登録できませんでした。もう一度お試しください。');
 		}
 	};
 	const switchTo = async (button: string) => {
@@ -299,7 +328,7 @@ test('#274 基準5・6：運営は、確かめてから招待コードを要ら�
 		await expectCopy(false);
 		// お約束への同意だけで登録できる。古い画面から送られたコードは、使えない形でも見ない（Cookie にも入れない）
 		await signup(guest.page, guest.name);
-		await expect(guest.page).toHaveURL('/login?error=agreement_required');
+		await expect(guest.page).toHaveURL('/touroku?p=google&error=agreement_required');
 		expect((await loginPost(guest.page, 'ABC', THREE_ORIGIN)).status()).toBe(303);
 		expect((await guest.context.cookies(THREE_ORIGIN)).some((c) => c.name === 'invite')).toBe(false);
 		await signup(guest.page, guest.name);
@@ -317,7 +346,5 @@ test('#274 基準5・6：運営は、確かめてから招待コードを要ら�
 	await expect(rows.nth(0)).toContainText('運営');
 	await expect(log).not.toContainText(op.name);
 	const other = await person(browser, 'pc', 'swafter', undefined, { origin: THREE_ORIGIN });
-	expect((await loginPost(other.page, undefined, THREE_ORIGIN)).status()).toBe(303);
-	await signup(other.page, other.name);
-	await expect(other.page).toHaveURL('/login?error=invite_required');
+	expect((await loginPost(other.page, undefined, THREE_ORIGIN)).status()).toBe(400);
 });

@@ -1,10 +1,10 @@
-// Issue #225：説明の画面に図を足す（遊び方、法案の書き方、ログイン、β版のお約束）
+// Issue #225：説明の画面に図を足す（遊び方、法案の書き方、β版のお約束）。ログインの図は、登録の画面を分けたときに外した（Issue #275）
 import { readFileSync, readdirSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { sessionDays } from '../src/lib/domain/session';
 
 /** 図を足す画面 */
-const PAGES = ['/asobikata', '/asobikata/2', '/asobikata/3', '/houan/kakikata', '/login', '/yakusoku'];
+const PAGES = ['/asobikata', '/asobikata/2', '/asobikata/3', '/houan/kakikata', '/yakusoku'];
 /** 図は data-figure の付いた figure */
 const figures = (page: Page) => page.locator('main figure[data-figure]');
 const box = async (l: Locator) => {
@@ -86,19 +86,6 @@ test('基準2：法案の書き方の「法案ができるまで」「法案の�
 	await expect(example).toContainText('半角の「2」と全角の空白');
 	await expect(rows.nth(1).locator('[data-mark]')).toHaveText('一　');
 	await expect(rows.nth(3).locator('[data-mark]')).toHaveText('2　');
-});
-
-test('基準3：ログインのはじめての方への説明に、登録の3つの手順の図がある', async ({ page }) => {
-	// 招待コードが要らないあいだは2つになる（Issue #274。e2e/shotai.spec.ts）
-	await page.goto('/login');
-	await expect(figures(page)).toHaveCount(1);
-	const figure = figures(page);
-	const f = await box(figure);
-	const newcomer = await box(page.getByText(/^はじめての方は、招待コードを入れて/));
-	const invite = await box(page.getByText('招待コード（はじめての方）', { exact: true }));
-	expect(f.y).toBeGreaterThanOrEqual(newcomer.y + newcomer.height);
-	expect(f.y + f.height).toBeLessThanOrEqual(invite.y);
-	await expectInOrder(figure, ['1', '招待コードを入れる', '2', 'お約束にチェックを入れる', '3', 'GoogleかLINEのボタンで登録']);
 });
 
 test('基準4：β版のお約束の一覧の上に、要点の図がある。お約束の文は変えない', async ({ page }) => {
