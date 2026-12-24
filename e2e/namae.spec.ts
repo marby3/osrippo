@@ -173,7 +173,7 @@ test('基準5〜8・11：法案の名前が新しくなり、通報でき、運�
 	await expect(row).toHaveCount(0);
 	await reader.page.goto(path);
 	await expect(reader.page.locator('.author')).toContainText(name);
-	expect((await billRequest((await s.person(at(s.month, 7))).page, `${path}?/report`, { reason: 'name' })).status()).toBe(200);
+	expect((await billRequest((await s.person(at(s.month, 7))).page, `${path}?/reportBill`, { reason: 'name' })).status()).toBe(200);
 	await op.page.goto('/kanri');
 	await expect(row).toContainText('そのあと、また通報がありました');
 	await row.getByRole('link', { name: '名前を戻す' }).click();
