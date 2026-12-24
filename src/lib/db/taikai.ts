@@ -72,6 +72,7 @@ export const TAIKAI_COLUMNS = {
 	'suspensions.lifted_by': 'keep',
 	'name_resets.user_id': 'keep',
 	'name_resets.actor_user_id': 'keep',
+	'name_report_checks.actor_user_id': 'keep',
 	'user_verification_logs.user_id': 'keep',
 	'user_verification_logs.actor_user_id': 'keep',
 	'issue_hirotta_logs.user_id': 'keep',

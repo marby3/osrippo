@@ -13,7 +13,10 @@ import type { Db } from './law';
 import { notify } from './notifications';
 import { reportsInDay, roleOf } from './reports';
 import { involvedInBill, involvedSql } from './results';
-import { needsWorkFirst } from './needs-work';
+import { checkColumns, needsWorkFirst, neverChecked, type ReportedColumns } from './needs-work';
+
+/** 通報の一覧で見る列（needs-work.ts） */
+const REPORTED: ReportedColumns = { kind: 'bill', id: bills.id, status: bills.moderationStatus, changedAt: bills.moderationChangedAt, reportId: billReports.id, reportedAt: billReports.createdAt };
 
 type Staff = { userId: string; role: StaffRole };
 type ModerationStatus = (typeof bills.moderationStatus.enumValues)[number];
@@ -69,7 +72,7 @@ export async function reportBill(db: Db, actor: Actor, billId: number, value: { 
 		const hidden = await db
 			.update(bills)
 			.set({ moderationStatus: 'auto_hidden', moderationActor: 'auto', moderationActorUserId: null, moderationReason: 'reports', moderationNote: null, moderationChangedAt: now })
-			.where(and(eq(bills.id, billId), eq(bills.moderationStatus, 'visible'), eq(bills.status, 'draft'), isNull(bills.proposedAt), sql`${countedReports(billId)} >= ${HIDE_THRESHOLD}`))
+			.where(and(eq(bills.id, billId), eq(bills.moderationStatus, 'visible'), neverChecked('bill', billId), eq(bills.status, 'draft'), isNull(bills.proposedAt), sql`${countedReports(billId)} >= ${HIDE_THRESHOLD}`))
 			.returning({ id: bills.id });
 		if (hidden.length) await notify(db, billAuthor(billId), 'bill_hidden', billId, now, now);
 	}
@@ -158,6 +161,7 @@ export async function reportedBills(db: Db, staff: Staff, focus: number | null) 
 			spam: reasonCount('spam'),
 			other: reasonCount('other'),
 			none: reasonCount('none'),
+			...checkColumns(REPORTED),
 			afterRestore: sql<number>`coalesce(sum(case when ${bills.moderationStatus} = 'restored' and ${billReports.createdAt} > ${bills.moderationChangedAt} then 1 else 0 end), 0)`
 		})
 		.from(bills)
@@ -165,7 +169,7 @@ export async function reportedBills(db: Db, staff: Staff, focus: number | null) 
 		.leftJoin(billReports, and(eq(billReports.billId, bills.id), ne(billReports.reason, 'name')))
 		.where(and(savedBill, or(sql`${bills}.id IN (SELECT bill_id FROM bill_reports WHERE reason <> 'name')`, focus === null ? undefined : eq(bills.id, focus)), sql`NOT ${involvedSql(staff.userId, staff.role)}`))
 		.groupBy(bills.id)
-		.orderBy(desc(sql`${bills.id} = ${focus ?? -1}`), desc(sql`${bills.moderationStatus} = 'auto_hidden'`), needsWorkFirst(bills.moderationStatus, bills.moderationChangedAt, billReports.createdAt), desc(sql`max(${billReports.createdAt})`), desc(bills.id))
+		.orderBy(desc(sql`${bills.id} = ${focus ?? -1}`), desc(sql`${bills.moderationStatus} = 'auto_hidden'`), needsWorkFirst(REPORTED), desc(sql`max(${billReports.createdAt})`), desc(bills.id))
 		.limit(100);
 	if (!rows.length) return [];
 	// 番号は JSON の1つの値で渡す（D1 は1文に100個までしか値を結び付けられない）

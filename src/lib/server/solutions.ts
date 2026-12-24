@@ -19,7 +19,10 @@ import { notify } from './notifications';
 import { reportsInDay, type Role } from './reports';
 import { indexTexts } from './search';
 import { articlesTouchedBy, saveLawRefs } from './law-refs';
-import { needsWorkFirst } from './needs-work';
+import { checkColumns, needsWorkFirst, neverChecked, type ReportedColumns } from './needs-work';
+
+/** 通報の一覧で見る列（needs-work.ts） */
+const REPORTED: ReportedColumns = { kind: 'solution', id: solutions.id, status: solutions.status, changedAt: solutions.statusChangedAt, reportId: solutionReports.id, reportedAt: solutionReports.createdAt };
 
 /** 解決策を書く。上限を確かめ、課題が一覧に出る状態のときだけ1文で入れる（設計書 決めたこと1・2） */
 export async function createSolution(db: Db, actor: Actor, issueId: number, body: string, now: number) {
@@ -201,7 +204,7 @@ export async function reportSolution(
 		.where(
 			and(
 				eq(solutions.id, solutionId),
-				eq(solutions.status, 'visible'),
+				eq(solutions.status, 'visible'), neverChecked('solution', solutionId),
 				sql`(SELECT count(*) FROM ${solutionReports} WHERE ${solutionReports.solutionId} = ${solutionId} AND ${solutionReports.counted} = 1) >= ${HIDE_THRESHOLD}`
 			)
 		)
@@ -256,6 +259,7 @@ export async function reportedSolutions(db: Db, focus: number | null) {
 			spam: reasonCount('spam'),
 			other: reasonCount('other'),
 			none: reasonCount('none'),
+			...checkColumns(REPORTED),
 			afterRestore: sql<number>`coalesce(sum(case when ${solutions.status} = 'restored' and ${solutionReports.createdAt} > ${solutions.statusChangedAt} then 1 else 0 end), 0)`
 		})
 		.from(solutions)
@@ -272,7 +276,7 @@ export async function reportedSolutions(db: Db, focus: number | null) {
 		.orderBy(
 			desc(sql`${solutions.id} = ${focus ?? -1}`),
 			desc(sql`${solutions.status} = 'auto_hidden'`),
-			needsWorkFirst(solutions.status, solutions.statusChangedAt, solutionReports.createdAt),
+			needsWorkFirst(REPORTED),
 			desc(sql`max(${solutionReports.createdAt})`),
 			desc(solutions.id)
 		)

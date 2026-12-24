@@ -17,39 +17,39 @@ type Staff = { userId: string; role: StaffRole };
 export async function staffWorkCount(db: Db, staff: Staff, now: number = Date.now()): Promise<number> {
 	const notInvolved = sql`NOT ${involvedSql(staff.userId, staff.role)}`;
 	const rows = await Promise.all([
-		db.select({ n: countDistinct(issues.id) }).from(reports).innerJoin(issues, eq(issues.id, reports.issueId)).where(and(ne(issues.userId, staff.userId), reportNeedsWork(issues.status, issues.statusChangedAt, reports.createdAt))),
-		db.select({ n: countDistinct(solutions.id) }).from(solutionReports).innerJoin(solutions, eq(solutions.id, solutionReports.solutionId)).where(and(ne(solutions.userId, staff.userId), reportNeedsWork(solutions.status, solutions.statusChangedAt, solutionReports.createdAt))),
+		db.select({ n: countDistinct(issues.id) }).from(reports).innerJoin(issues, eq(issues.id, reports.issueId)).where(and(ne(issues.userId, staff.userId), reportNeedsWork({ kind: 'issue', id: issues.id, status: issues.status, changedAt: issues.statusChangedAt, reportId: reports.id, reportedAt: reports.createdAt }))),
+		db.select({ n: countDistinct(solutions.id) }).from(solutionReports).innerJoin(solutions, eq(solutions.id, solutionReports.solutionId)).where(and(ne(solutions.userId, staff.userId), reportNeedsWork({ kind: 'solution', id: solutions.id, status: solutions.status, changedAt: solutions.statusChangedAt, reportId: solutionReports.id, reportedAt: solutionReports.createdAt }))),
 		db
 			.select({ n: countDistinct(posts.id) })
 			.from(postReports)
 			.innerJoin(posts, eq(posts.id, postReports.postId))
 			.innerJoin(bills, eq(bills.id, posts.billId))
-			.where(and(ne(posts.userId, staff.userId), reportNeedsWork(posts.status, posts.statusChangedAt, postReports.createdAt), notInvolved)),
+			.where(and(ne(posts.userId, staff.userId), reportNeedsWork({ kind: 'post', id: posts.id, status: posts.status, changedAt: posts.statusChangedAt, reportId: postReports.id, reportedAt: postReports.createdAt }), notInvolved)),
 		canModerateBills(staff.role)
-			? db.select({ n: countDistinct(bills.id) }).from(billReports).innerJoin(bills, eq(bills.id, billReports.billId)).where(and(savedBill, ne(billReports.reason, 'name'), reportNeedsWork(bills.moderationStatus, bills.moderationChangedAt, billReports.createdAt), notInvolved))
+			? db.select({ n: countDistinct(bills.id) }).from(billReports).innerJoin(bills, eq(bills.id, billReports.billId)).where(and(savedBill, ne(billReports.reason, 'name'), reportNeedsWork({ kind: 'bill', id: bills.id, status: bills.moderationStatus, changedAt: bills.moderationChangedAt, reportId: billReports.id, reportedAt: billReports.createdAt }), notInvolved))
 			: [],
 		db
 			.select({ n: countDistinct(amendments.id) })
 			.from(amendmentReports)
 			.innerJoin(amendments, eq(amendments.id, amendmentReports.amendmentId))
 			.innerJoin(bills, eq(bills.id, amendments.billId))
-			.where(and(reportNeedsWork(amendments.moderationStatus, amendments.moderationChangedAt, amendmentReports.createdAt), sql`NOT ${amendmentPartySql(staff.userId, staff.role)}`)),
+			.where(and(reportNeedsWork({ kind: 'amendment', id: amendments.id, status: amendments.moderationStatus, changedAt: amendments.moderationChangedAt, reportId: amendmentReports.id, reportedAt: amendmentReports.createdAt }), sql`NOT ${amendmentPartySql(staff.userId, staff.role)}`)),
 		db
 			.select({ n: countDistinct(expertCommentaries.id) })
 			.from(commentaryReports)
 			.innerJoin(expertCommentaries, eq(expertCommentaries.id, commentaryReports.commentaryId))
 			.innerJoin(bills, eq(bills.id, expertCommentaries.billId))
-			.where(and(ne(expertCommentaries.userId, staff.userId), ne(commentaryReports.reason, 'name'), reportNeedsWork(expertCommentaries.moderationStatus, expertCommentaries.moderationChangedAt, commentaryReports.createdAt), notInvolved)),
+			.where(and(ne(expertCommentaries.userId, staff.userId), ne(commentaryReports.reason, 'name'), reportNeedsWork({ kind: 'commentary', id: expertCommentaries.id, status: expertCommentaries.moderationStatus, changedAt: expertCommentaries.moderationChangedAt, reportId: commentaryReports.id, reportedAt: commentaryReports.createdAt }), notInvolved)),
 		db
 			.select({ n: countDistinct(tobenQuestions.id) })
 			.from(tobenReports)
 			.innerJoin(tobenQuestions, and(eq(tobenReports.targetKind, 'question'), eq(tobenQuestions.id, tobenReports.targetId)))
-			.where(and(ne(tobenQuestions.userId, staff.userId), ne(tobenReports.reason, 'name'), reportNeedsWork(tobenQuestions.moderationStatus, tobenQuestions.moderationChangedAt, tobenReports.createdAt))),
+			.where(and(ne(tobenQuestions.userId, staff.userId), ne(tobenReports.reason, 'name'), reportNeedsWork({ kind: 'toben_question', id: tobenQuestions.id, status: tobenQuestions.moderationStatus, changedAt: tobenQuestions.moderationChangedAt, reportId: tobenReports.id, reportedAt: tobenReports.createdAt }))),
 		db
 			.select({ n: countDistinct(tobenAnswers.id) })
 			.from(tobenReports)
 			.innerJoin(tobenAnswers, and(eq(tobenReports.targetKind, 'answer'), eq(tobenAnswers.id, tobenReports.targetId)))
-			.where(and(ne(tobenAnswers.userId, staff.userId), ne(tobenReports.reason, 'name'), reportNeedsWork(tobenAnswers.moderationStatus, tobenAnswers.moderationChangedAt, tobenReports.createdAt))),
+			.where(and(ne(tobenAnswers.userId, staff.userId), ne(tobenReports.reason, 'name'), reportNeedsWork({ kind: 'toben_answer', id: tobenAnswers.id, status: tobenAnswers.moderationStatus, changedAt: tobenAnswers.moderationChangedAt, reportId: tobenReports.id, reportedAt: tobenReports.createdAt }))),
 		db
 			.select({ n: countDistinct(bills.id) })
 			.from(voteReviews)

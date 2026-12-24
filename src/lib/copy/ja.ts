@@ -356,6 +356,11 @@ export const ja = {
 			/** 名前の通報（投稿の通報とは分ける） */
 			reportsHeading: '名前の通報',
 			reportCount: (n: number) => `名前に問題がある ${n}件`,
+			/** 名前の通報の「問題なし」（Issue #297）。公開の記録には出ない */
+			dismissHelp: '名前は見えたまま、対応が要るものから外れます。新しい通報が来たら、また出ます。',
+			own: '自分の名前も出ている所です。ほかの運営が確かめます。',
+			checked: (at: string, again: boolean) => `${at}に「問題なし」と確かめました。${again ? 'そのあと、また通報がありました' : ''}`,
+			dismissStale: 'もう確かめてあります。いまの状態を見て、やり直してください。',
 			/** 認証の一覧の行 */
 			clash: 'この名前と同じか、見分けのつかない名前を、ほかの参加者が先に付けています。',
 			past: '前の名前（90日で消えます）',
@@ -2000,6 +2005,8 @@ export const ja = {
 		choreCount: (label: string, n: number) => (n > 0 ? `${label}（${n}件）` : label),
 		/** 投稿への対応の欄。番号は、アカウントを止められる人（運営）にだけ付ける */
 		steps: {
+			dismiss: '見て問題がなければ',
+			dismissHelp: '投稿は見えたまま、対応が要るものから外れます。新しい通報が来たら、また出ます。',
 			hide: (numbered: boolean, done: boolean) => `${numbered ? '1. ' : ''}この投稿を隠す${done ? '（済み）' : ''}`,
 			hideHelp: '見えなくなるのは、この投稿だけです。書いた人は、ほかの投稿を続けられます。あとで表示に戻せます。',
 			restore: '問題がなければ、表示に戻す',
@@ -2043,6 +2050,11 @@ export const ja = {
 		hideReasonChoose: '選んでください',
 		hideNote: '非表示にするメモ（公開されます。個人情報は書かないでください）',
 		hide: '非表示にする',
+		dismiss: '問題なしにする',
+		dismissNote: '問題なしにするメモ（なくてもよい。公開されます。個人情報は書かないでください）',
+		/** 「問題なし」にした時刻と、そのあとの通報の数（Issue #297） */
+		checked: (at: string, fresh: number) => `${at}に「問題なし」と確かめました。${fresh > 0 ? `そのあとの通報 ${fresh}件` : 'そのあとの通報はありません'}`,
+		dismissStale: 'もう確かめてあるか、ほかの人が隠しました。いまの状態を見て、やり直してください。',
 		restoreNote: '表示に戻すメモ（公開されます。個人情報は書かないでください）',
 		restore: '表示に戻す',
 		alreadyHidden: 'すでに非表示です',
@@ -2348,7 +2360,7 @@ export const ja = {
 		logKinds: { ...POST_KINDS, bill: '法案', amendment: '修正案', commentary: '専門家の解説', point: '論点' },
 		postColumns: { at: '日時', bill: '法案', kind: '何か', action: '何をしたか', actor: 'だれが', reason: '理由', note: 'メモ' },
 		columns: { at: '日時', issue: '課題', action: '何をしたか', actor: 'だれが', reason: '理由', note: 'メモ' },
-		actions: { auto_hide: '自動で非表示', hide: '非表示', restore: '表示に戻した', merge: '統合', point_open: '論点を立てた', point_close: '論点を閉じた' },
+		actions: { auto_hide: '自動で非表示', hide: '非表示', restore: '表示に戻した', dismiss: '通報を確かめて、問題なし', merge: '統合', point_open: '論点を立てた', point_close: '論点を閉じた' },
 		actors: { auto: '自動', moderator: '運営協力者', operator: '運営', chair: '委員長', director: '理事' },
 		empty: 'まだ記録はありません',
 		/** 解決策への対応の行で、課題の番号のあとに付ける */

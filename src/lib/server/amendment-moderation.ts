@@ -15,7 +15,10 @@ import type { Db } from './law';
 import { notify } from './notifications';
 import { reportsInDay, type Role } from './reports';
 import { involvedSql } from './results';
-import { needsWorkFirst } from './needs-work';
+import { checkColumns, needsWorkFirst, neverChecked, type ReportedColumns } from './needs-work';
+
+/** 通報の一覧で見る列（needs-work.ts） */
+const REPORTED: ReportedColumns = { kind: 'amendment', id: amendments.id, status: amendments.moderationStatus, changedAt: amendments.moderationChangedAt, reportId: amendmentReports.id, reportedAt: amendmentReports.createdAt };
 
 type Staff = { userId: string; role: Role };
 type ModerationStatus = (typeof amendments.moderationStatus.enumValues)[number];
@@ -75,7 +78,7 @@ export async function reportAmendment(db: Db, actor: Actor, target: { id: number
 	const hidden = await db
 		.update(amendments)
 		.set({ moderationStatus: 'auto_hidden', moderationActor: 'auto', moderationActorUserId: null, moderationReason: 'reports', moderationNote: null, moderationChangedAt: now })
-		.where(and(eq(amendments.id, target.id), eq(amendments.moderationStatus, 'visible'), sql`(${amendments}.status <> 'open' OR ${now} < ${target.closesAt})`, sql`${countedReports(target.id)} >= ${HIDE_THRESHOLD}`))
+		.where(and(eq(amendments.id, target.id), eq(amendments.moderationStatus, 'visible'), neverChecked('amendment', target.id), sql`(${amendments}.status <> 'open' OR ${now} < ${target.closesAt})`, sql`${countedReports(target.id)} >= ${HIDE_THRESHOLD}`))
 		.returning({ id: amendments.id });
 	if (hidden.length) await notify(db, amendmentAuthor(target.id), 'amendment_hidden', target.id, now, now);
 	return { ok: true as const, already: false };
@@ -139,6 +142,7 @@ export async function reportedAmendments(db: Db, staff: Staff, focus: number | n
 			spam: reasonCount('spam'),
 			other: reasonCount('other'),
 			none: reasonCount('none'),
+			...checkColumns(REPORTED),
 			afterRestore: sql<number>`coalesce(sum(case when ${amendments.moderationStatus} = 'restored' and ${amendmentReports.createdAt} > ${amendments.moderationChangedAt} then 1 else 0 end), 0)`,
 			// 古い本文は持たないので、最後の通報のあとに本文が変わったことだけを出す
 			updatedAfterReport: sql<number>`coalesce(max(${amendmentReports.revision}) < ${amendments.revision}, 0)`
@@ -153,7 +157,7 @@ export async function reportedAmendments(db: Db, staff: Staff, focus: number | n
 			)
 		)
 		.groupBy(amendments.id)
-		.orderBy(desc(sql`${amendments.id} = ${focus ?? -1}`), desc(sql`${amendments.moderationStatus} = 'auto_hidden'`), needsWorkFirst(amendments.moderationStatus, amendments.moderationChangedAt, amendmentReports.createdAt), desc(sql`max(${amendmentReports.createdAt})`), desc(amendments.id))
+		.orderBy(desc(sql`${amendments.id} = ${focus ?? -1}`), desc(sql`${amendments.moderationStatus} = 'auto_hidden'`), needsWorkFirst(REPORTED), desc(sql`max(${amendmentReports.createdAt})`), desc(amendments.id))
 		.limit(100);
 	// 番号は JSON の1つの値で渡す（D1 は1文に100個までしか値を結び付けられない）
 	const notes = rows.length

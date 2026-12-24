@@ -10,7 +10,11 @@ import type { BatchDb, Db } from './law';
 import { notify } from './notifications';
 import { reportsInDay, type Role } from './reports';
 import { personOf, verifiedColumns, verifiedJoin, verifiedTable } from './verifications';
-import { needsWorkFirst } from './needs-work';
+import { checkColumns, needsWorkFirst, neverChecked, type ReportedColumns } from './needs-work';
+
+/** 通報の一覧で見る列（needs-work.ts） */
+const reportedColumns = (kind: TobenTarget, table: typeof tobenQuestions | typeof tobenAnswers): ReportedColumns => ({ kind: `toben_${kind}`, id: table.id, status: table.moderationStatus, changedAt: table.moderationChangedAt, reportId: tobenReports.id, reportedAt: tobenReports.createdAt });
+const REPORTED = { question: reportedColumns('question', tobenQuestions), answer: reportedColumns('answer', tobenAnswers) };
 
 export type TobenTarget = 'question' | 'answer';
 type Staff = { userId: string; role: Role };
@@ -245,7 +249,7 @@ export async function reportToben(db: Db, actor: Actor, target: { kind: TobenTar
 		db
 			.update(table)
 			.set({ moderationStatus: 'auto_hidden', moderationChangedAt: now })
-			.where(and(eq(table.id, target.id), eq(table.moderationStatus, 'visible'), sql`${countedReports(target.kind, target.id)} >= ${HIDE_THRESHOLD}`))
+			.where(and(eq(table.id, target.id), eq(table.moderationStatus, 'visible'), neverChecked(`toben_${target.kind}`, target.id), sql`${countedReports(target.kind, target.id)} >= ${HIDE_THRESHOLD}`))
 			.returning({ id: table.id }),
 		logFrom(db, target.kind, target.id, 'auto_hide', 'auto', null, 'reports', null, now, 'auto_hidden')
 	] as never)) as unknown[][];
@@ -298,6 +302,7 @@ export async function reportedToben(db: Db, staff: Staff) {
 				eventId: tobenQuestions.eventId,
 				eventTitle: tobenEvents.title,
 				counted: countedReports('question', sql`${tobenQuestions}.id`),
+				...checkColumns(REPORTED.question),
 				afterRestore: sql<number>`coalesce(sum(case when ${tobenQuestions.moderationStatus} = 'restored' and ${tobenReports.createdAt} > ${tobenQuestions.moderationChangedAt} then 1 else 0 end), 0)`,
 				...columns('question')
 			})
@@ -306,7 +311,7 @@ export async function reportedToben(db: Db, staff: Staff) {
 			.innerJoin(tobenReports, and(eq(tobenReports.targetKind, 'question'), eq(tobenReports.targetId, tobenQuestions.id), ne(tobenReports.reason, 'name')))
 			.where(ne(tobenQuestions.userId, staff.userId))
 			.groupBy(tobenQuestions.id)
-			.orderBy(needsWorkFirst(tobenQuestions.moderationStatus, tobenQuestions.moderationChangedAt, tobenReports.createdAt), desc(sql`max(${tobenReports.createdAt})`))
+			.orderBy(needsWorkFirst(REPORTED.question), desc(sql`max(${tobenReports.createdAt})`))
 			.limit(100),
 		db
 			.select({
@@ -316,6 +321,7 @@ export async function reportedToben(db: Db, staff: Staff) {
 				eventId: tobenQuestions.eventId,
 				eventTitle: tobenEvents.title,
 				counted: countedReports('answer', sql`${tobenAnswers}.id`),
+				...checkColumns(REPORTED.answer),
 				afterRestore: sql<number>`coalesce(sum(case when ${tobenAnswers.moderationStatus} = 'restored' and ${tobenReports.createdAt} > ${tobenAnswers.moderationChangedAt} then 1 else 0 end), 0)`,
 				...columns('answer')
 			})
@@ -325,7 +331,7 @@ export async function reportedToben(db: Db, staff: Staff) {
 			.innerJoin(tobenReports, and(eq(tobenReports.targetKind, 'answer'), eq(tobenReports.targetId, tobenAnswers.id), ne(tobenReports.reason, 'name')))
 			.where(ne(tobenAnswers.userId, staff.userId))
 			.groupBy(tobenAnswers.id)
-			.orderBy(needsWorkFirst(tobenAnswers.moderationStatus, tobenAnswers.moderationChangedAt, tobenReports.createdAt), desc(sql`max(${tobenReports.createdAt})`))
+			.orderBy(needsWorkFirst(REPORTED.answer), desc(sql`max(${tobenReports.createdAt})`))
 			.limit(100)
 	]);
 	const rows = [...questionRows, ...answerRows]

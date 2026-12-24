@@ -2,7 +2,7 @@
 // 公開で名前が出ている所からだけ開く。名前の出ない投稿からは開けない（だれが書いたかが分かってしまうため）
 import { and, asc, count, countDistinct, desc, eq, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
-import { billReports, bills, commentaryReports, expertCommentaries, nameResets, notifications, tobenAnswers, tobenEvents, tobenQuestions, tobenReports, user, userVerifications } from '../db/schema';
+import { billReports, bills, commentaryReports, expertCommentaries, nameReportChecks, nameResets, notifications, tobenAnswers, tobenEvents, tobenQuestions, tobenReports, user, userVerifications } from '../db/schema';
 import { pickDisplayName } from '../domain/auth';
 import { candidacyOpen, electionOf, electionOpen } from '../domain/chairs';
 import { chairStartsAt } from '../domain/launch-chair';
@@ -65,29 +65,33 @@ export async function verifiedAt(db: Db, kind: NameSource, id: number, staff: Op
 	return rows.map(personOf).map((p) => p.verified?.name ?? p.name);
 }
 
-export type NameReport = { kind: Exclude<NameSource, 'committee' | 'verification'>; id: number; href: string; title: string; count: number; work: boolean };
+export type NameReport = { kind: Exclude<NameSource, 'committee' | 'verification'>; id: number; href: string; title: string; count: number; work: boolean; mine: boolean; lastSeen: number; checkedAt: number | null };
 
 /**
  * 通報された名前が、まだそのまま出ているか：通報の前に付けた、自分で決めた名前の人が残っている。
  * 運営が戻すか、本人が変えるか戻すか、認証した名前になれば、済んだことになる。
  * 名前が何人も出る所では、どの名前への通報か分からないので、通報のあとにその所で1人でも戻していれば、済みとみなす（docs/spec/290.md の Q）。
+ * 運営が「問題なし」と確かめた通報も済み（docs/spec/297.md の10）。時刻でなく、通報の番号で比べる。
  * （通報の行ごとに見る。id は通報の表の列で渡す）
  */
-const stillShown = (kind: NameReport['kind'], id: SQLiteColumn, reportedAt: SQLiteColumn, staff: Operator, now: number) =>
-	sql`EXISTS (SELECT 1 FROM user WHERE user.id IN (${shownIn(kind, sql`${id}`, now)}) AND user.id <> ${staff.userId} AND ${notWithdrawnUser}
-		AND user.name_key IS NOT NULL AND user.name_changed_at <= ${reportedAt}
+const stillShown = (kind: NameReport['kind'], id: SQLiteColumn, report: { id: SQLiteColumn; createdAt: SQLiteColumn }, staff: Operator, now: number) =>
+	sql`${report.id} > coalesce((SELECT max(k.last_report_id) FROM name_report_checks k WHERE k.source_kind = ${kind} AND k.source_id = ${id}), 0) AND EXISTS (SELECT 1 FROM user WHERE user.id IN (${shownIn(kind, sql`${id}`, now)}) AND user.id <> ${staff.userId} AND ${notWithdrawnUser}
+		AND user.name_key IS NOT NULL AND user.name_changed_at <= ${report.createdAt}
 		AND NOT EXISTS (SELECT 1 FROM ${userVerifications} WHERE ${userVerifications.userId} = user.id AND ${activeVerification(now)}))
-		AND NOT EXISTS (SELECT 1 FROM name_resets r WHERE r.source_kind = ${kind} AND r.source_id = ${id} AND r.created_at >= ${reportedAt})`;
+		AND NOT EXISTS (SELECT 1 FROM name_resets r WHERE r.source_kind = ${kind} AND r.source_id = ${id} AND r.created_at >= ${report.createdAt})`;
+
+/** 自分で決めた名前が、自分にも出ている所か。自分の名前への通報かもしれないので、「問題なし」にはほかの運営がする */
+const ownShown = (kind: NameReport['kind'], id: number | SQL, staff: Operator, now: number) => sql`EXISTS (SELECT 1 FROM user WHERE user.id = ${staff.userId} AND user.name_key IS NOT NULL AND user.id IN (${shownIn(kind, id, now)}))`;
 
 const tobenKind = (kind: 'question' | 'answer') => and(eq(tobenReports.reason, 'name'), eq(tobenReports.targetKind, kind));
 
 /** 名前の通報で、対応が要るものの件数（ヘッダー。src/lib/server/staff-work.ts）。決まりは nameReports の work と同じ */
 export async function nameWorkCount(db: Db, staff: Operator, now: number): Promise<number> {
 	const rows = await Promise.all([
-		db.select({ n: countDistinct(billReports.billId) }).from(billReports).innerJoin(bills, eq(bills.id, billReports.billId)).where(and(eq(billReports.reason, 'name'), savedBill, stillShown('bill', billReports.billId, billReports.createdAt, staff, now))),
-		db.select({ n: countDistinct(commentaryReports.commentaryId) }).from(commentaryReports).innerJoin(expertCommentaries, eq(expertCommentaries.id, commentaryReports.commentaryId)).where(and(eq(commentaryReports.reason, 'name'), stillShown('commentary', commentaryReports.commentaryId, commentaryReports.createdAt, staff, now))),
+		db.select({ n: countDistinct(billReports.billId) }).from(billReports).innerJoin(bills, eq(bills.id, billReports.billId)).where(and(eq(billReports.reason, 'name'), savedBill, stillShown('bill', billReports.billId, billReports, staff, now))),
+		db.select({ n: countDistinct(commentaryReports.commentaryId) }).from(commentaryReports).innerJoin(expertCommentaries, eq(expertCommentaries.id, commentaryReports.commentaryId)).where(and(eq(commentaryReports.reason, 'name'), stillShown('commentary', commentaryReports.commentaryId, commentaryReports, staff, now))),
 		...(['question', 'answer'] as const).map((kind) =>
-			db.select({ n: countDistinct(tobenReports.targetId) }).from(tobenReports).where(and(tobenKind(kind), stillShown(`toben_${kind}`, tobenReports.targetId, tobenReports.createdAt, staff, now)))
+			db.select({ n: countDistinct(tobenReports.targetId) }).from(tobenReports).where(and(tobenKind(kind), stillShown(`toben_${kind}`, tobenReports.targetId, tobenReports, staff, now)))
 		)
 	]);
 	return rows.reduce((sum, [row]) => sum + row.n, 0);
@@ -98,14 +102,19 @@ export async function nameWorkCount(db: Db, staff: Operator, now: number): Promi
  * 名前を戻すことは法案の中身に関わらないので、運営が関わった法案の分も出す。種類ごとに、対応が要るものを先に100件
  */
 export async function nameReports(db: Db, staff: Operator, now: number): Promise<NameReport[]> {
-	const workOf = (kind: NameReport['kind'], id: SQLiteColumn, at: SQLiteColumn) => sql<number>`max(CASE WHEN ${stillShown(kind, id, at, staff, now)} THEN 1 ELSE 0 END)`;
-	const billWork = workOf('bill', billReports.billId, billReports.createdAt);
-	const commentaryWork = workOf('commentary', commentaryReports.commentaryId, commentaryReports.createdAt);
-	const questionWork = workOf('toben_question', tobenReports.targetId, tobenReports.createdAt);
-	const answerWork = workOf('toben_answer', tobenReports.targetId, tobenReports.createdAt);
+	const workOf = (kind: NameReport['kind'], id: SQLiteColumn, report: { id: SQLiteColumn; createdAt: SQLiteColumn }) => sql<number>`max(CASE WHEN ${stillShown(kind, id, report, staff, now)} THEN 1 ELSE 0 END)`;
+	const billWork = workOf('bill', billReports.billId, billReports);
+	const commentaryWork = workOf('commentary', commentaryReports.commentaryId, commentaryReports);
+	const questionWork = workOf('toben_question', tobenReports.targetId, tobenReports);
+	const answerWork = workOf('toben_answer', tobenReports.targetId, tobenReports);
+	const extra = (kind: NameReport['kind'], id: SQLiteColumn, reportId: SQLiteColumn) => ({
+		mine: sql<number>`${ownShown(kind, sql`${id}`, staff, now)}`,
+		lastSeen: sql<number>`max(${reportId})`,
+		checkedAt: sql<number | null>`(SELECT max(k.created_at) FROM name_report_checks k WHERE k.source_kind = ${kind} AND k.source_id = ${id})`
+	});
 	const [onBills, onCommentaries, onQuestions, onAnswers] = await Promise.all([
 		db
-			.select({ id: bills.id, page: bills.id, title: shownBillTitle, count: count(billReports.id), work: billWork })
+			.select({ id: bills.id, page: bills.id, title: shownBillTitle, count: count(billReports.id), work: billWork, ...extra('bill', bills.id, billReports.id) })
 			.from(billReports)
 			.innerJoin(bills, eq(bills.id, billReports.billId))
 			.where(and(eq(billReports.reason, 'name'), savedBill))
@@ -113,7 +122,7 @@ export async function nameReports(db: Db, staff: Operator, now: number): Promise
 			.orderBy(desc(billWork), desc(bills.id))
 			.limit(100),
 		db
-			.select({ id: expertCommentaries.id, page: bills.id, title: shownBillTitle, count: count(commentaryReports.id), work: commentaryWork })
+			.select({ id: expertCommentaries.id, page: bills.id, title: shownBillTitle, count: count(commentaryReports.id), work: commentaryWork, ...extra('commentary', expertCommentaries.id, commentaryReports.id) })
 			.from(commentaryReports)
 			.innerJoin(expertCommentaries, eq(expertCommentaries.id, commentaryReports.commentaryId))
 			.innerJoin(bills, eq(bills.id, expertCommentaries.billId))
@@ -122,7 +131,7 @@ export async function nameReports(db: Db, staff: Operator, now: number): Promise
 			.orderBy(desc(commentaryWork), desc(expertCommentaries.id))
 			.limit(100),
 		db
-			.select({ id: tobenQuestions.id, page: tobenEvents.id, title: tobenEvents.title, count: count(tobenReports.id), work: questionWork })
+			.select({ id: tobenQuestions.id, page: tobenEvents.id, title: tobenEvents.title, count: count(tobenReports.id), work: questionWork, ...extra('toben_question', tobenQuestions.id, tobenReports.id) })
 			.from(tobenReports)
 			.innerJoin(tobenQuestions, eq(tobenQuestions.id, tobenReports.targetId))
 			.innerJoin(tobenEvents, eq(tobenEvents.id, tobenQuestions.eventId))
@@ -131,7 +140,7 @@ export async function nameReports(db: Db, staff: Operator, now: number): Promise
 			.orderBy(desc(questionWork), desc(tobenQuestions.id))
 			.limit(100),
 		db
-			.select({ id: tobenAnswers.id, page: tobenEvents.id, title: tobenEvents.title, count: count(tobenReports.id), work: answerWork })
+			.select({ id: tobenAnswers.id, page: tobenEvents.id, title: tobenEvents.title, count: count(tobenReports.id), work: answerWork, ...extra('toben_answer', tobenAnswers.id, tobenReports.id) })
 			.from(tobenReports)
 			.innerJoin(tobenAnswers, eq(tobenAnswers.id, tobenReports.targetId))
 			.innerJoin(tobenQuestions, eq(tobenQuestions.id, tobenAnswers.questionId))
@@ -141,9 +150,35 @@ export async function nameReports(db: Db, staff: Operator, now: number): Promise
 			.orderBy(desc(answerWork), desc(tobenAnswers.id))
 			.limit(100)
 	]);
-	const view = (kind: NameReport['kind'], path: string, rows: { id: number; page: number; title: string; count: number; work: number }[]) =>
-		rows.map(({ page, work, ...r }): NameReport => ({ kind, ...r, href: `${path}/${page}`, work: Boolean(work) }));
+	const view = (kind: NameReport['kind'], path: string, rows: { id: number; page: number; title: string; count: number; work: number; mine: number; lastSeen: number; checkedAt: number | null }[]) =>
+		rows.map(({ page, work, mine, ...r }): NameReport => ({ kind, ...r, href: `${path}/${page}`, work: Boolean(work), mine: Boolean(mine) }));
 	return [...view('bill', '/houan', onBills), ...view('commentary', '/houan', onCommentaries), ...view('toben_question', '/toben', onQuestions), ...view('toben_answer', '/toben', onAnswers)];
+}
+
+/** 種類ごとの、通報の表と条件。どれも決まった文字だけ（受け取った値を入れない） */
+const REPORTS: Record<NameReport['kind'], { table: string; of: string }> = {
+	bill: { table: 'bill_reports', of: 'r.bill_id' },
+	commentary: { table: 'commentary_reports', of: 'r.commentary_id' },
+	toben_question: { table: 'toben_reports', of: "r.target_kind = 'question' AND r.target_id" },
+	toben_answer: { table: 'toben_reports', of: "r.target_kind = 'answer' AND r.target_id" }
+};
+
+/**
+ * 名前の通報を、名前を見えたまま「問題なし」にする（Issue #297。設計書 docs/spec/297.md の10）。seen は画面に出ていた最後の名前の通報の番号で、
+ * その所の名前の通報で、まだそこまで確かめていないときだけ書く。条件は書く文の中で見る
+ */
+export async function dismissNameReports(db: Db, staff: Operator, kind: NameReport['kind'], id: number, seen: number, now: number): Promise<'ok' | 'own' | 'stale'> {
+	const [own] = await db.select({ yes: sql<number>`${ownShown(kind, id, staff, now)}` }).from(user).where(eq(user.id, staff.userId));
+	if (own?.yes) return 'own';
+	const t = REPORTS[kind];
+	const rows = await db
+		.insert(nameReportChecks)
+		.select(
+			sql`SELECT NULL, ${kind}, ${id}, ${seen}, ${staff.userId}, ${now} WHERE EXISTS (SELECT 1 FROM ${sql.raw(t.table)} r WHERE r.id = ${seen} AND ${sql.raw(t.of)} = ${id} AND r.reason = 'name')
+				AND NOT EXISTS (SELECT 1 FROM name_report_checks k WHERE k.source_kind = ${kind} AND k.source_id = ${id} AND k.last_report_id >= ${seen})`
+		)
+		.returning({ id: nameReportChecks.id });
+	return rows.length ? 'ok' : 'stale';
 }
 
 export type NamedPerson = { name: string; custom: boolean; past: { name: string; at: number; reset: boolean }[] };

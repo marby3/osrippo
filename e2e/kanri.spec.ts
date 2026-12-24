@@ -92,3 +92,41 @@ test('基準2〜4：対応が要るものの種類と件数が出て、押すと
 	await op.getByText(/^対応が済んだもの、自分では対応できないもの/).click();
 	await expect(op.locator('details article').filter({ hasText: title })).toBeVisible();
 });
+
+test('Issue #297：見えている投稿を「問題なし」にすると、見えたまま対応が要るものから外れ、新しい通報でまた出る。公開の記録に残る', async ({ browser }, info) => {
+	const { person, tag } = people(browser, info.project.name, 3);
+	const author = await person('kaku');
+	const title = `問題のない課題 ${tag}`;
+	const id = await postIssue(author, { title });
+	expect((await reportRequest(await person('ts1'), id, { reason: 'spam' })).status()).toBe(200);
+	const op = await person('un', 'operator');
+	await op.goto('/kanri');
+	await op.locator('body[data-hydrated]').waitFor({ state: 'attached' });
+	const card = op.locator('article').filter({ hasText: title });
+	await expect(card.getByRole('button', { name: '表示に戻す' })).toHaveCount(0);
+	const memo = `いたずらの通報 ${tag}`;
+	await card.getByLabel(/^問題なしにするメモ/).fill(memo);
+	await card.getByRole('button', { name: '問題なしにする' }).click();
+	await expect(card.getByText('そのあとの通報はありません', { exact: false })).toBeVisible();
+	await expect(card.getByText('表示中', { exact: true })).toBeVisible();
+	await expect(card.getByRole('button', { name: '問題なしにする' })).toHaveCount(0);
+	await op.goto('/kanri');
+	await expect(op.locator('article').filter({ hasText: title })).toBeHidden();
+
+	// 投稿は見えたまま。記録に、役と、メモが出る。書いた人には知らせない
+	await author.goto(`/kadai/${id}`);
+	await expect(author.getByRole('heading', { level: 1, name: title })).toBeVisible();
+	await author.goto('/unei');
+	const row = author.locator('tr').filter({ hasText: memo });
+	await expect(row).toContainText('通報を確かめて、問題なし');
+	await expect(row).toContainText('運営');
+	await author.goto('/tsuchi');
+	await expect(author.getByRole('main').getByText(title)).toHaveCount(0);
+
+	// 新しい通報で、また出る
+	expect((await reportRequest(await person('ts2'), id, { reason: 'other' })).status()).toBe(200);
+	await op.goto('/kanri');
+	await expect(card).toBeVisible();
+	await expect(card).toContainText('そのあとの通報 1件');
+	await expectNoOverlap(op, '問題なしのあとの運営の画面');
+});

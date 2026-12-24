@@ -164,6 +164,18 @@ test('基準5〜8・11：法案の名前が新しくなり、通報でき、運�
 	const row = op.page.getByRole('region', { name: '名前の通報', exact: true }).locator('article').filter({ has: op.page.locator(`a[href="/houan/${id}"]`) });
 	await expect(row).toContainText('名前に問題がある 1件');
 	await shot(op.page, w, 'kanri-tsuho');
+	// Issue #297：「問題なし」にすると、名前は見えたまま外れ、新しい通報でまた出る
+	await hydrated(op.page);
+	await row.getByRole('button', { name: '問題なしにする' }).click();
+	await expect(row).toContainText('「問題なし」と確かめました');
+	await expect(row.getByRole('button', { name: '問題なしにする' })).toHaveCount(0);
+	await op.page.goto('/kanri');
+	await expect(row).toHaveCount(0);
+	await reader.page.goto(path);
+	await expect(reader.page.locator('.author')).toContainText(name);
+	expect((await billRequest((await s.person(at(s.month, 7))).page, `${path}?/report`, { reason: 'name' })).status()).toBe(200);
+	await op.page.goto('/kanri');
+	await expect(row).toContainText('そのあと、また通報がありました');
 	await row.getByRole('link', { name: '名前を戻す' }).click();
 	await hydrated(op.page);
 	const person = op.page.getByRole('article', { name });

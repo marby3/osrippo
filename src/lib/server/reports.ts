@@ -15,7 +15,10 @@ import {
 import { refuse, type Actor } from './issues';
 import type { Db } from './law';
 import { notify } from './notifications';
-import { needsWorkFirst } from './needs-work';
+import { checkColumns, needsWorkFirst, neverChecked, type ReportedColumns } from './needs-work';
+
+/** 通報の一覧で見る列（needs-work.ts） */
+const REPORTED: ReportedColumns = { kind: 'issue', id: issues.id, status: issues.status, changedAt: issues.statusChangedAt, reportId: reports.id, reportedAt: reports.createdAt };
 
 export type Role = (typeof STAFF_ROLES)[number];
 
@@ -111,7 +114,7 @@ export async function reportIssue(
 		.where(
 			and(
 				eq(issues.id, issueId),
-				eq(issues.status, 'visible'),
+				eq(issues.status, 'visible'), neverChecked('issue', issueId),
 				sql`(SELECT count(*) FROM ${reports} WHERE ${reports.issueId} = ${issueId} AND ${reports.counted} = 1) >= ${HIDE_THRESHOLD}`
 			)
 		)
@@ -165,6 +168,7 @@ export async function reportedIssues(db: Db, focus: number | null) {
 			duplicate: reasonCount('duplicate'),
 			other: reasonCount('other'),
 			none: reasonCount('none'),
+			...checkColumns(REPORTED),
 			afterRestore: sql<number>`coalesce(sum(case when ${issues.status} = 'restored' and ${reports.createdAt} > ${issues.statusChangedAt} then 1 else 0 end), 0)`,
 			lastReport: sql<number | null>`max(${reports.createdAt})`
 		})
@@ -181,7 +185,7 @@ export async function reportedIssues(db: Db, focus: number | null) {
 		.orderBy(
 			desc(sql`${issues.id} = ${focus ?? -1}`),
 			desc(sql`${issues.status} = 'auto_hidden'`),
-			needsWorkFirst(issues.status, issues.statusChangedAt, reports.createdAt),
+			needsWorkFirst(REPORTED),
 			desc(sql`max(${reports.createdAt})`),
 			desc(issues.id)
 		)
