@@ -98,13 +98,14 @@ test('基準5：確認の枠は flexible で描き、枠とボタンの左右の
 	}
 });
 
-test('#275 基準1・6・7：最初の画面にコードと同意の欄がなく、操作が送らずに見える。QRコードの案内は PC だけ', async ({ page }, info) => {
+test('#275 基準1・6・7：最初の画面にコードと同意の欄がなく、招待コードが要ることだけが書いてあり、操作が送らずに見える。QRコードの案内は PC だけ', async ({ page }, info) => {
 	await stubTurnstile(page);
 	await open(page);
 	const main = page.getByRole('main');
 	await expect(main.getByRole('textbox')).toHaveCount(0);
 	await expect(main.getByRole('checkbox')).toHaveCount(0);
-	expect(await main.innerHTML()).not.toMatch(/招待|お約束/);
+	await expect(main.getByText('はじめての方の登録には、招待コードが要ります。', { exact: true })).toBeVisible();
+	expect(await main.innerHTML()).not.toContain('お約束');
 	const { height, width } = page.viewportSize()!;
 	for (const button of [google(page), line(page)]) {
 		const b = (await button.boundingBox())!;

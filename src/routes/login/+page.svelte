@@ -22,6 +22,7 @@
 		<p>{ja.login.lead}</p>
 		<!-- 登録を止めているあいだは、押す前に知らせる（Issue #230） -->
 		<p class="help">{data.signupClosed ? ja.login.signupClosed : ja.login.newcomer}</p>
+		{#if data.inviteRequired}<p class="help">{ja.login.inviteNeeded}</p>{/if}
 	</div>
 	<form method="post">
 		{#if form?.message}

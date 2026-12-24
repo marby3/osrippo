@@ -48,7 +48,7 @@ const FIELD = '招待コード';
 async function loginPost(page: Page, invite?: string, origin = ORIGIN): Promise<APIResponse> {
 	await page.goto(REGISTER);
 	return page.request.post(REGISTER, {
-		form: { 'cf-turnstile-response': 'test-pass', agree: 'beta-1', ...(invite === undefined ? {} : { invite }) },
+		form: { 'cf-turnstile-response': 'test-pass', agree: 'beta-2', ...(invite === undefined ? {} : { invite }) },
 		headers: { origin, accept: 'text/html' },
 		maxRedirects: 0
 	});
@@ -271,7 +271,7 @@ test('#274 基準4：1月1日 0:00 を過ぎても、招待コードがなけれ
 	await expect(fresh.page).toHaveURL('/touroku?p=google&error=invite_required');
 	await expect(fresh.page.getByRole('alert')).toHaveText(REFUSED);
 	await fresh.page.goto('/yakusoku');
-	await expect(fresh.page.getByRole('main')).toContainText('招待コードを人に譲ったり、売ったりしないでください。');
+	await expect(fresh.page.getByRole('main')).toContainText('配られた招待コードを、SNSなどで広めないでください。運営が公開したコードは除きます。');
 
 	const before = await person(browser, p, 'janold');
 	await loginAs(before.page, before.name);
@@ -289,7 +289,7 @@ test('#274 基準5・6：運営は、確かめてから招待コードを要ら�
 		op.page.request.post('/kanri?/inviteSwitch', { form, headers: { origin: THREE_ORIGIN, accept: 'text/html' }, maxRedirects: 0 });
 	const s = section(op.page);
 
-	/** 招待コードの文が、登録の画面とお約束と図に、出るか出ないか。ログインの画面には、いつも出ない */
+	/** 招待コードの文が、ログインの画面、登録の画面、お約束と図に、出るか出ないか */
 	const expectCopy = async (shown: boolean) => {
 		const main = guest.page.getByRole('main');
 		for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
@@ -297,7 +297,7 @@ test('#274 基準5・6：運営は、確かめてから招待コードを要ら�
 			for (const [path, there] of [['/login', 'ログイン'], ['/yakusoku', '1人1アカウントです。'], [REGISTER, 'β版のお約束に同意します'], [`${REGISTER}&error=invite_required`, 'はじめての方の登録']]) {
 				await guest.page.goto(path);
 				await expect(main.getByText(there).first()).toBeVisible();
-				expect((await main.innerHTML()).includes('招待'), `${path} ${viewport.width}`).toBe(shown && path !== '/login');
+				expect((await main.innerHTML()).includes('招待'), `${path} ${viewport.width}`).toBe(shown);
 			}
 			await expect(main.getByRole('alert')).toHaveText(shown ? REFUSED : '登録できませんでした。もう一度お試しください。');
 		}

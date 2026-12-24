@@ -1,12 +1,14 @@
-// ログイン（設計書 docs/spec/275.md）。招待コードと同意は扱わない。登録のない人は、提供元から戻ったあと /touroku へ送る
+// ログイン（設計書 docs/spec/275.md）。招待コードと同意の欄は出さない。登録のない人は、提供元から戻ったあと /touroku へ送る
 import { fail, redirect } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
+import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '#lib/copy/ja.ts';
 import { lineLoginOpen, parseProvider, safeNext, signupClosed, type Provider } from '#lib/domain/auth.ts';
+import { inviteRequired } from '#lib/server/invites.ts';
 import { forgetSignup, goToProvider, refuseSender, signInPath } from '#lib/server/sign-in.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const next = safeNext(url.searchParams.get('next'), url.origin);
 	// すでにログインしていれば、戻り先へ送る
 	if (locals.user) redirect(303, next);
@@ -22,6 +24,8 @@ export const load: PageServerLoad = ({ locals, url }) => {
 		failed: reason === null ? null : reason === 'signup_closed' && closed ? ('closed' as const) : ('other' as const),
 		/** 新しい登録を止めているか（docs/spec/230.md の4） */
 		signupClosed: closed,
+		/** 登録に招待コードが要ることを、前もって出すか（運営が切り替える。Issue #274）。止めているあいだは、止めている知らせだけ */
+		inviteRequired: !closed && (await inviteRequired(drizzle(env.DB))),
 		/** LINE のボタンを出すか（docs/spec/230.md の2） */
 		line,
 		siteKey: env.TURNSTILE_SITE_KEY

@@ -7,7 +7,7 @@ test.afterEach(async () => {
 	await Promise.all(contexts.splice(0).map((c) => c.close()));
 });
 
-const VERSION = 'beta-1';
+const VERSION = 'beta-2';
 const REGISTER = '/touroku?p=google';
 
 let serial = 0;
@@ -94,7 +94,7 @@ test('基準1：/yakusoku でお約束が読め、フッターからリンクが
 	await expect(items.nth(2)).toContainText('オープンソース立法府 投稿者一同');
 	await expect(items.nth(2)).toContainText('公開した投稿は、あとで消しても、すでにコピーされたものは取り消せません');
 	await expect(items.nth(3)).toContainText('運営は投稿を非表示にできます');
-	await expect(items.nth(4)).toContainText('1人1アカウントです');
+	await expect(items.nth(4)).toHaveText('1人1アカウントです。配られた招待コードを、SNSなどで広めないでください。運営が公開したコードは除きます。');
 	await expect(items.nth(5)).toContainText('法律の助言ではありません');
 	await expect(items.nth(6)).toContainText('正式な利用規約とプライバシーポリシーに切り替え');
 
@@ -228,7 +228,7 @@ test('信頼の境界：戻り先は外へ出さず、知らない版の同意�
 	const u = await person(browser, p, 'edge', { agreed: false });
 
 	// 知らない版・形の違う版は断り、記録しない
-	for (const version of ['beta-0', 'beta-0', 'BETA-1', ` ${VERSION}`, '', '<script>x</script>']) {
+	for (const version of ['beta-0', 'beta-1', 'BETA-2', ` ${VERSION}`, '', '<script>x</script>']) {
 		const res = await post(u.page, '/yakusoku', { version, next: '/kadai' });
 		expect(res.status(), version).toBe(400);
 		expect(res.headers()['location'], version).toBeUndefined();
@@ -259,7 +259,7 @@ test('信頼の境界：戻り先は外へ出さず、知らない版の同意�
 	expect(res.headers()['location']).toBe('/login?next=%2Fyakusoku');
 
 	// 登録の画面：同意の欄に版でない値を送っても、同意としない
-	for (const agree of ['on', 'beta-0', '1']) {
+	for (const agree of ['on', 'beta-1', '1']) {
 		const r = await loginPost(guest.page, { invite: 'ABCDEFGHJKLM', agree });
 		expect(r.status(), agree).toBe(400);
 		expect(await r.text(), agree).toContain(AGREE_REQUIRED);

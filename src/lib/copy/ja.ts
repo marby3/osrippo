@@ -96,7 +96,7 @@ export const ja = {
 		/** フッターのリンク */
 		footerLink: 'β版のお約束',
 		lead: 'オープンソース立法府はβ版です。参加する前に、次のお約束を読んでください。',
-		items: yakusokuItems('1人1アカウントです。招待コードを人に譲ったり、売ったりしないでください。'),
+		items: yakusokuItems('1人1アカウントです。配られた招待コードを、SNSなどで広めないでください。運営が公開したコードは除きます。'),
 		/** 招待コードが要らないあいだ（Issue #274）。招待コードの一文を外しただけなので、お約束の版は上げない */
 		itemsOpen: yakusokuItems('1人1アカウントです。'),
 		/** ログインしていて、いまの版に同意していない人 */
@@ -523,7 +523,7 @@ export const ja = {
 			points: [
 				{ icon: 'game', title: '非公式のゲーム', caption: '国会・政府とは無関係' },
 				{ icon: 'open', title: 'CC BY 4.0', caption: '投稿は公開されます' },
-				{ icon: 'person', title: '1人1アカウント', caption: '招待コードは譲らない' }
+				{ icon: 'person', title: '1人1アカウント', caption: '招待コードを広めない' }
 			] as const,
 			/** 招待コードが要らないあいだ（Issue #274） */
 			pointsOpen: [
@@ -1344,6 +1344,8 @@ export const ja = {
 		lead: 'お使いのアカウントで入れます。パスワードはいりません。読むだけなら、ログインもいりません。',
 		/** 登録していない人へ。次の画面は ja.touroku */
 		newcomer: 'はじめての方も、このボタンから始めてください。次の画面で登録します。',
+		/** 招待コードが要るあいだだけ（Issue #274） */
+		inviteNeeded: 'はじめての方の登録には、招待コードが要ります。',
 		google: 'Googleでログイン',
 		line: 'LINEでログイン',
 		/** LINE を隠しているときに送られた（Issue #230、設計書 docs/spec/230.md） */

@@ -226,7 +226,7 @@ test('登録を止めているあいだは、ログインの画面に前もっ�
 		expect((await page(BEFORE, '?error=signup_closed')).failed).toBe('other');
 	}
 	held.env.SIGNUP_CLOSED = '1';
-	expect(await page(BEFORE)).toMatchObject({ signupClosed: true, failed: null });
+	expect(await page(BEFORE)).toMatchObject({ signupClosed: true, inviteRequired: false, failed: null });
 	expect(await registerPage('?p=google')).toMatchObject({ signupClosed: true, inviteRequired: false });
 	expect(await press('google', OPEN, { ...agree, invite: CODE })).toMatchObject({ status: 403, data: { message: ja.login.signupClosed } });
 	expect((await page(BEFORE, '?error=signup_closed')).failed).toBe('closed');
@@ -289,8 +289,11 @@ describe('Issue #274：招待コードの人数と、要る・要らないの切
 
 	test('基準5：要らなくすると同意だけで登録でき、送られたコードは見ない。また要るようにすると断る', async () => {
 		expect(await registerPage('?p=google')).toMatchObject({ inviteRequired: true });
+		// ログインの画面にも、招待コードが要ることを前もって出す（Issue #275）
+		expect(await page(OPEN)).toMatchObject({ inviteRequired: true });
 		await requireInvite(false);
 		expect(await registerPage('?p=google')).toMatchObject({ inviteRequired: false });
+		expect(await page(OPEN)).toMatchObject({ inviteRequired: false });
 		expect(await go('a', { ...agree, invite: CODE })).toBe('/watashi');
 		expect(usedCount()).toBe(0);
 		// お約束への同意は、要らないあいだも要る
