@@ -7,7 +7,8 @@ test.afterEach(async () => {
 	await Promise.all(contexts.splice(0).map((c) => c.close()));
 });
 
-const VERSION = 'beta-1';
+const VERSION = 'beta-2';
+const REGISTER = '/touroku?p=google';
 
 let serial = 0;
 /** 幅ごと・人ごとに別の回線（IP）と名前にする。agreed: false はお約束に同意していない人 */
@@ -43,10 +44,10 @@ async function createInvites(op: Page, count: number): Promise<string[]> {
 	return codes;
 }
 
-/** ログインのフォームと同じ POST（提供元へは行かない。リダイレクトを追わない） */
+/** はじめての方の登録のフォーム（Issue #275）と同じ POST（提供元へは行かない。リダイレクトを追わない） */
 async function loginPost(page: Page, form: { invite?: string; agree?: string }): Promise<APIResponse> {
-	await page.goto('/login');
-	return post(page, '/login?/google', { next: '/', 'cf-turnstile-response': 'test-pass', ...form });
+	await page.goto(REGISTER);
+	return post(page, REGISTER, { 'cf-turnstile-response': 'test-pass', ...form });
 }
 
 const setCookies = (res: APIResponse) =>
@@ -57,15 +58,15 @@ const setCookies = (res: APIResponse) =>
 const cookieOf = async (context: BrowserContext, name: string) => (await context.cookies(ORIGIN)).find((c) => c.name === name);
 
 /** テスト用のログインで新しく登録する（Better Auth の hook を通る） */
-const signup = (page: Page, name: string) => page.goto(`/test-login?signup=1&name=${encodeURIComponent(name)}`);
+const signup = (page: Page, name: string) => page.goto(`/test-login?signup=1&from=touroku&name=${encodeURIComponent(name)}`);
 
 const today = () => {
 	const d = new Date(Date.now() + 9 * 60 * 60 * 1000);
 	return `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
 };
 
-const AGREE_LABEL = 'β版のお約束に同意します（はじめての方）';
-const AGREE_REQUIRED = 'はじめての方は、β版のお約束に同意してください。';
+const AGREE_LABEL = 'β版のお約束に同意します';
+const AGREE_REQUIRED = 'β版のお約束を読んで、チェックを入れてください。';
 const AGREE_REFUSED = 'β版のお約束への同意を確かめられませんでした。チェックを入れて、もう一度お試しください。';
 const UNKNOWN_VERSION = 'お約束が新しくなりました。読み直してから、もう一度同意してください。';
 
@@ -93,7 +94,7 @@ test('基準1：/yakusoku でお約束が読め、フッターからリンクが
 	await expect(items.nth(2)).toContainText('オープンソース立法府 投稿者一同');
 	await expect(items.nth(2)).toContainText('公開した投稿は、あとで消しても、すでにコピーされたものは取り消せません');
 	await expect(items.nth(3)).toContainText('運営は投稿を非表示にできます');
-	await expect(items.nth(4)).toContainText('1人1アカウントです');
+	await expect(items.nth(4)).toHaveText('1人1アカウントです。配られた招待コードを、SNSなどで広めないでください。運営が公開したコードは除きます。');
 	await expect(items.nth(5)).toContainText('法律の助言ではありません');
 	await expect(items.nth(6)).toContainText('正式な利用規約とプライバシーポリシーに切り替え');
 
@@ -110,17 +111,17 @@ test('基準2：新規登録は、お約束に同意しないと進めない。�
 
 	// 同意の欄は、招待コードの欄の下、ボタンの上。お約束のページへのリンクがある
 	const guest = await person(browser, p, 'a', { login: false });
-	await guest.page.goto('/login');
+	await guest.page.goto(REGISTER);
 	await hydrated(guest.page);
-	const invite = await guest.page.getByLabel('招待コード（はじめての方）').boundingBox();
+	const invite = await guest.page.getByLabel('招待コード', { exact: true }).boundingBox();
 	const agree = guest.page.getByLabel(AGREE_LABEL);
 	await expect(agree).toHaveAttribute('type', 'checkbox');
 	await expect(agree).not.toBeChecked();
 	const agreeBox = await agree.boundingBox();
-	const google = await guest.page.getByRole('button', { name: 'Googleでログイン' }).boundingBox();
+	const google = await guest.page.getByRole('button', { name: 'Googleで登録する' }).boundingBox();
 	expect(invite && agreeBox && invite.y + invite.height <= agreeBox.y).toBe(true);
 	expect(agreeBox && google && agreeBox.y + agreeBox.height <= google.y).toBe(true);
-	await expect(guest.page.getByRole('main').getByRole('link', { name: 'β版のお約束' })).toHaveAttribute('href', '/yakusoku');
+	await expect(guest.page.getByRole('main').getByRole('link', { name: 'β版のお約束を読む' })).toHaveAttribute('href', '/yakusoku');
 
 	// 招待コードを入れても、同意がなければ断る（提供元へ送らず、Cookie も入れない）
 	const refused = await loginPost(guest.page, { invite: code });
@@ -131,10 +132,10 @@ test('基準2：新規登録は、お約束に同意しないと進めない。�
 	expect(await cookieOf(guest.context, 'agree')).toBeUndefined();
 
 	// 画面から送っても、理由が出る
-	await guest.page.goto('/login');
+	await guest.page.goto(REGISTER);
 	await hydrated(guest.page);
-	await guest.page.getByLabel('招待コード（はじめての方）').fill(code);
-	await guest.page.getByRole('button', { name: 'Googleでログイン' }).click();
+	await guest.page.getByLabel('招待コード', { exact: true }).fill(code);
+	await guest.page.getByRole('button', { name: 'Googleで登録する' }).click();
 	await expect(guest.page.getByRole('alert').filter({ hasText: AGREE_REQUIRED })).toBeVisible();
 
 	// 同意して登録すると通る。同意は短い期限の Cookie で運ぶ
@@ -161,7 +162,7 @@ test('基準2：新規登録は、お約束に同意しないと進めない。�
 	expect((await loginPost(other.page, { invite: code2, agree: VERSION })).status()).toBe(303);
 	await other.context.clearCookies({ name: 'agree' });
 	await signup(other.page, other.name);
-	await expect(other.page).toHaveURL('/login?error=agreement_required');
+	await expect(other.page).toHaveURL('/touroku?p=google&error=agreement_required');
 	await expect(other.page.getByRole('alert')).toHaveText(AGREE_REFUSED);
 	// コードは残っているので、同意すれば同じコードで登録できる
 	expect((await loginPost(other.page, { invite: code2, agree: VERSION })).status()).toBe(303);
@@ -170,8 +171,8 @@ test('基準2：新規登録は、お約束に同意しないと進めない。�
 
 	// すでにアカウントのある人は、チェックなしで入れる
 	const again = await person(browser, p, 'c', { login: false });
-	expect((await loginPost(again.page, {})).status()).toBe(303);
-	await signup(again.page, guest.name);
+	expect((await post(again.page, '/login?/google', { next: '/', 'cf-turnstile-response': 'test-pass' })).status()).toBe(303);
+	await again.page.goto(`/test-login?signup=1&name=${encodeURIComponent(guest.name)}`);
 	await expect(again.page.getByText(`テスト用のログイン：${guest.name}`)).toBeVisible();
 });
 
@@ -227,7 +228,7 @@ test('信頼の境界：戻り先は外へ出さず、知らない版の同意�
 	const u = await person(browser, p, 'edge', { agreed: false });
 
 	// 知らない版・形の違う版は断り、記録しない
-	for (const version of ['beta-0', 'beta-0', 'BETA-1', ` ${VERSION}`, '', '<script>x</script>']) {
+	for (const version of ['beta-0', 'beta-1', 'BETA-2', ` ${VERSION}`, '', '<script>x</script>']) {
 		const res = await post(u.page, '/yakusoku', { version, next: '/kadai' });
 		expect(res.status(), version).toBe(400);
 		expect(res.headers()['location'], version).toBeUndefined();
@@ -257,8 +258,8 @@ test('信頼の境界：戻り先は外へ出さず、知らない版の同意�
 	expect(res.status()).toBe(303);
 	expect(res.headers()['location']).toBe('/login?next=%2Fyakusoku');
 
-	// ログインの画面：同意の欄に版でない値を送っても、同意としない
-	for (const agree of ['on', 'beta-0', '1']) {
+	// 登録の画面：同意の欄に版でない値を送っても、同意としない
+	for (const agree of ['on', 'beta-1', '1']) {
 		const r = await loginPost(guest.page, { invite: 'ABCDEFGHJKLM', agree });
 		expect(r.status(), agree).toBe(400);
 		expect(await r.text(), agree).toContain(AGREE_REQUIRED);

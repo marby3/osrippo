@@ -100,13 +100,14 @@ test('信頼の境界（Issue #25）：テスト用のログインの days が 0
 	expect((await request.get('/test-login?name=days-check&days=365')).status()).toBe(200);
 });
 
-test('#230 基準2：ログインの画面に、次回も同じボタンで入るよう書いてある', async ({ page }) => {
+test('#230 基準2：ログインの画面に、次回も同じボタンで入るよう書いてある', async ({ page }, info) => {
 	await page.goto('/login');
-	const note = page.getByText('次回も同じボタンでログインしてください。別のボタンで入ると、別のアカウントになります。', { exact: true });
-	await expect(note).toBeVisible();
-	// ボタンを押す前に読める
-	const [noteBox, buttonBox] = [await note.boundingBox(), await page.getByRole('button', { name: 'Googleでログイン' }).boundingBox()];
-	expect(noteBox && buttonBox && noteBox.y + noteBox.height <= buttonBox.y).toBe(true);
+	// ボタンの下に置き（Issue #275 の下書き）、読み上げではボタンの説明として読む
+	await expect(page.getByText(/^次回も同じボタンを使ってください。別のボタンで入ると、別のアカウントになります。/)).toBeVisible();
+	const same = '次回も同じボタンを使ってください。別のボタンで入ると、別のアカウントになります。';
+	await expect(page.getByRole('button', { name: 'Googleでログイン' })).toHaveAccessibleDescription(same);
+	// QRコードの案内は、PC の LINE のボタンの説明だけに入る
+	await expect(page.getByRole('button', { name: 'LINEでログイン' })).toHaveAccessibleDescription(info.project.name === 'pc' ? /^次回も.*QRコードログインが簡単です。$/ : same);
 	await expect(page.getByText('新しい登録を止めています')).toHaveCount(0);
 });
 
@@ -130,7 +131,18 @@ test('#230 基準3：LINE を隠し、登録を止めたサーバーでは、LIN
 	expect(await refused.text()).toContain('いま、LINEではログインできません。');
 
 	// 登録を断られて戻ったときの理由
-	await page.goto('/login?error=signup_closed');
+	await page.goto('/login?p=google&error=signup_closed');
 	await expect(page.getByRole('alert')).toHaveText('新しい登録を止めているため、登録できませんでした。');
+
+	// 登録の画面にも、登録の操作を出さない。送っても断る（Issue #275 基準4）
+	await page.goto('/touroku?p=google');
+	await expect(main).toContainText('いま、新しい登録を止めています。');
+	await expect(main.getByRole('button')).toHaveCount(0);
+	await expect(main.getByRole('textbox')).toHaveCount(0);
+	const sent = await page.request.post('/touroku?p=google', { form: { agree: 'beta-2', invite: 'ABCDEFGHJKLM', 'cf-turnstile-response': 'test-pass' }, headers: { origin, accept: 'text/html' }, maxRedirects: 0 });
+	expect(sent.status()).toBe(403);
+	// LINE を隠しているので、LINE の登録の画面はない
+	await page.goto('/touroku?p=line');
+	await expect(page).toHaveURL('/login');
 	await context.close();
 });

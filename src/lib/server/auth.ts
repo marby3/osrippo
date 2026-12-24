@@ -175,7 +175,16 @@ export function authOptions(env: AuthEnv) {
 				}
 			},
 			// ブラウザの情報は使わないので、保存しない（docs/spec/254.md）
-			session: { create: { before: async (data) => ({ data: { ...data, userAgent: null } }) } },
+			session: {
+				create: {
+					before: async (data) => ({ data: { ...data, userAgent: null } }),
+					// 登録のある人が /touroku から入ったときも、入れたコードと同意を残さない（docs/spec/275.md 決めたこと4）
+					after: async (_, ctx) => {
+						const event = currentEvent();
+						if (event) for (const name of [INVITE_COOKIE, AGREEMENT_COOKIE]) if (event.cookies.get(name) !== undefined) clearCookie(event, ctx, name);
+					}
+				}
+			},
 			account: {
 				create: { before: async (data) => ({ data: withoutTokens(data) }) },
 				update: { before: async (data) => ({ data: withoutTokens(data) }) }

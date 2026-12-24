@@ -1,6 +1,7 @@
 <script lang="ts">
+	// ログイン（Issue #275、設計書 docs/spec/275.md）。はじめての方の登録は /touroku
+	import { onMount } from 'svelte';
 	import Turnstile from '#lib/components/Turnstile.svelte';
-	import SignupFigure from '#lib/components/figures/SignupFigure.svelte';
 	import googleLogo from '#lib/assets/google.svg';
 	import lineLogo from '#lib/assets/line.svg';
 	import { ja } from '#lib/copy/ja.ts';
@@ -8,74 +9,37 @@
 
 	let { data, form }: PageProps = $props();
 	let token = $state('');
-	/** 招待コードの欄の形が違ったとき（理由は欄の下に出す） */
-	const inviteError = $derived(form && 'invite' in form ? form.message : null);
-	/** はじめての方がお約束に同意していなかったとき（理由は同意の欄の下に出す。Issue #200） */
-	const agreeError = $derived(form && 'agree' in form ? form.message : null);
-	const failedMessage = $derived(
-		data.failed === 'invite' ? ja.login.inviteRefused : data.failed === 'agreement' ? ja.login.agreeRefused : data.failed === 'closed' ? ja.login.signupRefused : data.failed ? ja.login.failed : null
-	);
+	let main: HTMLElement;
+	// 断られて開いたときは、理由の文へ移す（開いたときからある文は、読み上げられないことがあるため）
+	onMount(() => main.querySelector<HTMLElement>('[role="alert"][tabindex]')?.focus());
+	/** 断って出し直しても行き先を失わないように、宛先にも付ける */
+	const query = $derived(data.next === '/' ? '' : `&next=${encodeURIComponent(data.next)}`);
 </script>
 
 <svelte:head>
 	<title>{ja.login.pageTitle}</title>
 </svelte:head>
 
-<main>
-	<h1>{ja.login.heading}</h1>
-	<p>{ja.login.lead}</p>
-	{#if failedMessage}<p role="alert">{failedMessage}</p>{/if}
-	{#if form?.message && !inviteError && !agreeError}<p role="alert">{form.message}</p>{/if}
-	{#if data.signupClosed}
-		<!-- 登録を止めているあいだは、押す前に知らせる（Issue #230）。登録の手順、招待コード、同意の欄は出さない -->
-		<p>{ja.login.signupClosed}</p>
-	{:else}
-		<p>{data.inviteRequired ? ja.login.newcomer(data.line) : ja.login.newcomerOpen(data.line)}</p>
-		<!-- 登録の手順の図（Issue #225）。説明とフォームのあいだ -->
-		<SignupFigure invite={data.inviteRequired} line={data.line} />
-	{/if}
-	<!-- 並びは上から 説明文 → はじめての方への説明 → ボタン → 確認の枠（Issue #159）。見た目と読み上げの順をそろえる -->
+<main bind:this={main}>
+	<div class="intro">
+		<h1>{ja.login.heading}</h1>
+		<p>{ja.login.lead}</p>
+		<!-- 登録を止めているあいだは、押す前に知らせる（Issue #230） -->
+		<p class="help">{data.signupClosed ? ja.login.signupClosed : ja.login.newcomer}</p>
+		{#if data.inviteRequired}<p class="help">{ja.login.inviteNeeded}</p>{/if}
+	</div>
 	<form method="post">
+		{#if form?.message}
+			<p role="alert" tabindex="-1">{form.message}</p>
+		{:else if data.failed}
+			<p role="alert" tabindex="-1">{data.failed === 'closed' ? ja.login.signupRefused : ja.login.failed}</p>
+		{/if}
 		<input type="hidden" name="next" value={data.next} />
-		<!-- 招待コード（Issue #199）。すでにアカウントのある人は空のままでよい。要らないあいだは出さない（Issue #274） -->
-		{#if data.inviteRequired}
-			<div class="invite">
-				<label for="invite">{ja.login.inviteLabel}</label>
-				<p id="invite-help" class="help">{ja.login.inviteHelp}</p>
-				<input
-					id="invite"
-					name="invite"
-					autocomplete="off"
-					autocapitalize="characters"
-					spellcheck="false"
-					aria-describedby={inviteError ? 'invite-help invite-error' : 'invite-help'}
-					aria-invalid={inviteError ? 'true' : undefined}
-				/>
-				{#if inviteError}<p id="invite-error" role="alert">{inviteError}</p>{/if}
-			</div>
-		{/if}
-		<!-- β版のお約束への同意（Issue #200）。招待コードの欄の下。新規登録のときだけ要る -->
-		{#if !data.signupClosed}
-			<div class="agree">
-				<label class="check">
-					<input
-						type="checkbox"
-						name="agree"
-						value={data.agreementVersion}
-						aria-describedby={agreeError ? 'agree-help agree-error' : 'agree-help'}
-						aria-invalid={agreeError ? 'true' : undefined}
-					/>
-					<span>{ja.login.agreeLabel}</span>
-				</label>
-				<p id="agree-help" class="help"><a href="/yakusoku">{ja.login.agreeHelpLink}</a>{ja.login.agreeHelpAfter}</p>
-				{#if agreeError}<p id="agree-error" role="alert">{agreeError}</p>{/if}
-			</div>
-		{/if}
-		<!-- 同じ人でも、ボタンごとに別のアカウントになる（docs/spec/23.md 決めたこと3） -->
-		{#if data.line}<p class="help">{ja.login.sameButton}</p>{/if}
-		<button formaction="?/google" disabled={!token}><img class="logo" src={googleLogo} alt="" aria-hidden="true" /><span>{ja.login.google}</span></button>
+		<button formaction="?/google{query}" disabled={!token} aria-describedby={data.line ? 'same-button' : undefined}><img class="logo" src={googleLogo} alt="" aria-hidden="true" /><span>{ja.login.google}</span></button>
 		{#if data.line}
-			<button formaction="?/line" disabled={!token}><img class="logo" src={lineLogo} alt="" aria-hidden="true" /><span>{ja.login.line}</span></button>
+			<button formaction="?/line{query}" disabled={!token} aria-describedby="same-button line-qr"><img class="logo" src={lineLogo} alt="" aria-hidden="true" /><span>{ja.login.line}</span></button>
+			<!-- 同じ人でも、ボタンごとに別のアカウントになる（docs/spec/23.md 決めたこと3） -->
+			<p class="help"><span id="same-button">{ja.login.sameButton}</span><span id="line-qr"><span class="qr">{ja.login.lineQr}</span></span></p>
 		{/if}
 		<Turnstile siteKey={data.siteKey} size="flexible" bind:token />
 	</form>
@@ -83,72 +47,40 @@
 
 <style>
 	main {
+		display: grid;
+		gap: 1.5rem;
 		max-width: 28rem;
 		margin: 0 auto;
 		padding: 1rem;
 	}
 
 	h1 {
+		margin: 0;
 		font-size: var(--font-size-page-title);
 	}
 
+	p {
+		margin: 0;
+	}
+
+	.intro,
 	form {
 		display: grid;
 		gap: 0.75rem;
-	}
-
-	.invite {
-		display: grid;
-		gap: 0.25rem;
-	}
-
-	.invite label {
-		font-weight: bold;
+		align-content: start;
 	}
 
 	.help {
-		margin: 0;
 		font-size: var(--font-size-sub);
 		color: var(--color-text-sub);
 	}
 
-	.invite input {
-		min-height: var(--tap-min);
-		padding: 0.5rem 0.75rem;
-		border: 1px solid var(--color-input-border);
-		border-radius: var(--radius-m);
-		font: inherit;
+	.qr {
+		display: none;
 	}
 
-	.invite [role='alert'],
-	.agree [role='alert'] {
-		margin: 0;
+	[role='alert'] {
 		color: var(--color-caution);
-	}
-
-	.agree {
-		display: grid;
-		gap: 0.25rem;
-	}
-
-	/* チェックの欄は、文字ごと押せる大きさにする */
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-height: var(--tap-min);
-		font-weight: bold;
-	}
-
-	.check input {
-		width: 1.25em;
-		height: 1.25em;
-		flex: none;
-		margin: 0;
-	}
-
-	button:disabled {
-		opacity: 0.5;
 	}
 
 	button {
@@ -165,10 +97,28 @@
 		font-weight: bold;
 	}
 
+	button:disabled {
+		opacity: 0.5;
+	}
+
 	/* ロゴは文字の大きさに合わせる（表示の設定で文字を大きくしたときも） */
 	.logo {
 		width: 1.25em;
 		height: 1.25em;
 		flex: none;
+	}
+
+	/* PC は、説明を左、操作を右の2列 */
+	@media (min-width: 64rem) {
+		main {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+			gap: 3.5rem;
+			max-width: 54rem;
+			padding-top: 3.5rem;
+		}
+
+		.qr {
+			display: inline;
+		}
 	}
 </style>

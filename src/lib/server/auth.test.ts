@@ -27,6 +27,7 @@ const { handle } = await import('../../hooks.server');
 // 入口は、手元ではもとの失敗も出す。ここでは本番と同じく出さない
 showOriginals(false);
 const { actions, load } = await import('../../routes/login/+page.server');
+const touroku = await import('../../routes/touroku/+page.server');
 
 const ORIGIN = 'http://localhost:4173';
 const CODE = 'ABCDEFGHJKLM';
@@ -95,6 +96,7 @@ function eventOf(path: string, now: string, form?: Record<string, string>) {
 		request: new Request(url, { headers, ...(form ? { method: 'POST', body: new URLSearchParams(form) } : {}) }),
 		locals: { user: null, auth: () => createAuth(held.env as never) } as Record<string, unknown>,
 		cookies: { get: (n: string) => jar.get(n), set: setCookie, delete: (n: string) => void jar.delete(n) },
+		setHeaders: () => {},
 		getClientAddress: () => '203.0.113.1',
 		platform: { cf: { country: 'JP' } }
 	};
@@ -102,14 +104,17 @@ function eventOf(path: string, now: string, form?: Record<string, string>) {
 	return event;
 }
 type Refused = { status: number; data: { message: string } };
-/** ログインの画面のボタンを押す。行き先の URL か、断られた理由を返す */
+/** ボタンを押す。招待コードか同意を入れたときは、はじめての方の登録の画面（/touroku）から。行き先の URL か、断られた理由を返す */
 async function press(provider: 'google' | 'line', now: string, form: Record<string, string> = {}): Promise<URL | Refused> {
+	const registering = 'agree' in form || 'invite' in form;
+	const values = { 'cf-turnstile-response': 'test-pass', ...form };
 	try {
-		return (await actions[provider](eventOf(`/login?/${provider}`, now, { next: '/watashi', 'cf-turnstile-response': 'test-pass', ...form }) as never)) as unknown as Refused;
+		if (registering) return (await touroku.actions.default(eventOf(`/touroku?p=${provider}&next=%2Fwatashi`, now, values) as never)) as unknown as Refused;
+		return (await actions[provider](eventOf(`/login?/${provider}&next=%2Fwatashi`, now, { next: '/watashi', ...values }) as never)) as unknown as Refused;
 	} catch (e) {
 		const to = (e as { location?: string }).location;
 		if (!to) throw e;
-		return new URL(to);
+		return new URL(to, ORIGIN);
 	}
 }
 /** 提供元から戻る。トークンの応答には、頼んだ権限で返るもの（sub だけ）を入れる。戻り先を返す */
@@ -139,6 +144,19 @@ async function comeBack(provider: 'google' | 'line', authorize: URL, now: string
 const rows = (sql: string) => JSON.parse(JSON.stringify(sqlite.prepare(sql).all()));
 const people = () => rows("SELECT email FROM user WHERE id <> 'op' ORDER BY email").map((r: { email: string }) => r.email);
 const agree = { agree: AGREEMENT_VERSION };
+const registerPage = async (search: string) => (await touroku.load(eventOf(`/touroku${search}`, OPEN) as never)) as Record<string, unknown>;
+/** 画面を開いて送られる先（送られなければ null） */
+const sentTo = async (path: string) => {
+	const open = path.startsWith('/touroku') ? touroku.load : load;
+	try {
+		await open(eventOf(path, OPEN) as never);
+		return null;
+	} catch (e) {
+		const to = (e as { location?: string }).location;
+		if (!to) throw e;
+		return to;
+	}
+};
 const page = async (now: string, search = '') => (await load(eventOf(`/login${search}`, now) as never)) as Record<string, unknown>;
 
 test('基準1：提供元に頼む権限は、使うものだけ（LINE は openid、Google は openid と profile。メールは頼まない）', async () => {
@@ -166,14 +184,17 @@ test('基準3：LINE_LOGIN が "1" のときだけ LINE で入れる。ほかの
 	for (const value of [undefined, '', '0', 'true', ' 1']) {
 		held.env.LINE_LOGIN = value;
 		expect((await page(OPEN)).line, String(value)).toBe(false);
-		expect(await press('line', OPEN, agree), String(value)).toMatchObject({ status: 403, data: { message: ja.login.lineClosed } });
+		expect(await press('line', OPEN), String(value)).toMatchObject({ status: 403, data: { message: ja.login.lineClosed } });
+		// 登録の画面は、ログインの画面へ戻す
+		expect(((await press('line', OPEN, agree)) as URL).pathname, String(value)).toBe('/login');
+		expect(await sentTo('/touroku?p=line&next=%2Fwatashi'), String(value)).toBe('/login?next=%2Fwatashi');
 		expect(((await press('google', OPEN)) as URL).host).toBe('accounts.google.com');
 	}
 	// 隠す前に押した人が戻ってきても、登録しない
 	held.env.LINE_LOGIN = '1';
 	const before = (await press('line', OPEN, agree)) as URL;
 	held.env.LINE_LOGIN = undefined;
-	expect(await comeBack('line', before, OPEN, 'abc123')).toMatch(/^\/login\?error=/);
+	expect(await comeBack('line', before, OPEN, 'abc123')).toMatch(/^\/touroku\?p=line&next=%2Fwatashi&error=/);
 	expect(people()).toEqual([]);
 });
 
@@ -186,9 +207,9 @@ test('SIGNUP_CLOSED が "1" なら新しい登録だけを断る。招待コー�
 	};
 	sqlite.exec("INSERT INTO invites (code, created_by, created_at) VALUES ('MNPQRSTUVWXY', 'op', 0)");
 	expect(await go('old', { ...agree, invite: 'MNPQRSTUVWXY' })).toBe('/watashi');
-	expect(await go('new', { ...agree, invite: CODE }, true)).toMatch(/^\/login\?error=signup_closed/);
+	expect(await go('new', { ...agree, invite: CODE }, true)).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=signup_closed/);
 	// 同意もコードもなくても、理由は「止めている」
-	expect(await go('new')).toMatch(/^\/login\?error=signup_closed/);
+	expect(await go('new')).toMatch(/^\/login\?p=google&next=%2Fwatashi&error=signup_closed/);
 	expect(usedCount()).toBe(0);
 	expect(await go('old')).toBe('/watashi');
 	expect(people()).toEqual([`google-${keyOf('google', 'old')}@users.invalid`]);
@@ -200,11 +221,14 @@ test('SIGNUP_CLOSED が "1" なら新しい登録だけを断る。招待コー�
 test('登録を止めているあいだは、ログインの画面に前もって出す。止めていないときに、止めたときの URL を開いても出さない', async () => {
 	for (const value of [undefined, '', '0']) {
 		held.env.SIGNUP_CLOSED = value;
-		expect(await page(BEFORE)).toMatchObject({ signupClosed: false, inviteRequired: true });
+		expect(await page(BEFORE)).toMatchObject({ signupClosed: false });
+		expect(await registerPage('?p=google')).toMatchObject({ signupClosed: false, inviteRequired: true });
 		expect((await page(BEFORE, '?error=signup_closed')).failed).toBe('other');
 	}
 	held.env.SIGNUP_CLOSED = '1';
 	expect(await page(BEFORE)).toMatchObject({ signupClosed: true, inviteRequired: false, failed: null });
+	expect(await registerPage('?p=google')).toMatchObject({ signupClosed: true, inviteRequired: false });
+	expect(await press('google', OPEN, { ...agree, invite: CODE })).toMatchObject({ status: 403, data: { message: ja.login.signupClosed } });
 	expect((await page(BEFORE, '?error=signup_closed')).failed).toBe('closed');
 });
 
@@ -219,10 +243,12 @@ describe('Issue #274：招待コードの人数と、要る・要らないの切
 
 	test('基準2・4：1月1日を過ぎてもコードが要る。上限の人数まで登録でき、次の人は断る。登録した人はコードなしで入れる', async () => {
 		sqlite.exec('UPDATE invites SET max_uses = 2');
-		expect(await go('a', agree)).toMatch(/^\/login\?error=invite_required/);
+		expect(await press('google', OPEN, agree)).toMatchObject({ status: 400, data: { inviteError: ja.touroku.inviteMissing } });
+		// コードの Cookie がないまま戻っても、hook が断る
+		expect(await go('a', withCode, () => jar.delete('invite'))).toMatch(/^\/touroku\?.*\berror=invite_required/);
 		expect(await go('a', withCode)).toBe('/watashi');
 		expect(await go('b', withCode)).toBe('/watashi');
-		expect(await go('c', withCode)).toMatch(/^\/login\?error=invite_required/);
+		expect(await go('c', withCode)).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=invite_required/);
 		expect(await go('a')).toBe('/watashi');
 		expect(usedCount()).toBe(2);
 		expect(rows('SELECT count(*) AS n, count(DISTINCT user_id) AS u FROM invite_uses')).toEqual([{ n: 2, u: 2 }]);
@@ -230,7 +256,7 @@ describe('Issue #274：招待コードの人数と、要る・要らないの切
 	});
 
 	test('基準3：同意がない、コードが止まった、利用者の行を作れないときは、使った人数が増えない', async () => {
-		expect(await go('a', withCode, () => jar.delete('agree'))).toMatch(/^\/login\?error=agreement_required/);
+		expect(await go('a', withCode, () => jar.delete('agree'))).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=agreement_required/);
 		expect(usedCount()).toBe(0);
 		const real = held.env.DB;
 		const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -240,11 +266,11 @@ describe('Issue #274：招待コードの人数と、要る・要らないの切
 			const s = { bind: () => s, all: no, raw: no, run: no };
 			held.env.DB = { ...d1, prepare: (sql: string) => (/insert into "user"/i.test(sql) ? s : d1.prepare(sql)) };
 		};
-		expect(await go('a', withCode, broken)).toMatch(/^\/login\?error=/);
+		expect(await go('a', withCode, broken)).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=/);
 		quiet.mockRestore();
 		held.env.DB = real;
 		expect(usedCount()).toBe(0);
-		expect(await go('a', withCode, () => sqlite.exec('UPDATE invites SET revoked_at = 1'))).toMatch(/^\/login\?error=invite_required/);
+		expect(await go('a', withCode, () => sqlite.exec('UPDATE invites SET revoked_at = 1'))).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=invite_required/);
 		sqlite.exec('UPDATE invites SET revoked_at = NULL');
 		expect(await go('a', withCode)).toBe('/watashi');
 		expect(usedCount()).toBe(1);
@@ -262,16 +288,122 @@ describe('Issue #274：招待コードの人数と、要る・要らないの切
 	});
 
 	test('基準5：要らなくすると同意だけで登録でき、送られたコードは見ない。また要るようにすると断る', async () => {
+		expect(await registerPage('?p=google')).toMatchObject({ inviteRequired: true });
+		// ログインの画面にも、招待コードが要ることを前もって出す（Issue #275）
 		expect(await page(OPEN)).toMatchObject({ inviteRequired: true });
 		await requireInvite(false);
+		expect(await registerPage('?p=google')).toMatchObject({ inviteRequired: false });
 		expect(await page(OPEN)).toMatchObject({ inviteRequired: false });
 		expect(await go('a', { ...agree, invite: CODE })).toBe('/watashi');
 		expect(usedCount()).toBe(0);
 		// お約束への同意は、要らないあいだも要る
-		expect(await go('b')).toMatch(/^\/login\?error=agreement_required/);
+		expect(await go('b')).toMatch(/^\/login\?p=google&next=%2Fwatashi&error=agreement_required/);
 		// 要らないあいだに始めた人も、戻ったときの設定で決まる
-		expect(await go('b', agree, () => sqlite.exec("INSERT INTO invite_requirement_logs (required, actor_user_id, created_at) VALUES (1, 'op', 2)"))).toMatch(/^\/login\?error=invite_required/);
+		expect(await go('b', agree, () => sqlite.exec("INSERT INTO invite_requirement_logs (required, actor_user_id, created_at) VALUES (1, 'op', 2)"))).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=invite_required/);
 		expect(people()).toHaveLength(1);
+	});
+});
+
+// Issue #275：ログインと、はじめての方の登録を分ける（設計書 docs/spec/275.md）
+describe('Issue #275：ログインと、はじめての方の登録', () => {
+	const full = { ...agree, invite: CODE };
+	const count = () => rows("SELECT (SELECT count(*) FROM user WHERE id <> 'op') AS users, (SELECT count(*) FROM account) AS accounts, (SELECT count(*) FROM session) AS sessions, (SELECT used_count FROM invites) AS used")[0];
+	const NOTHING = { users: 0, accounts: 0, sessions: 0, used: 0 };
+
+	test.each(['google', 'line'] as const)('基準1〜3・5：登録のない人は、戻ると同じ提供元の登録の画面に着き、登録すると行き先へ着く。それまで何も残らない（%s）', async (p) => {
+		const back = await comeBack(p, (await press(p, OPEN)) as URL, OPEN, 'SUB777');
+		expect(back).toMatch(/^\/login\?/);
+		const to = await sentTo(back);
+		expect(to).toBe(`/touroku?p=${p}&next=%2Fwatashi`);
+		expect(await registerPage(to!.slice('/touroku'.length))).toMatchObject({ provider: p, next: '/watashi', failed: null, invite: '', agreed: false });
+		expect(count()).toEqual(NOTHING);
+		expect(rows('SELECT count(*) AS n FROM verification')).toEqual([{ n: 0 }]);
+		expect([...jar.values()].join('\n')).not.toMatch(/SUB777|h1-/);
+
+		expect(await comeBack(p, (await press(p, OPEN, full)) as URL, OPEN, 'SUB777')).toBe('/watashi');
+		expect(count()).toEqual({ users: 1, accounts: 1, sessions: 1, used: 1 });
+		for (const name of ['invite', 'agree']) expect(jar.has(name), name).toBe(false);
+		// 次からは、最初の画面のボタンだけで入れる
+		expect(await comeBack(p, (await press(p, OPEN)) as URL, OPEN, 'SUB777')).toBe('/watashi');
+		expect(count()).toMatchObject({ users: 1, sessions: 2 });
+	});
+
+	test('基準3：コードの形、同意の抜け、確認の失敗は、提供元へ送らずに断り、入れたものを返す', async () => {
+		expect(await press('google', OPEN, { invite: 'abc' })).toMatchObject({ status: 400, data: { inviteError: ja.touroku.inviteInvalid, agreeError: ja.touroku.agreeRequired, invite: 'abc', agreed: false } });
+		expect(await press('google', OPEN, { ...agree, invite: ' ' })).toMatchObject({ status: 400, data: { inviteError: ja.touroku.inviteMissing, agreeError: null, agreed: true } });
+		expect(await press('google', OPEN, { invite: CODE, agree: 'on' })).toMatchObject({ status: 400, data: { inviteError: null, agreeError: ja.touroku.agreeRequired, invite: CODE } });
+		expect(await press('google', OPEN, { ...full, 'cf-turnstile-response': 'x' })).toMatchObject({ status: 400, data: { message: ja.guard.turnstileFailed, invite: CODE, agreed: true } });
+		const long = (await press('google', OPEN, { invite: 'A'.repeat(5000) })) as unknown as { data: { invite: string } };
+		expect(long.data.invite.length).toBeLessThanOrEqual(100);
+		expect([...jar.keys()]).toEqual([]);
+		expect(rows('SELECT count(*) AS n FROM verification')).toEqual([{ n: 0 }]);
+	});
+
+	test('基準3：コードが使えずに戻ると、登録の画面で理由が出て、入れたものが1回だけ欄に戻る', async () => {
+		sqlite.exec('UPDATE invites SET revoked_at = 1');
+		const back = await comeBack('google', (await press('google', OPEN, full)) as URL, OPEN, 'a');
+		expect(back).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=invite_required/);
+		const search = back.slice('/touroku'.length);
+		expect(await registerPage(search)).toMatchObject({ failed: 'invite', invite: CODE, agreed: true, next: '/watashi' });
+		expect(jar.has('invite') || jar.has('agree')).toBe(false);
+		expect(await registerPage(search)).toMatchObject({ invite: '', agreed: false });
+		// 提供元でやめて戻ったとき、同意の期限が切れたとき、登録と関係のない理由
+		expect(await registerPage('?p=google&error=access_denied')).toMatchObject({ failed: 'other' });
+		expect(await registerPage('?p=google&error=agreement_required')).toMatchObject({ failed: 'agreement' });
+	});
+
+	test('基準5：前の人が入れたコードと同意は、次の人に使われず、見えない', async () => {
+		// 前の人が、登録の画面で送ったあと、提供元の画面で離れた
+		await press('google', OPEN, full);
+		expect(jar.has('invite') && jar.has('agree')).toBe(true);
+		const left = new Map(jar);
+		// 次の人が、最初の画面から始める
+		const back = await comeBack('google', (await press('google', OPEN)) as URL, OPEN, 'b');
+		expect(await sentTo(back)).toMatch(/^\/touroku\?/);
+		expect(count()).toEqual(NOTHING);
+		// 登録の画面を直に開いても、欄には出ず、Cookie も消える
+		jar = new Map(left);
+		expect(await registerPage('?p=google')).toMatchObject({ invite: '', agreed: false });
+		expect(jar.has('invite') || jar.has('agree')).toBe(false);
+		// 登録のある人が、登録の画面から入ったときも残さない
+		await comeBack('google', (await press('google', OPEN, full)) as URL, OPEN, 'c');
+		expect(await comeBack('google', (await press('google', OPEN, full)) as URL, OPEN, 'c')).toBe('/watashi');
+		expect(jar.has('invite') || jar.has('agree')).toBe(false);
+		expect(count()).toMatchObject({ users: 1, used: 1 });
+	});
+
+	test('基準5：前の人が離れた提供元の画面で、次の人がやめて戻っても、前の人のコードと同意は出ず、消える', async () => {
+		const to = (await press('google', OPEN, full)) as URL;
+		const left = new Map(jar);
+		// 提供元の画面の「キャンセル」。提供元は、code の代わりに error を付けて戻す
+		const event = eventOf(`/api/auth/callback/google?error=access_denied&state=${to.searchParams.get('state')}`, OPEN);
+		const back = (await handle({ event: event as never, resolve: async () => new Response('ほかの経路', { status: 500 }) })).headers.get('location')!;
+		expect(back).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=access_denied/);
+		// ほかの理由、知らない理由でも同じ
+		for (const search of [back.slice('/touroku'.length), '?p=google&error=signup_closed', '?p=google&error=unable_to_create_user', '?p=google&error=', '?p=google&error=x']) {
+			jar = new Map(left);
+			expect(await registerPage(search), search).toMatchObject({ failed: 'other', invite: '', agreed: false });
+			expect(jar.has('invite') || jar.has('agree'), search).toBe(false);
+		}
+	});
+
+	test('信頼の境界：知らない提供元はログインの画面へ戻し、行き先は外へ出さず、理由の値は画面のデータに入れない', async () => {
+		for (const p of ['', 'GOOGLE', 'yahoo', 'google ', '__proto__', '<b>x</b>']) {
+			expect(await sentTo(`/touroku?p=${encodeURIComponent(p)}&next=%2Fkadai`), p).toBe('/login?next=%2Fkadai');
+			expect(await sentTo(`/login?p=${encodeURIComponent(p)}&error=agreement_required`), p).toBeNull();
+		}
+		for (const next of ['https://evil.example/', '//evil.example', '/\\evil.example', '/.//evil.example', 'javascript:alert(1)']) {
+			expect(await sentTo(`/login?p=google&error=agreement_required&next=${encodeURIComponent(next)}`), next).toBe('/touroku?p=google');
+			expect((await registerPage(`?p=google&next=${encodeURIComponent(next)}`)).next, next).toBe('/');
+		}
+		const odd = JSON.stringify([await registerPage('?p=google&error=%3Cb%3Exx&error_description=yy'), await page(OPEN, '?p=google&error=%3Cb%3Exx&error_description=yy')]);
+		expect(odd).not.toMatch(/xx|yy/);
+		// 記号や日本語の入った行き先でも、ログインを始められ、戻っても同じ
+		const next = "/kensaku?q=法律 (1)!*'~&x=1#a";
+		const start = await (actions.google(eventOf('/login?/google', OPEN, { next, 'cf-turnstile-response': 'test-pass' }) as never) as Promise<unknown>).then(() => null, (e: { location: string }) => new URL(e.location));
+		const back = await comeBack('google', start!, OPEN, 'n');
+		const to = (await sentTo(back))!;
+		expect(decodeURIComponent(((await registerPage(to.slice('/touroku'.length))).next as string))).toBe(next);
 	});
 });
 
@@ -402,7 +534,7 @@ describe('Issue #254：DB が流出しても、ログインや本人の特定に
 	test('番号の形が違う応答では、登録しない（信頼の境界）', async () => {
 		const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
 		for (const sub of ['', 5, null, undefined, { a: 1 }]) {
-			expect(await comeBack('google', (await press('google', OPEN, agree)) as URL, OPEN, sub as string), String(sub)).toMatch(/^\/login\?error=/);
+			expect(await comeBack('google', (await press('google', OPEN, agree)) as URL, OPEN, sub as string), String(sub)).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=/);
 		}
 		quiet.mockRestore();
 		expect(people()).toEqual([]);

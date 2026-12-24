@@ -1,8 +1,8 @@
-// Issue #159 ログインの画面の並び、ロゴ、はじめての方への説明、確認の枠の幅。基準4（いまの動き）は e2e/login.spec.ts
+// Issue #159・#275 ログインと、はじめての方の登録の画面の並び、ロゴ、確認の枠の幅、2つの幅での見え方。いまの動きは e2e/login.spec.ts と e2e/shotai.spec.ts
 import { expect, test, type Page } from '@playwright/test';
 import { stubTurnstile } from './helpers';
 
-const NEWCOMER = 'はじめての方は、招待コードを入れて、β版のお約束に同意してから、このボタンで登録してください。お使いのGoogleかLINEのアカウントで入るので、パスワードはいりません。';
+const NEWCOMER = 'はじめての方も、このボタンから始めてください。次の画面で登録します。';
 const hydrated = (page: Page) => page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
 const google = (page: Page) => page.getByRole('button', { name: 'Googleでログイン', exact: true });
 const line = (page: Page) => page.getByRole('button', { name: 'LINEでログイン', exact: true });
@@ -15,11 +15,11 @@ async function open(page: Page) {
 	await expect(google(page)).toBeEnabled();
 }
 
-test('基準1：説明文 → はじめての方への説明 → Google → LINE → 確認の枠の順で、見た目と読み上げの順がそろう', async ({ page }) => {
+test('基準1：説明文 → はじめての方への説明 → Google → LINE → 確認の枠の順で、見た目と読み上げの順がそろう', async ({ page }, info) => {
 	await stubTurnstile(page);
 	await open(page);
 	const main = page.getByRole('main');
-	const parts = [main.getByText(/読むだけならログインはいりません/), main.getByText(NEWCOMER), google(page), line(page), widget(page)];
+	const parts = [main.getByText(/読むだけなら、ログインもいりません/), main.getByText(NEWCOMER), google(page), line(page), widget(page)];
 
 	// 読み上げの順（文書の順）
 	const handles = await Promise.all(parts.map((p) => p.elementHandle()));
@@ -30,10 +30,10 @@ test('基準1：説明文 → はじめての方への説明 → Google → LINE
 	expect(positions.every((p) => p >= 0)).toBe(true);
 	expect([...positions].sort((a, b) => a - b)).toEqual(positions);
 
-	// 見た目の順（上から）
+	// 見た目の順（列ごとに上から。PC は、説明が左、操作が右の2列）
 	const tops = await Promise.all(parts.map(async (p) => (await p.boundingBox())?.y ?? -1));
 	expect(tops.every((y) => y >= 0)).toBe(true);
-	expect([...tops].sort((a, b) => a - b)).toEqual(tops);
+	for (const column of info.project.name === 'pc' ? [tops.slice(0, 2), tops.slice(2)] : [tops]) expect([...column].sort((a, b) => a - b)).toEqual(column);
 });
 
 test('基準2：ボタンの文字の左に、そのサービスのロゴ。ロゴは読み上げず、ボタンの名前は変わらない', async ({ page }) => {
@@ -56,14 +56,14 @@ test('基準2：ボタンの文字の左に、そのサービスのロゴ。ロ�
 	await expect(line(page).locator('img')).toHaveAttribute('src', /06C755/i);
 });
 
-test('基準3：ボタンの上に、はじめての方への説明が出る', async ({ page }) => {
+test('基準3：ボタンの前（スマホは上、PC は左）に、はじめての方への説明が出る', async ({ page }, info) => {
 	await stubTurnstile(page);
 	await open(page);
 	const text = page.getByText(NEWCOMER, { exact: true });
 	await expect(text).toBeVisible();
 	const textBox = await text.boundingBox();
 	const buttonBox = await google(page).boundingBox();
-	expect(textBox && buttonBox && textBox.y + textBox.height <= buttonBox.y).toBe(true);
+	expect(textBox && buttonBox && (info.project.name === 'pc' ? textBox.x + textBox.width <= buttonBox.x : textBox.y + textBox.height <= buttonBox.y)).toBe(true);
 });
 
 test('基準5：確認の枠は flexible で描き、枠とボタンの左右の端がそろう', async ({ page }) => {
@@ -95,5 +95,58 @@ test('基準5：確認の枠は flexible で描き、枠とボタンの左右の
 		expect(frame && box).toBeTruthy();
 		expect(Math.abs((frame?.x ?? 0) - (box?.x ?? 0))).toBeLessThanOrEqual(1);
 		expect(Math.abs((frame?.x ?? 0) + (frame?.width ?? 0) - ((box?.x ?? 0) + (box?.width ?? 0)))).toBeLessThanOrEqual(1);
+	}
+});
+
+test('#275 基準1・6・7：最初の画面にコードと同意の欄がなく、招待コードが要ることだけが書いてあり、操作が送らずに見える。QRコードの案内は PC だけ', async ({ page }, info) => {
+	await stubTurnstile(page);
+	await open(page);
+	const main = page.getByRole('main');
+	await expect(main.getByRole('textbox')).toHaveCount(0);
+	await expect(main.getByRole('checkbox')).toHaveCount(0);
+	await expect(main.getByText('はじめての方の登録には、招待コードが要ります。', { exact: true })).toBeVisible();
+	expect(await main.innerHTML()).not.toContain('お約束');
+	const { height, width } = page.viewportSize()!;
+	for (const button of [google(page), line(page)]) {
+		const b = (await button.boundingBox())!;
+		// スマホの下のタブにも隠れない
+		expect(b.y + b.height).toBeLessThanOrEqual(height - 64);
+		expect(b.height).toBeGreaterThanOrEqual(44);
+	}
+	await expect(main.getByText('パソコンのLINEは、QRコードログインが簡単です。')).toBeVisible({ visible: info.project.name === 'pc' });
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+	// キーボードだけで、順に着く
+	await google(page).focus();
+	await page.keyboard.press('Tab');
+	await expect(line(page)).toBeFocused();
+});
+
+test('#275 基準2・3・6：登録の画面は、使った提供元のボタンだけが出て、説明 → コード → 同意 → ボタンの順に着く', async ({ page }, info) => {
+	await stubTurnstile(page);
+	for (const [p, name] of [['google', 'Google'], ['line', 'LINE']]) {
+		await page.goto(`/touroku?p=${p}&next=%2Fkadai`);
+		await hydrated(page);
+		const main = page.getByRole('main');
+		const submit = main.getByRole('button', { name: `${name}で登録する`, exact: true });
+		await expect(submit).toBeEnabled();
+		await expect(main.getByRole('button')).toHaveCount(1);
+		await expect(main).toContainText(`この${name}アカウントは、まだ登録されていません。`);
+		const field = main.getByLabel('招待コード', { exact: true });
+		await expect(field).toHaveValue('');
+		await field.focus();
+		await page.keyboard.press('Tab');
+		await expect(main.getByRole('checkbox', { name: 'β版のお約束に同意します' })).toBeFocused();
+		await expect(main.getByRole('checkbox')).not.toBeChecked();
+		await page.keyboard.press('Tab');
+		await expect(main.getByRole('link', { name: 'β版のお約束を読む' })).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(submit).toBeFocused();
+		const [heading, input, button] = await Promise.all([main.getByRole('heading', { level: 1 }), field, submit].map(async (l) => (await l.boundingBox())!));
+		if (info.project.name === 'pc') expect(heading.x + heading.width).toBeLessThanOrEqual(input.x);
+		else expect(heading.y + heading.height).toBeLessThanOrEqual(input.y);
+		expect(button.y + button.height).toBeLessThanOrEqual(page.viewportSize()!.height - 64);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+		await expect(main.getByRole('link', { name: '登録せずに読む' })).toHaveAttribute('href', '/');
+		await expect(main.getByRole('link', { name: '別の方法でログインする' })).toHaveAttribute('href', '/login?next=%2Fkadai');
 	}
 });

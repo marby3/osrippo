@@ -81,8 +81,8 @@ const yakusokuItems = (account: string) => [
 /** 窓口のメールの宛先（公開してよいもの。届く先の個人のアドレスは秘密の値 CONTACT_TO） */
 const CONTACT_ADDRESS = 'contact@os-rippo.jp';
 
-/** ログインに使えるサービスの名前（LINE を隠しているときは Google だけ。Issue #230） */
-const loginServices = (line: boolean) => (line ? 'GoogleかLINE' : 'Google');
+/** ログインに使うサービスの名前 */
+const PROVIDER_NAMES = { google: 'Google', line: 'LINE' } as const;
 
 export const ja = {
 	siteName: 'オープンソース立法府',
@@ -96,7 +96,7 @@ export const ja = {
 		/** フッターのリンク */
 		footerLink: 'β版のお約束',
 		lead: 'オープンソース立法府はβ版です。参加する前に、次のお約束を読んでください。',
-		items: yakusokuItems('1人1アカウントです。招待コードを人に譲ったり、売ったりしないでください。'),
+		items: yakusokuItems('1人1アカウントです。配られた招待コードを、SNSなどで広めないでください。運営が公開したコードは除きます。'),
 		/** 招待コードが要らないあいだ（Issue #274）。招待コードの一文を外しただけなので、お約束の版は上げない */
 		itemsOpen: yakusokuItems('1人1アカウントです。'),
 		/** ログインしていて、いまの版に同意していない人 */
@@ -517,30 +517,13 @@ export const ja = {
 			itemNote: '「一」と全角の空白',
 			paragraphNote: '半角の「2」と全角の空白'
 		},
-		/** ログインのはじめての方への説明 */
-		signup: (line: boolean) => ({
-			label: `図：はじめての方の登録は3つの手順です。1、招待コードを入れる。2、β版のお約束を読んで、チェックを入れる。3、${loginServices(line)}のボタンで登録する。`,
-			steps: [
-				{ icon: 'invite', title: '招待コードを入れる' },
-				{ icon: 'check', title: 'お約束にチェックを入れる' },
-				{ icon: 'login', title: `${loginServices(line)}のボタンで登録` }
-			] as const
-		}),
-		/** 招待コードが要らないあいだ（Issue #274） */
-		signupOpen: (line: boolean) => ({
-			label: `図：はじめての方の登録は2つの手順です。1、β版のお約束を読んで、チェックを入れる。2、${loginServices(line)}のボタンで登録する。`,
-			steps: [
-				{ icon: 'check', title: 'お約束にチェックを入れる' },
-				{ icon: 'login', title: `${loginServices(line)}のボタンで登録` }
-			] as const
-		}),
 		/** β版のお約束の要点 */
 		yakusoku: {
 			label: '図：お約束の要点。国会・政府とは関係のない非公式のゲームです。投稿は CC BY 4.0 で公開されます。1人1アカウントです。',
 			points: [
 				{ icon: 'game', title: '非公式のゲーム', caption: '国会・政府とは無関係' },
 				{ icon: 'open', title: 'CC BY 4.0', caption: '投稿は公開されます' },
-				{ icon: 'person', title: '1人1アカウント', caption: '招待コードは譲らない' }
+				{ icon: 'person', title: '1人1アカウント', caption: '招待コードを広めない' }
 			] as const,
 			/** 招待コードが要らないあいだ（Issue #274） */
 			pointsOpen: [
@@ -1358,31 +1341,44 @@ export const ja = {
 	login: {
 		pageTitle: 'ログイン｜オープンソース立法府',
 		heading: 'ログイン',
-		lead: '課題を書いたり「わかる」を付けたりするには、ログインしてください。読むだけならログインはいりません。',
-		/** アカウントを持っていない人へ（Issue #159） */
-		newcomer: (line: boolean) => `はじめての方は、招待コードを入れて、β版のお約束に同意してから、このボタンで登録してください。お使いの${loginServices(line)}のアカウントで入るので、パスワードはいりません。`,
-		/** 招待コードが要らないあいだ（Issue #274） */
-		newcomerOpen: (line: boolean) => `はじめての方は、β版のお約束に同意してから、このボタンで登録してください。お使いの${loginServices(line)}のアカウントで入るので、パスワードはいりません。`,
+		lead: 'お使いのアカウントで入れます。パスワードはいりません。読むだけなら、ログインもいりません。',
+		/** 登録していない人へ。次の画面は ja.touroku */
+		newcomer: 'はじめての方も、このボタンから始めてください。次の画面で登録します。',
+		/** 招待コードが要るあいだだけ（Issue #274） */
+		inviteNeeded: 'はじめての方の登録には、招待コードが要ります。',
 		google: 'Googleでログイン',
 		line: 'LINEでログイン',
 		/** LINE を隠しているときに送られた（Issue #230、設計書 docs/spec/230.md） */
 		lineClosed: 'いま、LINEではログインできません。',
-		sameButton: '次回も同じボタンでログインしてください。別のボタンで入ると、別のアカウントになります。',
+		sameButton: '次回も同じボタンを使ってください。別のボタンで入ると、別のアカウントになります。',
+		/** PC の幅のときだけ出す */
+		lineQr: 'パソコンのLINEは、QRコードログインが簡単です。',
 		/** 新しい登録を止めているあいだ */
 		signupClosed: 'いま、新しい登録を止めています。すでにアカウントのある方は、いままでどおりログインできます。',
 		signupRefused: '新しい登録を止めているため、登録できませんでした。',
-		failed: 'ログインできませんでした。もう一度お試しください。',
-		/** 招待コード（Issue #199、設計書 docs/spec/199.md） */
-		inviteLabel: '招待コード（はじめての方）',
-		inviteHelp: 'すでにアカウントのある方は、空のままで入れます。',
+		failed: 'ログインできませんでした。もう一度お試しください。'
+	},
+	/** はじめての方の登録（Issue #275、設計書 docs/spec/275.md）。招待コードが要るかは、運営が切り替える */
+	touroku: {
+		pageTitle: 'はじめての方の登録｜オープンソース立法府',
+		heading: 'はじめての方の登録',
+		notYet: (provider: 'google' | 'line') => `この${PROVIDER_NAMES[provider]}アカウントは、まだ登録されていません。`,
+		how: (invite: boolean) => (invite ? '招待コードを入れると、参加できます。' : 'β版のお約束に同意すると、参加できます。'),
+		inviteLabel: '招待コード',
+		inviteHelp: '配られた12文字の英数字です。',
+		inviteMissing: '招待コードを入れてください。',
 		inviteInvalid: '招待コードの形が違います。12文字の英数字を確かめてください。',
 		inviteRefused: '招待コードが使えませんでした。コードを確かめてください。',
-		/** β版のお約束への同意（Issue #200）。招待コードの欄の下 */
-		agreeLabel: 'β版のお約束に同意します（はじめての方）',
-		agreeHelpLink: 'β版のお約束',
-		agreeHelpAfter: 'を読んでから、チェックを入れてください。すでにアカウントのある方は、チェックしなくても入れます。',
-		agreeRequired: 'はじめての方は、β版のお約束に同意してください。',
-		agreeRefused: 'β版のお約束への同意を確かめられませんでした。チェックを入れて、もう一度お試しください。'
+		agreeLabel: 'β版のお約束に同意します',
+		agreeLink: 'β版のお約束を読む（新しいタブで開きます）',
+		agreeRequired: 'β版のお約束を読んで、チェックを入れてください。',
+		agreeRefused: 'β版のお約束への同意を確かめられませんでした。チェックを入れて、もう一度お試しください。',
+		submit: (provider: 'google' | 'line') => `${PROVIDER_NAMES[provider]}で登録する`,
+		failed: '登録できませんでした。もう一度お試しください。',
+		other: '別の方法でログインする',
+		readHeading: (invite: boolean) => (invite ? '招待コードをお持ちでない方' : '登録しないで読む方'),
+		readBody: '法律、課題、法案、採決の結果は、登録しなくても読めます。',
+		read: '登録せずに読む'
 	},
 	/** 書き込みの前の確かめ（設計書 docs/spec/25.md） */
 	guard: {
