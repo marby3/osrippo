@@ -105,6 +105,8 @@
 			<h2 id="watashi-candidacy">{ja.watashi.candidacy.heading}</h2>
 			{#if c.staff}
 				<p class="sub">{ja.watashi.candidacy.staff}</p>
+			{:else if c.skipped}
+				<p>{ja.chair.launch.december}</p>
 			{:else}
 				<p class="sub">{c.launch ? ja.watashi.candidacy.launch.lead(c.end) : ja.watashi.candidacy.lead(c.next, c.session, c.end)}</p>
 				<ul class="steps">

@@ -2,7 +2,7 @@
 //
 // 消し方（2027年2月の会期が終わったら。1月の委員長の記録と、選挙の記録は、DB にそのまま残してよい）：
 //   1. このファイルと launch-chair.test.ts（domain と db）、e2e/iinkai-1gatsu.spec.ts を消す
-//   2. 型チェックで落ちた所から、LAUNCH_ELECTION・launchElectionOn・chairStartsAt（→ session.startsAt）・settleLaunchElection を除く
+//   2. 型チェックで落ちた所から、LAUNCH_ELECTION・launchElectionOn・electionSkipped・chairStartsAt（→ session.startsAt）・settleLaunchElection を除く
 //   3. `noJoin`・`lateJoin`・`vacancy`・`launch_candidacy_open`・`launch_voting_open`・`ja.chair.launch`・`ja.watashi.candidacy.launch` を消す
 import type { Election } from './chairs';
 import { isLaunchSession, LAUNCH_START } from './launch';
@@ -33,3 +33,6 @@ export const launchElectionOn = (session: Session, now: number) => isLaunchSessi
 
 /** 委員長の仕事の始まり。理事の代行（7日の不在）は、ここから数える。1月だけ15日で、ほかは会期の始まり */
 export const chairStartsAt = (session: Session) => (isLaunchSession(session) ? LAUNCH_ELECTION.endsAt : session.startsAt);
+
+/** 選挙をしない会期か：2026年12月だけ。1月の委員長は1月の選挙で決めるので、12月には立候補も投票も受け付けない */
+export const electionSkipped = (session: Session) => session.key === '2026-12';

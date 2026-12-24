@@ -1681,6 +1681,8 @@ export const ja = {
 		/** 2027年1月だけ、1月の委員長を1月のはじめに選ぶ（Issue #278） */
 		launch: {
 			heading: '1月の委員長選挙',
+			/** 2026年12月だけ */
+			december: '12月は、委員長の選挙をしません。1月の委員長は、1月1日から立候補を受け付けて選びます。',
 			about: (ends: number) => `1月は最初の会期なので、1月の委員長を1月のはじめに選びます。任期は${jaDateTime(ends)}から1月の終わりまでです。`,
 			period: (candidacyEnd: number, voting: number, ends: number) => `立候補は${jaDateTime(candidacyEnd)}まで、投票は${jaDateTime(voting)}から${jaDateTime(ends)}までです。`,
 			voters: '投票できるのは、1月7日までに登録し、それまでに投稿や「わかる」などをした人です。',

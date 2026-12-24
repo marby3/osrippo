@@ -1,7 +1,7 @@
 // Issue #278：2027年1月だけの委員長選挙の時刻の決まり（設計書 docs/spec/278.md）。DB のテストは src/lib/db/launch-chair.test.ts
 import { expect, test } from 'vitest';
 import { candidacyOpen, candidacySteps, electionOf, electionOpen } from './chairs';
-import { chairStartsAt, LAUNCH_ELECTION } from './launch-chair';
+import { chairStartsAt, electionSkipped, LAUNCH_ELECTION } from './launch-chair';
 import { sessionAt } from './session';
 
 const jst = (s: string) => Date.parse(`${s}+09:00`);
@@ -42,8 +42,17 @@ test('基準6：委員長の任期の始まりは、1月だけ15日。ほかは�
 	for (const s of [sessionAt(JAN1 - 1, null), sessionAt(FEB1, null), sessionAt(JAN8, 8)]) expect(chairStartsAt(s)).toBe(s.startsAt);
 });
 
-test('基準9：12月と2月より後の会期と、開発用の短い会期は、いつもの選挙だけ', () => {
-	const sessions = [sessionAt(JAN1 - 1, null), sessionAt(FEB1, null), sessionAt(jst('2028-01-05T00:00:00'), null), sessionAt(JAN1, 8), sessionAt(JAN8, 1440)];
+test('12月の会期には選挙がない。最初と最後の時刻まで、立候補も投票も受け付けない', () => {
+	const december = sessionAt(JAN1 - 1, null);
+	expect(electionSkipped(december)).toBe(true);
+	const mid = december.voteAt + (december.endsAt - december.voteAt) / 2;
+	for (const now of [december.startsAt, december.voteAt, mid - 1, mid, JAN1 - 1]) expect([candidacyOpen(december, now), electionOpen(december, now)], String(now)).toEqual([false, false]);
+	for (const s of [sessionAt(december.startsAt - 1, null), january, sessionAt(FEB1, null), sessionAt(jst('2027-12-25T00:00:00'), null), sessionAt(JAN1 - 1, 8)]) expect(electionSkipped(s), s.key).toBe(false);
+	expect(electionOpen(sessionAt(december.startsAt - 1, null), december.startsAt - 1)).toBe(true);
+});
+
+test('基準9：11月までと2月より後の会期と、開発用の短い会期は、いつもの選挙だけ', () => {
+	const sessions = [sessionAt(jst('2026-11-05T00:00:00'), null), sessionAt(FEB1, null), sessionAt(jst('2028-01-05T00:00:00'), null), sessionAt(JAN1, 8), sessionAt(JAN8, 1440)];
 	for (const s of sessions) {
 		const mid = s.voteAt + Math.floor((s.endsAt - s.voteAt) / 2);
 		for (const now of [s.startsAt, s.startsAt + (s.voteAt - s.startsAt) / 3, s.voteAt - 1]) {

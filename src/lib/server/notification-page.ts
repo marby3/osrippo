@@ -3,7 +3,7 @@ import { and, count, desc, eq, gt, gte, inArray, isNull, lte, max, ne, sql } fro
 import { amendments, billAdjustments, bills, chairTerms, issues, notificationReads, notifications, posts, solutions, tobenEvents } from '../db/schema';
 import { ACTING_AFTER } from '../domain/chairs';
 import { PAGE_SIZE } from '../domain/issues';
-import { chairStartsAt, LAUNCH_ELECTION, launchElectionOn } from '../domain/launch-chair';
+import { chairStartsAt, electionSkipped, LAUNCH_ELECTION, launchElectionOn } from '../domain/launch-chair';
 import { hrefOf, targetOf, type NoticeKind, type NotificationKind, type TimedKind } from '../domain/notifications';
 import { sessionAt } from '../domain/session';
 import { shownBillTitle } from './bill-visibility';
@@ -27,7 +27,7 @@ export async function timedNotices(db: Db, userId: string, now: number, minutes:
 	if (now >= session.voteAt) {
 		const anyBill = await db.select({ id: bills.id }).from(bills).where(inVote(session, previous)).limit(1);
 		if (anyBill.length) items.push({ kind: 'vote_open', at: session.voteAt });
-		if ((await roleOf(db, userId)) === null) items.push({ kind: 'election_open', at: session.voteAt });
+		if (!electionSkipped(session) && (await roleOf(db, userId)) === null) items.push({ kind: 'election_open', at: session.voteAt });
 	}
 	if (now >= session.deliberationAt) {
 		const mine = await db

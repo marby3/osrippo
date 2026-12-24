@@ -1,6 +1,6 @@
 // 委員長選挙と理事、解任動議のルール（Issue #77。設計書 docs/spec/77.md 決めたこと1）
 import { voterCutoff } from './launch';
-import { LAUNCH_ELECTION, launchElectionOn } from './launch-chair';
+import { electionSkipped, LAUNCH_ELECTION, launchElectionOn } from './launch-chair';
 import { billWaitUntil, DAY, LIMITS } from './limits';
 import type { Session } from './session';
 
@@ -25,11 +25,11 @@ export const electionOf = (session: Session, now: number): Election =>
 
 export const candidacyOpen = (session: Session, now: number) => {
 	const election = electionOf(session, now);
-	return election.candidacyFrom <= now && now < election.candidacyEnd;
+	return !electionSkipped(session) && election.candidacyFrom <= now && now < election.candidacyEnd;
 };
 export const electionOpen = (session: Session, now: number) => {
 	const election = electionOf(session, now);
-	return election.votingFrom <= now && now < election.endsAt;
+	return !electionSkipped(session) && election.votingFrom <= now && now < election.endsAt;
 };
 
 /** 立候補の条件の判定（わたしの記録。Issue #171）。運営か、この会期に法案へ（どの委員会でも。docs/spec/251.md）質疑か答弁を書いたか（1月の選挙では、この会期に参加したか。docs/spec/278.md）、委員長を2会期続けているか */

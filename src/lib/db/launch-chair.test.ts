@@ -219,6 +219,25 @@ test('基準4：確定が遅れても、次に走ったときに確定する。�
 	expect(daily.terms()).toEqual([[b, 'chair']]);
 });
 
+test('12月は、資格のある人が送っても、立候補・取り下げ・投票を断り、行も変えない', async () => {
+	const w = world();
+	const november = sessionAt(december.startsAt - 1, null);
+	const u = w.person(november.startsAt);
+	w.question(u);
+	w.sqlite.prepare("UPDATE posts SET session_key = '2026-12'").run();
+	w.sqlite.prepare("INSERT INTO chair_candidates (id, committee_id, session_key, user_id, created_at) VALUES (900, 1, '2026-12', ?, 0)").run(w.person(november.startsAt));
+	const old = (w.all('SELECT user_id AS u FROM chair_candidates')[0] as { u: string }).u;
+	for (const now of [december.voteAt, december.voteAt + DAY, JAN1 - 1]) {
+		expect(await w.stand(u, now, december, november)).toEqual(closed);
+		expect(await w.cast(u, 900, now, undefined, december)).toEqual(closed);
+		expect(await withdrawCandidacy(w.db, w.actorOf(old), COMMITTEE, december, now)).toBe(false);
+	}
+	expect(w.all('SELECT id FROM chair_candidates')).toEqual([{ id: 900 }]);
+	expect(w.all('SELECT * FROM chair_votes')).toEqual([]);
+	// すでに立候補した人がいても、画面のデータに出さない
+	expect((await electionPage(w.db, COMMITTEE, december, u, first, december.voteAt)).candidates).toEqual([]);
+});
+
 test('基準6：12月の選挙に票があっても、1月の委員長は置かない（1月の選挙だけで決める）', async () => {
 	const w = world();
 	const old = w.person(december.startsAt - DAY);
@@ -287,7 +306,9 @@ test('基準8：お知らせは、立候補の始まりと投票の始まりを�
 	const w = world();
 	const u = w.person(JAN1);
 	const kinds = async (now: number, id = u) => (await timedNotices(w.db, id, now, null)).map((t) => [t.kind, t.at]);
-	expect(await kinds(JAN1 - 1)).toEqual([['election_open', december.voteAt]]);
+	// 12月には選挙がないので、始まりを知らせない
+	expect(await kinds(december.voteAt)).toEqual([]);
+	expect(await kinds(JAN1 - 1)).toEqual([]);
 	expect(await kinds(JAN1)).toEqual([['launch_candidacy_open', JAN1]]);
 	expect(await kinds(JAN8 - 1)).toEqual([['launch_candidacy_open', JAN1]]);
 	expect(await kinds(JAN8)).toEqual([['launch_voting_open', JAN8]]);

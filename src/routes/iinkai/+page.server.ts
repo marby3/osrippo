@@ -7,6 +7,7 @@ import { ja } from '#lib/copy/ja.ts';
 import { candidacyOpen, electionOf, electionOpen } from '#lib/domain/chairs.ts';
 import { parseIssueId } from '#lib/domain/issues.ts';
 import { isLaunchAt } from '#lib/domain/launch.ts';
+import { electionSkipped } from '#lib/domain/launch-chair.ts';
 import { billWaitUntil } from '#lib/domain/limits.ts';
 import { dividedCommittees, WHOLE_COMMITTEE } from '#lib/server/committees.ts';
 import {
@@ -67,6 +68,8 @@ export const load: PageServerLoad = async (event) => {
 			...election,
 			// 1月の委員長を決める選挙か（docs/spec/278.md）
 			launch,
+			// 選挙をしない12月か
+			skipped: electionSkipped(session),
 			candidacyFrom,
 			candidacyEnd,
 			votingFrom,

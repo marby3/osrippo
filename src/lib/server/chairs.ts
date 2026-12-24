@@ -5,7 +5,7 @@ import { actions, billModerationLogs, bills, chairCandidates, CHAIR_ROLES, chair
 import { ACTING_AFTER, CHAIR_ACCOUNTS_PER_IP, candidacyOpen, consecutiveLimit, electionOf, electionOpen, electionResult, recallRequirement, type CandidacyChecks } from '../domain/chairs';
 import { PARTICIPANT_KINDS } from '../domain/bills';
 import { isLaunchSession } from '../domain/launch';
-import { chairStartsAt, LAUNCH_ELECTION, LAUNCH_MIN_VOTES } from '../domain/launch-chair';
+import { chairStartsAt, electionSkipped, LAUNCH_ELECTION, LAUNCH_MIN_VOTES } from '../domain/launch-chair';
 import { POST_CANDIDACY, POST_CANDIDACY_ACTORS } from '../domain/reports';
 import { sessionAt, type Session } from '../domain/session';
 import { drawAssignments, SETTLE_GRACE } from '../domain/votes';
@@ -136,6 +136,8 @@ async function myChairVote(db: Db, committeeId: number, key: string, userId: str
 
 /** 選挙の区画のデータ。名前と候補の行の番号だけで、得票、user_id、回線は渡さない。候補の順は読むたびに混ぜる */
 export async function electionPage(db: Db, committeeId: number, session: Session, userId: string | null, random: () => number, now: number) {
+	// 選挙をしない12月は、先に立候補した人がいても出さない（docs/spec/278.md）
+	if (electionSkipped(session)) return { candidates: [], isCandidate: false, myVote: null };
 	const { key } = electionOf(session, now);
 	const rows = await db
 		.select({ id: chairCandidates.id, name: user.name, userId: chairCandidates.userId, ...verifiedColumns(now) })

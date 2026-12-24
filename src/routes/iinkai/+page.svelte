@@ -93,9 +93,11 @@
 	{/if}
 
 	<section aria-labelledby="election-heading">
-		<h2 id="election-heading">{election.launch ? ja.chair.launch.heading : ja.chair.election.heading}</h2>
+		<h2 id="election-heading">{election.launch || election.skipped ? ja.chair.launch.heading : ja.chair.election.heading}</h2>
 		{#if election.launch}<p>{ja.chair.launch.about(election.endsAt)}</p>{/if}
-		{#if election.launch && election.candidacyOpen}
+		{#if election.skipped}
+			<p>{ja.chair.launch.december}</p>
+		{:else if election.launch && election.candidacyOpen}
 			<p>{ja.chair.launch.period(election.candidacyEnd, election.votingFrom, election.endsAt)}</p>
 			<p class="sub">{ja.chair.launch.voters}</p>
 		{:else if !election.open}
@@ -106,7 +108,7 @@
 			<p>{ja.chair.election.votingOnly(election.endsAt)}</p>
 		{/if}
 		<p class="sub">{ja.chair.election.rule}</p>
-		{#if election.launch}<p class="sub">{ja.chair.launch.rule}</p>{/if}
+		{#if election.launch || election.skipped}<p class="sub">{ja.chair.launch.rule}</p>{/if}
 
 		{#if election.candidacyOpen && data.loggedIn}
 			{#if election.isCandidate}

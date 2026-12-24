@@ -123,3 +123,20 @@ test('1月の選挙：票が足りないときは、運営が事務局を続け�
 	await expect(u.page.getByText('入った票の合計が10票に届かなかったので、1月は委員長と理事を置きません。運営が事務局を続けます。')).toBeVisible();
 	await look(u.page, '4-tarinai');
 });
+
+test('12月は選挙をしない：1月に選ぶことを出し、操作を出さず、送られても断る', async ({ browser }, info) => {
+	const now = '2026-12-23T09:00:00+09:00';
+	const u = await person(browser, `juuni-${info.project.name}-${stamp}`, `10.${info.project.name === 'sp' ? 181 : 182}.0.1`, now);
+	const main = u.page.getByRole('main');
+	for (const path of ['/iinkai', '/watashi']) {
+		await u.page.goto(path);
+		await expect(main.getByText('1月の委員長は、1月1日から立候補を受け付けて選びます。', { exact: false }), path).toBeVisible();
+		await expect(main.getByText('質疑か答弁', { exact: false }), path).toHaveCount(0);
+		await look(u.page, `5-juunigatsu${path.replace('/', '-')}`);
+	}
+	await u.page.goto('/iinkai');
+	for (const name of ['立候補する', '立候補を取り下げる', '投票する']) await expect(u.page.getByRole('button', { name, exact: true })).toHaveCount(0);
+	for (const action of ['stand', 'withdraw', 'vote']) expect((await billRequest(u.page, `/iinkai?/${action}`, { candidate: '1', ...passed })).status(), action).toBe(409);
+	await u.page.goto('/tsuchi');
+	await expect(main.getByText('委員長選挙が始まりました', { exact: false })).toHaveCount(0);
+});

@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { candidacySteps, electionOf } from '#lib/domain/chairs.ts';
+import { electionSkipped } from '#lib/domain/launch-chair.ts';
 import { sessionAt } from '#lib/domain/session.ts';
 import { dividedCommittees, WHOLE_COMMITTEE } from '#lib/server/committees.ts';
 import { candidacyChecks, committeeNameOf, settleElection, settleLaunchElection } from '#lib/server/chairs.ts';
@@ -65,6 +66,8 @@ export const load: PageServerLoad = async (event) => {
 			end: election.candidacyEnd,
 			// 1月の委員長を決める選挙か（docs/spec/278.md）
 			launch: election.launch,
+			// 選挙をしない12月か
+			skipped: electionSkipped(session),
 			staff: checks.staff,
 			steps: candidacySteps(checks, session, now, user.createdAt.getTime()),
 			closed: now >= election.candidacyEnd
