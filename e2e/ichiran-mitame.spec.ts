@@ -31,7 +31,7 @@ test('基準1：スマホは課題の一覧の本文の見出しを見えない�
 
 test('基準2：スマホの「＋課題を書く」は下のタブのすぐ上に横いっぱいで留まり、PC は見出しの右', async ({ page }, info) => {
 	await page.goto('/kadai');
-	const write = page.getByRole('link', { name: /課題を書く/ });
+	const write = page.locator('header').getByRole('link', { name: /課題を書く/ });
 	await expect(write).toBeVisible();
 	const box = (await write.boundingBox())!;
 	const viewport = page.viewportSize()!;
