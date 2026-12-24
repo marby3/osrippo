@@ -115,7 +115,7 @@ test('基準1：0016 で表と列が増え、既存の行は残り、既存の�
 	expect(() => old.exec("INSERT INTO bill_adjustments (bill_id, session_key, reason, due_at, proposed_at, created_at) VALUES (1, 's', 'nope', 0, 0, 0)")).toThrow();
 });
 
-describe('基準2：可決すると IF世界の版ができる', () => {
+describe('基準2：可決すると IF法律の版ができる', () => {
 	test('書きかえ・足す・削除が重なり、現実の条文は変わらない。否決と廃案では版ができない。何度走っても同じ', async () => {
 		const s = monthOf('2201-05');
 		fix(s);

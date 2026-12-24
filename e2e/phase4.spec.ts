@@ -254,7 +254,7 @@ test('法案に質疑し、修正案を取り込み、採決で可決される�
 	await expect(v.getByText(w === 'sp' ? '架空の法律です' : 'このページの条文は架空のものです。現実の法律ではありません。')).toBeVisible();
 	await expect(robots(v)).toHaveAttribute('content', /noindex/);
 	await expect(v.getByText('可決', { exact: true })).toBeVisible();
-	await expect(v.getByText('IF世界の法律になりました')).toBeVisible();
+	await expect(v.getByText('IF法律になりました')).toBeVisible();
 	await expect(v.getByText('ゲームの中の結果です。世論調査ではありません。')).toBeVisible();
 	const main = v.getByRole('main');
 	await expect(main).toContainText(/数えた票\s*10(?!\d)/);
@@ -276,7 +276,7 @@ test('法案に質疑し、修正案を取り込み、採決で可決される�
 	// 6. IF世界の条文が変わる
 	await v.goto(kekka);
 	await hydrated(v);
-	await v.getByRole('link', { name: 'IF世界の条文を見る' }).click();
+	await v.getByRole('link', { name: 'IF法律の条文を見る' }).click();
 	await expect(v).toHaveURL(new RegExp(`/if/hourei/${LAW}`));
 	await expect(band(v)).toBeVisible();
 	await expect(v.getByText('架空の法令').first()).toBeVisible();

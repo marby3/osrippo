@@ -32,7 +32,7 @@ test('基準2：ログインなしで7つの節と目次が出て、目次から
 	const flow = page.getByRole('region', { name: '法案ができるまで' });
 	await expect(flow).toContainText('毎月15日');
 	await expect(flow).toContainText('毎月22日');
-	await expect(flow).toContainText('IF世界の法律');
+	await expect(flow).toContainText('IF法律');
 	const howto = page.getByRole('region', { name: '変える条の書き方' });
 	await expect(howto).toContainText('2　');
 	await expect(howto).toContainText('一　');

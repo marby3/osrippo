@@ -315,9 +315,9 @@ test('足したあとの2日：同期、会期の終わり（可決の反映と�
 		return id;
 	};
 	const bills = [
-		await bill(RODO, 2, 'amend', [{ num: '28', op: 'amend', text: 'IF世界の28条' }, { num: '28_2', op: 'add', text: 'IF世界で足した28条の2' }]),
-		await bill(SHOHISHA, 1, 'amend', [{ num: '1', op: 'amend', text: 'IF世界の1条' }, { num: '2_2', op: 'add', text: 'IF世界で足した2条の2' }]),
-		await bill(SEIJI, 3, 'amend', [{ num: '22_7', op: 'amend', text: 'IF世界の22条の7' }]),
+		await bill(RODO, 2, 'amend', [{ num: '28', op: 'amend', text: 'IF法律の28条' }, { num: '28_2', op: 'add', text: 'IF法律で足した28条の2' }]),
+		await bill(SHOHISHA, 1, 'amend', [{ num: '1', op: 'amend', text: 'IF法律の1条' }, { num: '2_2', op: 'add', text: 'IF法律で足した2条の2' }]),
+		await bill(SEIJI, 3, 'amend', [{ num: '22_7', op: 'amend', text: 'IF法律の22条の7' }]),
 		await bill(CHOSAKU, 2, 'repeal', [])
 	];
 
@@ -345,12 +345,12 @@ test('足したあとの2日：同期、会期の終わり（可決の反映と�
 		const head = await ifHeadOf(db, lawId);
 		return (await ifArticles(db, lawId, head.branchRevisionId as string, head.seq)).find((a) => a.num === num)?.paragraphs[0].text;
 	};
-	expect(await text(RODO, '28')).toBe('IF世界の28条');
-	expect(await text(RODO, '28_2')).toBe('IF世界で足した28条の2');
+	expect(await text(RODO, '28')).toBe('IF法律の28条');
+	expect(await text(RODO, '28_2')).toBe('IF法律で足した28条の2');
 	expect(await text(RODO, '56')).toContain('満十六歳');
-	expect(await text(SHOHISHA, '1')).toBe('IF世界の1条');
-	expect(await text(SHOHISHA, '2_2')).toBe('IF世界で足した2条の2');
-	expect(await text(SEIJI, '22_7')).toBe('IF世界の22条の7');
+	expect(await text(SHOHISHA, '1')).toBe('IF法律の1条');
+	expect(await text(SHOHISHA, '2_2')).toBe('IF法律で足した2条の2');
+	expect(await text(SEIJI, '22_7')).toBe('IF法律の22条の7');
 	expect((await ifHeadOf(db, CHOSAKU)).repealed).toBe(true);
 	// 可決した条とぶつかった、現実の改正
 	expect(all('SELECT law_id, num FROM if_import_articles WHERE conflict = 1 ORDER BY law_id')).toEqual([{ law_id: RODO, num: '28' }, { law_id: SHOHISHA, num: '1' }]);
@@ -364,14 +364,14 @@ test('足したあとの2日：同期、会期の終わり（可決の反映と�
 	await runSessionEnd(db, day1 + 86_400_000);
 	expect(counts()).toEqual(before);
 	expect(current(SEIJI)).toBe(third.row.law_revision_id);
-	expect(await text(SEIJI, '22_7')).toBe('IF世界の22条の7');
+	expect(await text(SEIJI, '22_7')).toBe('IF法律の22条の7');
 
 	// ミラー
 	const snapshot = await mirrorSession(db, S.key, day1 + 86_400_000);
 	const files = mirrorFiles(snapshot as NonNullable<typeof snapshot>);
-	expect(files.get(`${RODO}/第28条の2.md`)).toContain('IF世界で足した28条の2');
-	expect(files.get(`${SHOHISHA}/第2条の2.md`)).toContain('IF世界で足した2条の2');
-	expect(files.get(`${SEIJI}/第22条の7.md`)).toContain('IF世界の22条の7');
+	expect(files.get(`${RODO}/第28条の2.md`)).toContain('IF法律で足した28条の2');
+	expect(files.get(`${SHOHISHA}/第2条の2.md`)).toContain('IF法律で足した2条の2');
+	expect(files.get(`${SEIJI}/第22条の7.md`)).toContain('IF法律の22条の7');
 	expect([...files.keys()].some((k) => k.startsWith(CHOSAKU))).toBe(false);
 
 	// 退会の2回目

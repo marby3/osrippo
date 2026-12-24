@@ -129,7 +129,7 @@ test('基準4：タブは「課題 N」「法案 N」「IF世界で可決 N」�
 	await expect(link(/^法案\s*\d+$/)).not.toHaveAttribute('aria-current', 'page');
 	await link(/^法案\s*\d+$/).click();
 	await expect(link(/^法案\s*\d+$/)).toHaveAttribute('aria-current', 'page');
-	await expect(link(/^IF世界で可決\s*\d+$/)).toBeVisible();
+	await expect(link(/^可決（IF法律）\s*\d+$/)).toBeVisible();
 	// 形の違う URL は 404
 	for (const q of ['tab=x', 'sort=bridge', 'page=1', 'kaiketsu=x']) expect((await p.page.goto(`/giin?${q}`))?.status(), q).toBe(404);
 });
@@ -213,8 +213,8 @@ test('基準7：IF世界で可決のタブ。可決した法案がなければ�
 	const w = info.project.name as Width;
 	const { p } = await legislator(browser, w, at(MONTH[w], 3));
 	await p.page.goto('/giin?tab=kaketsu');
-	await expect(tabs(p.page).getByRole('link', { name: /^IF世界で可決\s*\d+$/ })).toHaveAttribute('aria-current', 'page');
-	const count = Number(/(\d+)$/.exec((await tabs(p.page).getByRole('link', { name: /^IF世界で可決/ }).innerText()).trim())![1]);
+	await expect(tabs(p.page).getByRole('link', { name: /^可決（IF法律）\s*\d+$/ })).toHaveAttribute('aria-current', 'page');
+	const count = Number(/(\d+)$/.exec((await tabs(p.page).getByRole('link', { name: /^可決（IF法律）/ }).innerText()).trim())![1]);
 	if (count === 0) await expect(p.page.getByText('まだありません')).toBeVisible();
 	else {
 		const first = p.page.locator('[data-giin-row]').first();

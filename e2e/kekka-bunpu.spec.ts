@@ -110,7 +110,7 @@ test('基準1：結果のページの票の下に、立場ごとの賛成・反�
 	const big = await shared(browser, w, 0, BIG);
 	const v = await anonymous(browser, w, at(next(big.month), 2));
 	await v.page.goto(kekkaOf(big.id));
-	await expect(v.page.getByText('IF世界の法律にはなりません')).toBeVisible();
+	await expect(v.page.getByText('IF法律にはなりません')).toBeVisible();
 	const s = section(v.page, '立場別の分布');
 	await expect(s).toBeVisible();
 	await expect(s.getByRole('columnheader', { name: '賛成' })).toBeVisible();

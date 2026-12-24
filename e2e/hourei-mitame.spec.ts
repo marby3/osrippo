@@ -9,7 +9,7 @@ const sp = (name: string) => name === 'sp';
 type Box = { x: number; y: number; width: number; height: number };
 const box = async (target: Locator): Promise<Box> => (await target.boundingBox())!;
 const hydrated = (page: Page) => page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
-const switcher = (page: Page) => page.getByRole('navigation', { name: '現実の法律とIF世界の法律' });
+const switcher = (page: Page) => page.getByRole('navigation', { name: '現実の法律とIF法律' });
 const toc = (page: Page) => page.getByRole('navigation', { name: '目次', exact: true });
 /** CSS 変数を色の値（rgb）にする */
 const color = (page: Page, name: string) =>
@@ -43,7 +43,7 @@ test('基準1：PC は切り替えを法令名の行の右に置き、スマホ�
 
 test('基準2：IF世界を開いているときは「IF世界の法律」を紫の塗りに白い文字、「現実の法律」を白地に灰色の枠', async ({ page }) => {
 	await page.goto(IF);
-	const ifLink = switcher(page).getByRole('link', { name: 'IF世界の法律' });
+	const ifLink = switcher(page).getByRole('link', { name: 'IF法律' });
 	const real = switcher(page).getByRole('link', { name: '現実の法律' });
 	await expect(ifLink).toHaveAttribute('aria-current', 'page');
 	await expect(ifLink).toHaveCSS('background-color', await color(page, '--color-if'));
@@ -52,7 +52,7 @@ test('基準2：IF世界を開いているときは「IF世界の法律」を紫
 	await expect(real).toHaveCSS('border-top-color', await color(page, '--color-input-border'));
 	// 現実の法律を開いているときはいまのまま
 	await page.goto(REAL);
-	await expect(switcher(page).getByRole('link', { name: 'IF世界の法律' })).toHaveCSS('background-color', await color(page, '--color-if-bg'));
+	await expect(switcher(page).getByRole('link', { name: 'IF法律' })).toHaveCSS('background-color', await color(page, '--color-if-bg'));
 	await expect(switcher(page).getByRole('link', { name: '現実の法律' })).toHaveCSS('border-top-color', await color(page, '--color-base'));
 });
 

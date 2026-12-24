@@ -93,8 +93,8 @@ test('基準4：IF世界の法令ページに帯・架空の法令・noindex・�
 	const s = setup(browser, w, 1);
 	const seed = await s.anonymous(at(s.month, 5));
 	const target = await ifTarget(seed.page, slot(w, 1));
-	const body = `IF世界で書きかえた本文 ${s.label}`;
-	const { id, title, path } = await s.bill(`IF世界の法案 ${s.label}`, target, body);
+	const body = `IF法律で書きかえた本文 ${s.label}`;
+	const { id, title, path } = await s.bill(`IF法律の法案 ${s.label}`, target, body);
 
 	// 新法の法案
 	const author = await s.person(at(s.month, 5));
@@ -126,7 +126,7 @@ test('基準4：IF世界の法令ページに帯・架空の法令・noindex・�
 	const v = await s.anonymous(`${shift(s.month, 1)}-01T09:00:00+09:00`);
 	// 読むと確定する
 	await open(v.page, `/saiketsu/${id}/kekka`);
-	await v.page.getByRole('link', { name: 'IF世界の条文を見る' }).click();
+	await v.page.getByRole('link', { name: 'IF法律の条文を見る' }).click();
 	await expect(v.page).toHaveURL(new RegExp(`${LAW_PATH}$`));
 	await hydrated(v.page);
 	await expect(band(v.page)).toHaveCSS('background-image', /gradient/);
@@ -134,7 +134,7 @@ test('基準4：IF世界の法令ページに帯・架空の法令・noindex・�
 	await expect(robots(v.page)).toHaveAttribute('content', /noindex/);
 	const changed = articleOf(v.page, target.label);
 	await expect(changed).toContainText(body);
-	await expect(changed).toContainText('IF世界で変わりました');
+	await expect(changed).toContainText('IF法律で変わりました');
 	await expect(changed.getByRole('link', { name: title })).toHaveAttribute('href', path);
 	// 改正履歴、変わった記録、2時点の比較は出さない
 	await expect(v.page.getByRole('button', { name: '変わった記録を見る' })).toHaveCount(0);
@@ -146,12 +146,12 @@ test('基準4：IF世界の法令ページに帯・架空の法令・noindex・�
 	await expect(real).not.toContainText(body);
 	await expect(band(v.page)).toHaveCount(0);
 	await expect(v.page.getByText('架空の法令')).toHaveCount(0);
-	await v.page.getByRole('link', { name: 'IF世界の法律' }).click();
+	await v.page.getByRole('link', { name: 'IF法律' }).click();
 	await expect(v.page).toHaveURL(new RegExp(`${LAW_PATH}$`));
 
 	// 制定の新法
 	await open(v.page, `/saiketsu/${enactId}/kekka`);
-	await v.page.getByRole('link', { name: 'IF世界の条文を見る' }).click();
+	await v.page.getByRole('link', { name: 'IF法律の条文を見る' }).click();
 	await expect(v.page).toHaveURL(new RegExp(`/if/hourei/if-${enactId}$`));
 	await expect(v.page.getByRole('heading', { level: 1, name: enactTitle })).toBeVisible();
 	await expect(band(v.page)).toBeVisible();
@@ -182,7 +182,7 @@ test('基準5：書く画面の条文が IF世界の最新から始まり、架�
 	await open(a.page, `/houan/kaku?kaiketsu=${ids[0]}`);
 	await a.page.getByRole('radio', { name: '改正' }).check();
 	await a.page.getByLabel('対象の法令').selectOption(IF_LAW);
-	await expect(a.page.getByText('ここに出る条文は IF世界の最新です（架空の法令）')).toBeVisible();
+	await expect(a.page.getByText('ここに出る条文は IF法律の最新です（架空の法令）')).toBeVisible();
 	await a.page.getByLabel('変える条').selectOption(target.num);
 	await expect(a.page.getByLabel('変更後の条文')).toHaveValue(body);
 
@@ -224,13 +224,13 @@ test('基準6・7：同じ条の後の法案は要調整と出て、提出者が
 
 	// 結果のページ：先の法案は IF世界の法律に、後の法案は要調整
 	await open(v.page, `/saiketsu/${first.id}/kekka`);
-	await expect(v.page.getByText('IF世界の法律になりました')).toBeVisible();
+	await expect(v.page.getByText('IF法律になりました')).toBeVisible();
 	await open(v.page, `/saiketsu/${second.id}/kekka`);
 	await expect(v.page.getByText('可決', { exact: true })).toBeVisible();
-	await expect(v.page.getByText('IF世界の法律になりました')).toHaveCount(0);
+	await expect(v.page.getByText('IF法律になりました')).toHaveCount(0);
 	await expect(v.page.getByText(/可決しましたが、先に変わった条と重なるので、調整が要ります/)).toBeVisible();
 	await expect(main(v.page)).toContainText(/6月15日/);
-	await expect(v.page.getByRole('link', { name: 'IF世界の条文を見る' })).toHaveCount(0);
+	await expect(v.page.getByRole('link', { name: 'IF法律の条文を見る' })).toHaveCount(0);
 
 	await open(v.page, second.path);
 	await expect(status(v.page, w, '要調整')).toBeVisible();
@@ -316,7 +316,7 @@ test('基準8：基にしたあとで変わった条に触れる下書きを開�
 	const next = shift(s.month, 1);
 	const reader = await s.anonymous(at(next, 2));
 	await open(reader.page, `/saiketsu/${passed.id}/kekka`);
-	await expect(reader.page.getByText('IF世界の法律になりました')).toBeVisible();
+	await expect(reader.page.getByText('IF法律になりました')).toBeVisible();
 
 	// そのままでは発議できない
 	await a.setNow(at(next, 2));
