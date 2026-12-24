@@ -97,16 +97,37 @@ test('基準1〜5・9：「わたしの記録」から名前を付けられ、�
 	expect(taken.status()).toBe(409);
 	expect(await taken.text()).toContain('この名前は使えません');
 
+	// 番号の名前には、いつでも戻せる。確かめの印がなければ断る
+	expect((await billRequest(page, '/watashi?/dropName', {})).status()).toBe(400);
+	await page.goto('/watashi');
+	await hydrated(page);
+	await page.locator('summary', { hasText: '番号の名前に戻す' }).click();
+	await page.getByRole('checkbox').check();
+	await shot(page, w, 'watashi-bangou');
+	await fits(page);
+	await page.getByRole('button', { name: '番号の名前に戻す' }).click();
+	await expect(page.getByRole('status')).toHaveText('番号の名前に戻しました');
+	await expect(page.locator('[data-profile] .name')).toHaveText(/^参加者\d{6}$/);
+	await expect(page.getByText(/6月4日.*から、また付けられます/)).toBeVisible();
+	await expect(page.locator('summary', { hasText: '番号の名前に戻す' })).toHaveCount(0);
+
 	// 停止中は変えられない
 	const issue = await postIssueRequest(other.page, { title: `止める課題 ${s.label}` });
 	const id = /\/kadai\/(\d+)/.exec(issue.headers().location ?? '')?.[1];
+	const before = `かえで${stamp()}`;
+	expect((await nameRequest(other.page, before)).status()).toBe(200);
 	const op = await s.person(at(s.month, 5), 'operator');
 	const stop = await op.page.request.post(`/kanri/teishi?kind=issue&id=${id}`, { form: { reason: 'spam', days: '1', note: '宣伝', staffNote: '' }, headers: { origin: ORIGIN, accept: 'text/html' }, maxRedirects: 0 });
 	expect(stop.status()).toBe(303);
 	expect((await nameRequest(other.page, `もみじ${stamp()}`)).status()).toBe(403);
 	await other.page.goto('/watashi');
-	await expect(other.page.locator('[data-profile] .name')).toHaveText(other.name);
-	await expect(other.page.getByText('名前を付ける')).toHaveCount(0);
+	await expect(other.page.locator('[data-profile] .name')).toHaveText(before);
+	await expect(other.page.locator('summary', { hasText: '名前を変える' })).toHaveCount(0);
+	// 停止中でも、番号の名前には戻せる。停止は続く
+	expect((await billRequest(other.page, '/watashi?/dropName', { confirm: '1' })).status()).toBe(200);
+	await other.page.goto('/watashi');
+	await expect(other.page.locator('[data-profile] .name')).toHaveText(/^参加者\d{6}$/);
+	await expect(other.page.getByRole('heading', { name: 'アカウントの停止' })).toBeVisible();
 });
 
 test('基準5〜8・11：法案の名前が新しくなり、通報でき、運営が番号の名前に戻す。本人に理由が届き、ほかの人には前の名前が出ない', async ({ browser }, info) => {

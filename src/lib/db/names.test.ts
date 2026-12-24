@@ -12,7 +12,7 @@ import { reportBill, reportedBills } from '../server/bill-moderation';
 import { reportCommentary } from '../server/commentaries';
 import { LAUNCH_ELECTION } from '../domain/launch-chair';
 import { electionPage } from '../server/chairs';
-import { changeName, clashesWithVerified, nameStateOf, nameTaken, purgeOldNames } from '../server/names';
+import { changeName, clashesWithVerified, dropName, nameStateOf, nameTaken, purgeOldNames } from '../server/names';
 import { nameReportsAside, nameResetCounts, namesAt, resetName, verifiedAt } from '../server/name-staff';
 import { notificationPage } from '../server/notification-page';
 import { activeVerificationList, changeVerification, grantVerification } from '../server/verifications';
@@ -124,6 +124,62 @@ describe('変える（基準1・5・6）', () => {
 		await purgeOldNames(db, NOW + 120 * DAY);
 		expect(logs()).toEqual([]);
 		expect(await changeName(db, 'b', 'さくら', NOW + 121 * DAY)).toEqual({ ok: true });
+	});
+});
+
+describe('本人が番号の名前に戻す（ユーザーの決定、2026-12-24）', () => {
+	test('いつでも戻せて、新しい番号になる。次に付けられる時刻は変わらず、前の名前は記録に残る', async () => {
+		await changeName(db, 'a', 'さくら', NOW);
+		expect(await dropName(db, 'a', NOW + 5 * DAY)).toBe(true);
+		expect(nameOf('a')).toMatch(/^参加者\d{6}$/);
+		expect(nameOf('a')).not.toBe('参加者100001');
+		expect(all('SELECT name_key AS k, name_changed_at AS t FROM user WHERE id = ?', 'a')).toEqual([{ k: null, t: NOW }]);
+		expect(logs()).toEqual([{ u: 'a', name: '参加者100001', reset: 0 }, { u: 'a', name: 'さくら', reset: 0 }]);
+		expect(await nameStateOf(db, 'a', NOW + 5 * DAY)).toEqual({ custom: false, nextAt: NOW + 30 * DAY, reset: null });
+		expect((await changeName(db, 'a', 'もみじ', NOW + 30 * DAY - 1)).ok).toBe(false);
+		expect(await changeName(db, 'a', 'もみじ', NOW + 30 * DAY)).toEqual({ ok: true });
+		expect(all('SELECT count(*) AS n FROM name_resets')).toEqual([{ n: 0 }]);
+	});
+
+	test('同時に2つ送っても1回だけ。名前を変えるのと重なっても、記録は抜けも重なりもしない', async () => {
+		await changeName(db, 'a', 'さくら', NOW);
+		expect((await Promise.all([dropName(db, 'a', NOW + 1), dropName(db, 'a', NOW + 1)])).filter(Boolean)).toHaveLength(1);
+		expect(logs()).toHaveLength(2);
+		await changeName(db, 'b', 'もみじ', NOW);
+		await Promise.all([changeName(db, 'b', 'かえで', NOW + 30 * DAY), dropName(db, 'b', NOW + 30 * DAY)]);
+		const kept = logs().filter((l: { u: string }) => l.u === 'b').map((l: { name: string }) => l.name);
+		expect(new Set(kept).size).toBe(kept.length);
+		expect([...kept, nameOf('b')]).toEqual(expect.arrayContaining(['参加者100002', 'もみじ']));
+	});
+
+	test('番号のままの人、運営に戻された人、退会した人では、何も変わらない', async () => {
+		expect(await dropName(db, 'a', NOW)).toBe(false);
+		expect(nameOf('a')).toBe('参加者100001');
+		const bill = addBill('a');
+		await changeName(db, 'a', 'さくら', NOW);
+		await resetName(db, OP, 'bill', bill, 'さくら', 'role', NOW + 1);
+		const number = nameOf('a');
+		expect(await dropName(db, 'a', NOW + 2)).toBe(false);
+		expect(nameOf('a')).toBe(number);
+		await changeName(db, 'b', 'もみじ', NOW);
+		run('UPDATE user SET email = ? WHERE id = ?', `${WITHDRAWN_EMAIL}a-x@users.invalid`, 'b');
+		expect(await dropName(db, 'b', NOW + 1)).toBe(false);
+	});
+
+	test('前に運営に戻された人が、付け直した名前を自分で戻しても、「運営が戻しました」と出さない', async () => {
+		const bill = addBill('a');
+		await changeName(db, 'a', 'わるい名前', NOW);
+		await resetName(db, OP, 'bill', bill, 'わるい名前', 'role', NOW);
+		await changeName(db, 'a', 'さくら', NOW + 30 * DAY);
+		await dropName(db, 'a', NOW + 31 * DAY);
+		expect(await nameStateOf(db, 'a', NOW + 31 * DAY)).toEqual({ custom: false, nextAt: NOW + 60 * DAY, reset: null });
+	});
+
+	test('戻したあとも、運営は90日のあいだ前の名前を見られる', async () => {
+		const bill = addBill('a');
+		await changeName(db, 'a', 'わるい名前', NOW);
+		await dropName(db, 'a', NOW + 1);
+		expect((await namesAt(db, 'bill', bill, OP, NOW + 2))[0]).toMatchObject({ custom: false, past: [{ name: 'わるい名前' }, { name: '参加者100001' }] });
 	});
 });
 

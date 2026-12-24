@@ -13,16 +13,18 @@
 		state: { custom: boolean; nextAt: number | null; reset: NameResetReason | null };
 		/** 運営に止められていて、変えられないか */
 		closed: boolean;
-		form: { nameError?: string; nameValue?: string; nameDone?: boolean } | null | undefined;
+		form: { nameError?: string; nameValue?: string; nameDone?: boolean; dropError?: string; dropDone?: boolean } | null | undefined;
 	} = $props();
 
 	const t = ja.names.mine;
 	// svelte-ignore state_referenced_locally
 	let open = $state(form?.nameError !== undefined);
+	// svelte-ignore state_referenced_locally
+	let dropOpen = $state(form?.dropError !== undefined);
 </script>
 
 <div class="name-form">
-	{#if form?.nameDone}<p role="status">{t.done}</p>{/if}
+	{#if form?.nameDone}<p role="status">{t.done}</p>{:else if form?.dropDone}<p role="status">{t.drop.done}</p>{/if}
 	{#if name.reset}
 		<p>{t.reset(ja.names.resetReasons[name.reset])} <a href="/toiawase?shurui=igi">{ja.contact.appeal}</a></p>
 	{/if}
@@ -45,12 +47,27 @@
 					aria-describedby={form?.nameError ? 'name-error name-warning name-help' : 'name-warning name-help'}
 				/>
 				{#if form?.nameError}<p id="name-error" role="alert">{form.nameError}</p>{/if}
-				<p id="name-help" class="help">{t.help}</p>
+				<p id="name-help" class="help">{t.help} {t.history}</p>
 				<button>{t.submit}</button>
 			</form>
 		</details>
 	{:else if form?.nameError}
 		<p role="alert">{form.nameError}</p>
+	{/if}
+	<!-- 番号の名前に戻す。30日の間も、停止中も出す（docs/spec/290.md の M3） -->
+	{#if name.custom}
+		<details bind:open={dropOpen}>
+			<summary>{t.drop.label}</summary>
+			<form method="post" action="?/dropName" use:enhance>
+				<p>{t.drop.lead}</p>
+				<p class="help">{t.drop.wait}</p>
+				<label class="check"><input type="checkbox" name="confirm" value="1" required /> {t.drop.confirm}</label>
+				{#if form?.dropError}<p role="alert">{form.dropError}</p>{/if}
+				<button>{t.drop.submit}</button>
+			</form>
+		</details>
+	{:else if form?.dropError}
+		<p role="alert">{form.dropError}</p>
 	{/if}
 </div>
 
@@ -85,7 +102,19 @@
 		font-weight: bold;
 	}
 
-	input {
+	.check {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+		min-height: var(--tap-min);
+		font-weight: normal;
+	}
+
+	.check input {
+		flex: none;
+	}
+
+	#name {
 		box-sizing: border-box;
 		width: 100%;
 		min-height: var(--tap-min);

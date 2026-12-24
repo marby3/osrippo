@@ -112,7 +112,7 @@ export type WriteUse = 'participate' | 'speak' | 'read' | 'report' | 'settle' | 
 
 /**
  * 書き込みの前の確かめ：国 → β版のお約束への同意（Issue #200）→ 運営による停止（Issue #231）→ 締め出し（設計書 決めたこと12）→ 議員（docs/spec/158.md）。
- * allowSuspended は、止まっていても通すかもしれない書き込み（割り当ての票と、要調整を直すこと。docs/spec/231-b.md の M）。呼ぶ側が、返した suspension を見て決める
+ * allowSuspended は、止まっていても通すかもしれない書き込み（割り当ての票と、要調整を直すこと。docs/spec/231-b.md の M。番号の名前に戻すこと。docs/spec/290.md の M3）。呼ぶ側が、返した suspension を見て決める
  * 通れば書き込む人（IP はハッシュ）を、通らなければ画面に出す失敗を返す。
  * いまの版のお約束に同意していなければ、失敗を返さず、お約束のページへ 303 で送る（同意すると送った画面に戻る）
  */

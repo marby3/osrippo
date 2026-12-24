@@ -2,7 +2,7 @@
 // Cron の入口からも読むので、cloudflare:workers と import.meta.env に頼らない
 import { and, desc, eq, gt, lte, ne, sql } from 'drizzle-orm';
 import { nameResets, user, userNameLogs, userVerifications } from '../db/schema';
-import { WITHDRAWN_EMAIL } from '../domain/auth';
+import { pickDisplayName, WITHDRAWN_EMAIL } from '../domain/auth';
 import { NAME_CHANGE_INTERVAL, NAME_LOG_KEEP, nameKey, nextNameChangeAt, type NameResetReason } from '../domain/names';
 import type { BatchDb, Db } from './law';
 import { activeVerification } from './verifications';
@@ -62,6 +62,17 @@ export async function changeName(db: BatchDb, userId: string, name: string, now:
 	return { ok: false, reason: row?.name === name ? 'same' : 'taken' };
 }
 
+/**
+ * 本人が「参加者」＋新しい6桁に戻す。いつでもできる（まちがえて本名を付けたとき、すぐ消せるように）。
+ * 名前を変えた時刻は変えないので、次に付けられる日は、短くも長くもならない。同時に送られても1回だけ。戻したら true
+ */
+export async function dropName(db: BatchDb, userId: string, now: number): Promise<boolean> {
+	const next = await pickDisplayName((name) => nameTaken(db, name));
+	const condition = sql`user.id = ${userId} AND ${notWithdrawnUser} AND user.name_key IS NOT NULL`;
+	const results = (await db.batch([keepOldName(db, condition, false, now), db.update(user).set({ name: next, nameKey: null }).where(condition).returning({ id: user.id })] as never)) as unknown[][];
+	return (results[1] ?? []).length > 0;
+}
+
 /** 「わたしの記録」に出すもの：自分で決めた名前か、次に変えられる時刻、運営に戻されて待っているときの理由 */
 export async function nameStateOf(db: Db, userId: string, now: number): Promise<{ custom: boolean; nextAt: number | null; reset: NameResetReason | null }> {
 	const [row] = await db.select({ key: user.nameKey, changedAt: user.nameChangedAt }).from(user).where(eq(user.id, userId));
@@ -69,7 +80,8 @@ export async function nameStateOf(db: Db, userId: string, now: number): Promise<
 	const nextAt = nextNameChangeAt(row.changedAt, now);
 	const custom = row.key !== null;
 	if (custom || nextAt === null) return { custom, nextAt, reset: null };
-	const [reset] = await db.select({ reason: nameResets.reason }).from(nameResets).where(eq(nameResets.userId, userId)).orderBy(desc(nameResets.id)).limit(1);
+	// 待っているのが運営に戻されたためのときだけ（付け直した名前を本人が戻したときは出さない）
+	const [reset] = await db.select({ reason: nameResets.reason }).from(nameResets).where(and(eq(nameResets.userId, userId), eq(nameResets.createdAt, row.changedAt!))).orderBy(desc(nameResets.id)).limit(1);
 	return { custom, nextAt, reset: reset?.reason ?? null };
 }
 
