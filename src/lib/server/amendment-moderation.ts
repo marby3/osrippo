@@ -15,6 +15,7 @@ import type { Db } from './law';
 import { notify } from './notifications';
 import { reportsInDay, type Role } from './reports';
 import { involvedSql } from './results';
+import { needsWorkFirst } from './needs-work';
 
 type Staff = { userId: string; role: Role };
 type ModerationStatus = (typeof amendments.moderationStatus.enumValues)[number];
@@ -152,7 +153,7 @@ export async function reportedAmendments(db: Db, staff: Staff, focus: number | n
 			)
 		)
 		.groupBy(amendments.id)
-		.orderBy(desc(sql`${amendments.id} = ${focus ?? -1}`), desc(sql`${amendments.moderationStatus} = 'auto_hidden'`), desc(sql`max(${amendmentReports.createdAt})`), desc(amendments.id))
+		.orderBy(desc(sql`${amendments.id} = ${focus ?? -1}`), desc(sql`${amendments.moderationStatus} = 'auto_hidden'`), needsWorkFirst(amendments.moderationStatus, amendments.moderationChangedAt, amendmentReports.createdAt), desc(sql`max(${amendmentReports.createdAt})`), desc(amendments.id))
 		.limit(100);
 	// 番号は JSON の1つの値で渡す（D1 は1文に100個までしか値を結び付けられない）
 	const notes = rows.length

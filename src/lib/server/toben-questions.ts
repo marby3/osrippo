@@ -3,13 +3,14 @@
 import { and, asc, count, countDistinct, desc, eq, gt, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { tobenAnswers, tobenEvents, tobenModerationLogs, tobenQuestions, tobenReports, tobenWantLogs, tobenWants, user } from '../db/schema';
 import { checkWant, DAY, LIMITS } from '../domain/limits';
-import { countsTowardHide, HIDE_THRESHOLD, isHidden, type HideReason, type IssueStatus, type SolutionReportReason } from '../domain/reports';
+import { countsTowardHide, HIDE_THRESHOLD, isHidden, needsWork, type HideReason, type IssueStatus, type SolutionReportReason } from '../domain/reports';
 import { tobenState, type TobenState } from '../domain/toben';
 import { refuse, type Actor } from './issues';
 import type { BatchDb, Db } from './law';
 import { notify } from './notifications';
 import { reportsInDay, type Role } from './reports';
 import { personOf, verifiedColumns, verifiedJoin, verifiedTable } from './verifications';
+import { needsWorkFirst } from './needs-work';
 
 export type TobenTarget = 'question' | 'answer';
 type Staff = { userId: string; role: Role };
@@ -297,6 +298,7 @@ export async function reportedToben(db: Db, staff: Staff) {
 				eventId: tobenQuestions.eventId,
 				eventTitle: tobenEvents.title,
 				counted: countedReports('question', sql`${tobenQuestions}.id`),
+				afterRestore: sql<number>`coalesce(sum(case when ${tobenQuestions.moderationStatus} = 'restored' and ${tobenReports.createdAt} > ${tobenQuestions.moderationChangedAt} then 1 else 0 end), 0)`,
 				...columns('question')
 			})
 			.from(tobenQuestions)
@@ -304,7 +306,7 @@ export async function reportedToben(db: Db, staff: Staff) {
 			.innerJoin(tobenReports, and(eq(tobenReports.targetKind, 'question'), eq(tobenReports.targetId, tobenQuestions.id)))
 			.where(ne(tobenQuestions.userId, staff.userId))
 			.groupBy(tobenQuestions.id)
-			.orderBy(desc(sql`max(${tobenReports.createdAt})`))
+			.orderBy(needsWorkFirst(tobenQuestions.moderationStatus, tobenQuestions.moderationChangedAt, tobenReports.createdAt), desc(sql`max(${tobenReports.createdAt})`))
 			.limit(100),
 		db
 			.select({
@@ -314,6 +316,7 @@ export async function reportedToben(db: Db, staff: Staff) {
 				eventId: tobenQuestions.eventId,
 				eventTitle: tobenEvents.title,
 				counted: countedReports('answer', sql`${tobenAnswers}.id`),
+				afterRestore: sql<number>`coalesce(sum(case when ${tobenAnswers.moderationStatus} = 'restored' and ${tobenReports.createdAt} > ${tobenAnswers.moderationChangedAt} then 1 else 0 end), 0)`,
 				...columns('answer')
 			})
 			.from(tobenAnswers)
@@ -322,11 +325,11 @@ export async function reportedToben(db: Db, staff: Staff) {
 			.innerJoin(tobenReports, and(eq(tobenReports.targetKind, 'answer'), eq(tobenReports.targetId, tobenAnswers.id)))
 			.where(ne(tobenAnswers.userId, staff.userId))
 			.groupBy(tobenAnswers.id)
-			.orderBy(desc(sql`max(${tobenReports.createdAt})`))
+			.orderBy(needsWorkFirst(tobenAnswers.moderationStatus, tobenAnswers.moderationChangedAt, tobenReports.createdAt), desc(sql`max(${tobenReports.createdAt})`))
 			.limit(100)
 	]);
 	const rows = [...questionRows, ...answerRows]
-		.sort((a, b) => Number(b.status === 'auto_hidden') - Number(a.status === 'auto_hidden') || b.last - a.last || b.id - a.id)
+		.sort((a, b) => Number(b.status === 'auto_hidden') - Number(a.status === 'auto_hidden') || Number(needsWork(b)) - Number(needsWork(a)) || b.last - a.last || b.id - a.id)
 		.slice(0, 100);
 	const notes = rows.length
 		? await db

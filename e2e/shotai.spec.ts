@@ -122,7 +122,7 @@ test('#274 基準1・2・8：運営は使える人数を決めてコードを作
 	// 運営協力者には区画が出ず、操作も 404
 	const mod = await person(browser, p, 'mod', 'moderator');
 	await mod.page.goto('/kanri');
-	await expect(mod.page.getByRole('heading', { name: '通報を受けた課題', level: 1 })).toBeVisible();
+	await expect(mod.page.getByRole('heading', { name: '運営の画面', level: 1 })).toBeVisible();
 	await expect(section(mod.page)).toHaveCount(0);
 	await expect(mod.page.getByText(unused)).toHaveCount(0);
 	for (const [action, form] of [

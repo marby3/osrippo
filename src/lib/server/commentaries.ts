@@ -10,6 +10,7 @@ import { notify } from './notifications';
 import { reportsInDay, type Role } from './reports';
 import { involvedSql } from './results';
 import { personOf, verifiedColumns, verifiedJoin, verifiedTable } from './verifications';
+import { needsWorkFirst } from './needs-work';
 
 type Staff = { userId: string; role: Role };
 type Status = (typeof expertCommentaries.moderationStatus.enumValues)[number];
@@ -166,14 +167,15 @@ export async function reportedCommentaries(db: Db, staff: Staff) {
 			attack: reasonCount('attack'),
 			spam: reasonCount('spam'),
 			other: reasonCount('other'),
-			none: reasonCount('none')
+			none: reasonCount('none'),
+			afterRestore: sql<number>`coalesce(sum(case when ${expertCommentaries.moderationStatus} = 'restored' and ${commentaryReports.createdAt} > ${expertCommentaries.moderationChangedAt} then 1 else 0 end), 0)`
 		})
 		.from(expertCommentaries)
 		.innerJoin(bills, eq(bills.id, expertCommentaries.billId))
 		.innerJoin(commentaryReports, eq(commentaryReports.commentaryId, expertCommentaries.id))
 		.where(and(sql`${expertCommentaries.userId} <> ${staff.userId}`, sql`NOT ${involvedSql(staff.userId, staff.role)}`))
 		.groupBy(expertCommentaries.id)
-		.orderBy(desc(sql`${expertCommentaries.moderationStatus} = 'auto_hidden'`), desc(sql`max(${commentaryReports.createdAt})`), desc(expertCommentaries.id))
+		.orderBy(desc(sql`${expertCommentaries.moderationStatus} = 'auto_hidden'`), needsWorkFirst(expertCommentaries.moderationStatus, expertCommentaries.moderationChangedAt, commentaryReports.createdAt), desc(sql`max(${commentaryReports.createdAt})`), desc(expertCommentaries.id))
 		.limit(100);
 	const notes = rows.length
 		? await db

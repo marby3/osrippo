@@ -13,6 +13,7 @@ import type { Db } from './law';
 import { notify } from './notifications';
 import { reportsInDay, roleOf } from './reports';
 import { involvedInBill, involvedSql } from './results';
+import { needsWorkFirst } from './needs-work';
 
 type Staff = { userId: string; role: StaffRole };
 type ModerationStatus = (typeof bills.moderationStatus.enumValues)[number];
@@ -163,7 +164,7 @@ export async function reportedBills(db: Db, staff: Staff, focus: number | null) 
 		.leftJoin(billReports, eq(billReports.billId, bills.id))
 		.where(and(savedBill, or(sql`${bills}.id IN (SELECT bill_id FROM bill_reports)`, focus === null ? undefined : eq(bills.id, focus)), sql`NOT ${involvedSql(staff.userId, staff.role)}`))
 		.groupBy(bills.id)
-		.orderBy(desc(sql`${bills.id} = ${focus ?? -1}`), desc(sql`${bills.moderationStatus} = 'auto_hidden'`), desc(sql`max(${billReports.createdAt})`), desc(bills.id))
+		.orderBy(desc(sql`${bills.id} = ${focus ?? -1}`), desc(sql`${bills.moderationStatus} = 'auto_hidden'`), needsWorkFirst(bills.moderationStatus, bills.moderationChangedAt, billReports.createdAt), desc(sql`max(${billReports.createdAt})`), desc(bills.id))
 		.limit(100);
 	if (!rows.length) return [];
 	// 番号は JSON の1つの値で渡す（D1 は1文に100個までしか値を結び付けられない）

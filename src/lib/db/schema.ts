@@ -129,7 +129,7 @@ export const user = sqliteTable('user', {
 	image: text('image'),
 	/**
 	 * 運営（operator）・運営協力者（moderator）。NULL はふつうの参加者（設計書 docs/spec/28.md）。
-	 * 付けるのは wrangler d1 execute の手作業。Better Auth には登録しない（参加者が update-user で書けないように）。
+	 * 付けるのは wrangler d1 execute の手作業。Better Auth には、書けない項目（input: false）として読むだけに登録する（参加者が update-user で書けないように。src/lib/server/auth.ts）。
 	 * 列には CHECK を付けない（付けると drizzle-kit が表を作り直す）
 	 */
 	role: text('role', { enum: ROLES }),

@@ -48,7 +48,7 @@ async function user(browser: Browser, address: string, now: string, name: string
 /** 運営の画面は開けるが、法案そのものは扱えない（Issue #231） */
 async function expectNoBillModeration(page: Page, bill: string) {
 	await page.goto('/kanri');
-	await expect(page.getByRole('heading', { level: 1, name: '通報を受けた課題' })).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1, name: '運営の画面' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: '通報を受けた法案' })).toHaveCount(0);
 	expect((await page.request.get(`/kanri?bill=${bill}`)).status()).toBe(404);
 	for (const [action, form] of [['hideBill', { bill, reason: 'attack', note: 'x' }], ['restoreBill', { bill, note: 'x' }]] as const) {

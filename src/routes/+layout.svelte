@@ -34,7 +34,7 @@
 
 <!-- IF世界の帯はメニューより上（案 SpResult）。出すかはページの load が ifBand で決める -->
 {#if pageData.ifBand}<IfBand />{/if}
-<SiteHeader unread={data.menu.unread} hideTabsOnSp={hidesTabsOnSp(routeId)} legislatorName={data.legislatorName} />
+<SiteHeader unread={data.menu.unread} hideTabsOnSp={hidesTabsOnSp(routeId)} legislatorName={data.legislatorName} kanri={page.error ? data.kanri : page.data.kanri} />
 
 {@render children()}
 

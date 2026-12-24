@@ -16,6 +16,7 @@ import { notify } from './notifications';
 import { POST_HIDDEN_SQL, POST_SHOWN_SQL } from './post-status';
 import { reportsInDay, type Role } from './reports';
 import { involvedInBill, involvedSql, partyToBill } from './results';
+import { needsWorkFirst } from './needs-work';
 
 type Staff = { userId: string; role: Role };
 type PostStatus = (typeof posts.status.enumValues)[number];
@@ -241,7 +242,7 @@ export async function reportedPosts(db: Db, staff: Staff, focus: number | null) 
 			)
 		)
 		.groupBy(posts.id)
-		.orderBy(desc(sql`${posts.id} = ${focus ?? -1}`), desc(sql`${posts.status} = 'auto_hidden'`), desc(sql`max(${postReports.createdAt})`), desc(posts.id))
+		.orderBy(desc(sql`${posts.id} = ${focus ?? -1}`), desc(sql`${posts.status} = 'auto_hidden'`), needsWorkFirst(posts.status, posts.statusChangedAt, postReports.createdAt), desc(sql`max(${postReports.createdAt})`), desc(posts.id))
 		.limit(100);
 	// 番号は JSON の1つの値で渡す（D1 は1文に100個までしか値を結び付けられない）
 	const notes = rows.length

@@ -1,17 +1,19 @@
 // Issue #287：失敗したときの画面（設計書 docs/spec/287.md）。流れは e2e/ayamari.spec.ts
 import { readFileSync } from 'node:fs';
+import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
-import { expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { ja } from '#lib/copy/ja.ts';
 import { showOriginals } from '#lib/server/log.ts';
 
 const held = vi.hoisted(() => {
 	(globalThis as Record<string, unknown>).__sveltekit_cloudflare_platform = { env: {} };
-	return { page: { status: 500, error: null as unknown } };
+	return { page: { status: 500, error: null as unknown, url: new URL('http://localhost/'), route: { id: null as string | null }, data: {} as object } };
 });
 vi.mock('$app/state', () => ({ page: held.page }));
 vi.mock('$app/server', () => ({ getRequestEvent: () => null }));
 const ErrorPage = (await import('./+error.svelte')).default;
+const Layout = (await import('./+layout.svelte')).default;
 const { handleError } = await import('../hooks.server');
 showOriginals(false);
 
@@ -79,4 +81,35 @@ test('基準7：最後の1枚（error.html）は日本語で、外のものに�
 	for (const [, name, value] of used) expect(value, name).toBe(tokens.get(name));
 	// 色は、上の変数を通してだけ使う
 	expect(html.replace(/<!--[\s\S]*?-->/g, '').replace(/--color-[a-z-]+:\s*[^;]+;/g, '')).not.toMatch(/#[0-9a-f]{3,8}\b|rgb/i);
+});
+
+// 全体の枠の「運営の画面」（Issue #289）。エラーの画面では、道とページのデータで変わらない
+describe('エラーの画面の、運営の画面への入口', () => {
+	const base = { launch: false, display: {}, legislator: false, legislatorName: null, electionStopped: false, menu: { unread: 0 } };
+	const frame = (layout: object, at: { path: string; route: string | null; data?: object; error?: boolean }) => {
+		const error = at.error === false ? null : { status: 404, ...handled(app(404)) };
+		Object.assign(held.page, { status: error ? 404 : 200, error, url: new URL(at.path, 'http://localhost'), route: { id: at.route }, data: { ...layout, ...at.data } });
+		return render(Layout as never, { props: { data: layout, children: createRawSnippet(() => ({ render: () => '<main></main>' })) } as never }).body;
+	};
+	const refused = { path: '/kanri', route: '/kanri' };
+	const missing = { path: '/nai-page', route: null };
+
+	test('役職のない人には、ページのデータに何があっても出ない。2種類の 404 も同じ', () => {
+		expect(frame(base, refused)).toBe(frame(base, missing));
+		const leaked = frame(base, { ...refused, data: { kanri: { count: 3 } } });
+		expect(leaked).toBe(frame(base, missing));
+		expect(leaked).not.toMatch(/kanri"|運営の画面/);
+	});
+
+	test('役職のある人には、どちらの 404 でも同じ入口と件数が出る', () => {
+		const staff = { ...base, kanri: { count: 3 } };
+		const html = frame(staff, missing);
+		expect(html).toContain('運営の画面（対応が要るもの 3件）');
+		expect(frame(staff, refused)).toBe(html);
+		expect(frame(staff, { path: '/giin', route: '/giin', data: { kanri: { count: 9 } } })).toBe(html);
+	});
+
+	test('ふつうの画面では、ページの読み込みが返した入口も出る（委員長が通知の1ページ目を開いたとき）', () => {
+		expect(frame(base, { path: '/tsuchi', route: '/tsuchi', data: { kanri: { count: 2 } }, error: false })).toContain('運営の画面（対応が要るもの 2件）');
+	});
 });

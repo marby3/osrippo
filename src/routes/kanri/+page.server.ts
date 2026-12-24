@@ -112,7 +112,9 @@ export const load: PageServerLoad = async (event) => {
 		justMerged: params.get('matome') === '1',
 		focusPost,
 		// 委員長と理事には、区画も返さない
+		focusBill,
 		bills: canModerateBills(staff.role) ? await reportedBills(db, staff, focusBill) : null,
+		focusAmendment,
 		amendments: await reportedAmendments(db, staff, focusAmendment),
 		// 通報を受けた専門家の解説（Issue #152）
 		commentaries: await reportedCommentaries(db, staff),
