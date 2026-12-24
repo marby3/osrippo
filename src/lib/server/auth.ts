@@ -130,7 +130,7 @@ export function authOptions(env: AuthEnv) {
 		// Google と LINE を自動では結び付けない（決めたこと3）
 		account: { accountLinking: { enabled: false } },
 		// 役職は、ヘッダーに「運営の画面」を出すかの判断にだけ使う（Issue #289）。セッションと一緒に読んだ行の値なので、D1 の読みは増えない。
-		// input: false なので、参加者は書けない（/update-user は入口でも塞いでいる）。操作の権限は、いままでどおり DB を読み直して確かめる
+		// input: false なので、参加者は書けない（/update-user は外から呼べる道もない。src/hooks.server.ts）。操作の権限は、いままでどおり DB を読み直して確かめる
 		user: { additionalFields: { role: { type: 'string', required: false, input: false } } },
 		// セッションに生の IP を保存しない（docs/spec/25.md 基準9。荒らし対策の数えはハッシュで別に持つ）
 		advanced: { ipAddress: { disableIpTracking: true } },

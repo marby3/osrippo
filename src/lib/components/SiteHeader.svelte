@@ -65,7 +65,7 @@
 				>
 			{/if}
 			{#if kanri}
-				<a class="kanri" href="/kanri" aria-label={ja.kanri.menuLabel(kanri.count)} aria-current={page.url.pathname === '/kanri' ? 'page' : undefined}>
+				<a class="kanri" href="/kanri" aria-label={ja.kanri.menuLabel(kanri.count)} aria-current={!page.error && page.url.pathname === '/kanri' ? 'page' : undefined}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v16h14V5h-4" /><path d="M9 3h6v4H9zM9 14l2 2 4-4" /></svg>
 					<span class="kanri-label">{ja.kanri.heading}</span>
 					{#if kanri.count > 0}<span class="count" aria-hidden="true">{kanri.count}</span>{/if}

@@ -60,6 +60,9 @@ test('基準5：ないページと、見る権限のないページは、同じ�
 	await compare(false);
 	await loginAs(page, `ayamari-${info.project.name}`);
 	await compare(true);
+	// 役職のない人の画面には、運営の画面への入口が出ない（Issue #289）
+	await page.goto('/kanri');
+	await expect(page.getByRole('banner').getByRole('link', { name: /^運営の画面/ })).toHaveCount(0);
 
 	for (const path of ['/nai-page', '/kanri', '/toben/kaku', '/saiketsu/999999999', '/kadai/999999999', '/api/auth/error?error=state_mismatch']) {
 		const res = await page.goto(path);
@@ -78,6 +81,19 @@ test('基準5：ないページと、見る権限のないページは、同じ�
 	await page.goto('/login');
 	const login = await box();
 	expect([error.x, error.y, error.width].map(Math.round)).toEqual([login.x, login.y, login.width].map(Math.round));
+});
+
+test('Issue #289：運営では、ないページでも見る権限のないページでも、同じ入口がヘッダーに出る', async ({ page }, info) => {
+	await loginAs(page, `ayamari-un-${info.project.name}`, 2, 'operator');
+	const link = page.getByRole('banner').getByRole('link', { name: /^運営の画面/ });
+	const seen: string[] = [];
+	for (const path of ['/nai-page', '/giin']) {
+		expect((await page.goto(path))?.status(), path).toBe(404);
+		await expect(link, path).toHaveAttribute('href', '/kanri');
+		// 件数は、ほかのテストの通報で変わるので、そろえて比べる
+		seen.push((await page.getByRole('banner').innerHTML()).replace(/\d+件|>\d+</g, 'N'));
+	}
+	expect(seen[0]).toBe(seen[1]);
 });
 
 test('基準6：断られた操作とサーバーの失敗でも、同じ形の画面で、何をすればよいかが出る。中身は出ない', async ({ page }, info) => {
