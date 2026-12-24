@@ -46,7 +46,7 @@ test('基準1：遊び方の3つの段に、見出しと文のあいだに図が
 	await page.goto('/asobikata/3');
 	const ifLane = figures(page).locator('[data-lane="if"]');
 	const realLane = figures(page).locator('[data-lane="real"]');
-	await expect(ifLane).toContainText('IF世界の法律');
+	await expect(ifLane).toContainText('IF法律');
 	await expect(ifLane).toContainText('架空');
 	await expect(ifLane).toContainText('変わる');
 	await expect(realLane).toContainText('現実の法律');
@@ -60,7 +60,7 @@ test('基準2：法案の書き方の「法案ができるまで」「法案の�
 	await page.goto('/houan/kakikata');
 	const flow = page.locator('#nagare figure[data-figure]');
 	await expect(flow).toHaveCount(1);
-	await expectInOrder(flow, ['課題', '解決策', '下書き', '発議', '質疑', '採決', 'IF世界の法律']);
+	await expectInOrder(flow, ['課題', '解決策', '下書き', '発議', '質疑', '採決', 'IF法律']);
 
 	const kinds = page.locator('#shurui figure[data-figure]');
 	await expect(kinds).toHaveCount(1);

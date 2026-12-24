@@ -1,9 +1,9 @@
 <script lang="ts">
-	// IF世界の帯（Tokens の紫の斜線）。スマホは短く、PC は長く書く（SpResult・PcResult）。#72 の法令のページも使う
+	// 会期のリプレイの、IF法律の節の帯（Tokens の紫の斜線。Issue #170）。スマホは短く、PC は長く書く。
+	// ページ全体の印は、ヘッダーの中に出す（SiteHeader.svelte。Issue #293）
 	import { ja } from '../copy/ja';
 
-	/** 文言を変えるとき（会期のリプレイの節の帯。Issue #170） */
-	let { short = ja.ifBand.short, long = ja.ifBand.long }: { short?: string; long?: string } = $props();
+	let { short, long }: { short: string; long: string } = $props();
 </script>
 
 <div class="band" data-if-band>

@@ -141,8 +141,8 @@ test('基準5：運営が確定すると結果が出て、可決なら IF世界�
 
 	await open(v.page, kekkaOf(id));
 	await expect(v.page.getByText('可決', { exact: true })).toBeVisible();
-	await expect(v.page.getByText('IF世界の法律になりました')).toBeVisible();
-	await v.page.getByRole('link', { name: 'IF世界の条文を見る' }).click();
+	await expect(v.page.getByText('IF法律になりました')).toBeVisible();
+	await v.page.getByRole('link', { name: 'IF法律の条文を見る' }).click();
 	await expect(v.page.getByRole('article', { name: target.label, exact: true })).toContainText(body);
 });
 
@@ -173,8 +173,8 @@ test('基準6：運営が無効にすると廃案になり、理由が出て、�
 	await expect(v.page.getByText('確認の結果、この採決は無効になりました')).toBeVisible();
 	await expect(main(v.page)).toContainText(reason);
 	await expect(v.page.getByText('可決', { exact: true })).toHaveCount(0);
-	await expect(v.page.getByText('IF世界の法律になりました')).toHaveCount(0);
-	await expect(v.page.getByRole('link', { name: 'IF世界の条文を見る' })).toHaveCount(0);
+	await expect(v.page.getByText('IF法律になりました')).toHaveCount(0);
+	await expect(v.page.getByRole('link', { name: 'IF法律の条文を見る' })).toHaveCount(0);
 	await expect(v.page.getByText(/数えた票と同じでした|可否が逆/)).toHaveCount(0);
 	expect(await (await v.page.request.get(`${kekkaOf(id)}/__data.json`)).text()).not.toContain('passed');
 

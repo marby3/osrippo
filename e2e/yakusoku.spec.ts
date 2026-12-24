@@ -88,7 +88,7 @@ test('基準1：/yakusoku でお約束が読め、フッターからリンクが
 	const items = guest.page.getByRole('main').getByRole('listitem');
 	await expect(items).toHaveCount(7);
 	await expect(items.nth(0)).toContainText('国会・政府とは関係のない非公式のゲームです');
-	await expect(items.nth(0)).toContainText('IF世界の法律は架空のものです');
+	await expect(items.nth(0)).toContainText('IF法律は架空のものです');
 	await expect(items.nth(1)).toContainText('予告なく仕様を変えたり、データを消したりすることがあります');
 	await expect(items.nth(2)).toContainText('CC BY 4.0');
 	await expect(items.nth(2)).toContainText('オープンソース立法府 投稿者一同');

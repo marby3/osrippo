@@ -308,7 +308,7 @@ test('基準2：非表示の法案の題名と中身は、採決の間も、IF�
 	expect(cron.status(), await cron.text()).toBe(200);
 	await guest.page.goto(`/saiketsu/${amend.id}/kekka`);
 	await expect(guest.page.getByText('可決', { exact: true })).toBeVisible();
-	await expect(guest.page.getByText('IF世界の法律になりました')).toBeVisible();
+	await expect(guest.page.getByText('IF法律になりました')).toBeVisible();
 	// 入れた10票が、1票も欠けずに数えた票になっている
 	await expect(guest.page.getByRole('main')).toContainText(/数えた票\s*10(?!\d)/);
 	await expect(guest.page.getByRole('main')).toContainText(/賛成\s*10(?!\d)/);

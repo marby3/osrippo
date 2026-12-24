@@ -40,18 +40,18 @@ export function articleMarkdown(article: MirrorArticle): string {
 }
 
 const link = (path: string) => encodeURI(path);
-const NOTICE = 'これは架空の法令です。「オープンソース立法府」の参加者が可決した改正を、現行法に重ねた「もう一つの日本の法律（IF世界）」で、現実の法令ではありません。';
+const NOTICE = 'これは架空の法令です。「オープンソース立法府」の参加者が可決した改正を、現行法に重ねた「もう一つの日本の法律（IF法律）」で、現実の法令ではありません。';
 
 function lawReadme(law: MirrorLaw): string {
 	const lines = [`# ${escape(law.title)}`, '', NOTICE, ''];
-	if (law.enacted) lines.push('IF世界で制定した法令です。', '');
+	if (law.enacted) lines.push('IF法律として制定した法令です。', '');
 	for (const a of law.articles) lines.push(`- [${articleLabel(a.num)}](${link(articleFileName(a.num))})`);
 	return `${lines.join('\n')}\n`;
 }
 
 function rootReadme(snapshot: MirrorSnapshot): string {
 	return `${[
-		'# オープンソース立法府 IF世界の法令',
+		'# オープンソース立法府 IF法律',
 		'',
 		NOTICE,
 		'',
@@ -61,7 +61,7 @@ function rootReadme(snapshot: MirrorSnapshot): string {
 		'',
 		'## 法令の一覧',
 		'',
-		...snapshot.laws.map((l) => `- [${escape(l.title)}](${link(`${l.id}/`)})${l.enacted ? '（IF世界で制定）' : ''}`),
+		...snapshot.laws.map((l) => `- [${escape(l.title)}](${link(`${l.id}/`)})${l.enacted ? '（IF法律として制定）' : ''}`),
 		'',
 		'## ライセンス',
 		'',

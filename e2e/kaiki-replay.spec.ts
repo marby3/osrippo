@@ -50,7 +50,7 @@ async function build(browser: Browser, w: Width) {
 	async function bill(m: string, title: string, target?: IfTarget) {
 		const a = await person(at(m, 5));
 		const { issueId, ids } = await issueWithSolutions(a.page, title, [`解決策 ${title}`]);
-		const path = await createAmendBill(a.page, title, ids[0], target ? { 'body.0': `IF世界の本文 ${title}` } : {}, target);
+		const path = await createAmendBill(a.page, title, ids[0], target ? { 'body.0': `IF法律の本文 ${title}` } : {}, target);
 		for (let i = 0; i < 3; i++) {
 			const b = await person(at(m, 5));
 			const res = await billSupportRequest(b.page, path, { op: 'add', rev: '1' });
@@ -110,7 +110,7 @@ async function build(browser: Browser, w: Width) {
 	const settler = await person(at(next(heldMonth), 2), false);
 	await settler.setNow(at(next(month), 2));
 	await settler.page.goto(`/saiketsu/${p.id}/kekka`);
-	await expect(settler.page.getByText('IF世界の法律になりました')).toBeVisible();
+	await expect(settler.page.getByText('IF法律になりました')).toBeVisible();
 	await settler.setNow(at(next(heldMonth), 2));
 	await settler.page.goto(`/saiketsu/${r.id}/kekka`);
 	await expect(settler.page.getByText('結果を確認しています')).toBeVisible();
@@ -139,7 +139,7 @@ test('基準1：終わった会期のページに、課題 → 法案 → 質疑
 	const res = await v.goto(replayOf(s.month));
 	expect(res?.status()).toBe(200);
 	await expect(v.getByRole('heading', { level: 1, name: `${Number(s.month.slice(0, 4))}年5月の会期` })).toBeVisible();
-	await expect(v.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(['1. 課題', '2. 法案', '3. 質疑の要点', '4. 採決', '5. IF世界で変わった条文']);
+	await expect(v.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(['1. 課題', '2. 法案', '3. 質疑の要点', '4. 採決', '5. 変わったIF法律の条文']);
 
 	// 課題は、この会期の法案のもとになった課題
 	const issues = region(v, '1. 課題');
@@ -207,7 +207,7 @@ test('基準4：IF世界で変わった条文の節に、紫の斜線の帯と�
 	await v.goto(replayOf(s.month));
 	await hydrated(v);
 	await expect(v.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
-	const ifWorld = region(v, '5. IF世界で変わった条文');
+	const ifWorld = region(v, '5. 変わったIF法律の条文');
 	const band = ifWorld.locator('[data-if-band]');
 	await expect(band).toBeVisible();
 	await expect(band).toHaveCSS('background-image', /gradient/);
@@ -215,7 +215,7 @@ test('基準4：IF世界で変わった条文の節に、紫の斜線の帯と�
 	// 書きかえた条と、変わったところ（下線と「＋」）
 	await expect(ifWorld).toContainText(s.target.label);
 	await expect(ifWorld.locator('ins').first()).toContainText('＋');
-	await expect(ifWorld.getByRole('link', { name: 'IF世界の条文を見る' })).toHaveAttribute('href', `/if/hourei/${IF_LAW}`);
+	await expect(ifWorld.getByRole('link', { name: 'IF法律の条文を見る' })).toHaveAttribute('href', `/if/hourei/${IF_LAW}`);
 	// 否決した法案の条は入らない
 	await expect(ifWorld.locator('article')).toHaveCount(1);
 });

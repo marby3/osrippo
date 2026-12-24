@@ -93,7 +93,7 @@ test('基準3：「いちばん大事な流れ」を3つにまとめ、日付は
 	const d = sessionDays();
 	expect([Number(until), Number(deliberation), Number(vote)]).toEqual([d.proposeUntil, d.deliberation, d.vote]);
 	expect([d.proposeUntil, d.deliberation, d.discussUntil, d.vote]).toEqual([14, 15, 21, 22]);
-	await expect(page.locator('main')).toContainText('IF世界の法律になります');
+	await expect(page.locator('main')).toContainText('IF法律になります');
 	await expect(page.getByRole('link', { name: '採決を見る' })).toHaveAttribute('href', '/saiketsu');
 });
 

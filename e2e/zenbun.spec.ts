@@ -192,7 +192,7 @@ test('基準5：制定の新法はすべての条が新しく追加。廃止の�
 	});
 	await a.goto(`${repeal}/zenbun`);
 	await expect(a.getByText(`${LAW_TITLE}をまるごと廃止します。`)).toBeVisible();
-	await expect(a.getByRole('link', { name: 'IF世界の条文を見る' })).toHaveAttribute('href', `/if/hourei/${LAW}`);
+	await expect(a.getByRole('link', { name: 'IF法律の条文を見る' })).toHaveAttribute('href', `/if/hourei/${LAW}`);
 	await expect(a.getByRole('article')).toHaveCount(0);
 	await a.goto(`${repeal}/zenbun?hourei=1`);
 	await expect(article(a, '第1条')).toContainText(`廃止に合わせた書きかえ ${label}`);

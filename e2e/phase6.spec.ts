@@ -128,12 +128,12 @@ test('bot の参加者60人で会期を1つ通すと、法案が可決・否決�
 	await hydrated(v);
 	await expect(v.getByRole('heading', { level: 1, name: sim.passed.title })).toBeVisible();
 	await expect(v.getByText('可決', { exact: true })).toBeVisible();
-	await expect(v.getByText('IF世界の法律になりました')).toBeVisible();
+	await expect(v.getByText('IF法律になりました')).toBeVisible();
 	// 法案B は否決
 	await v.goto(`/saiketsu/${sim.rejected.id}/kekka`);
 	await expect(v.getByRole('heading', { level: 1, name: sim.rejected.title })).toBeVisible();
 	await expect(v.getByText('否決', { exact: true })).toBeVisible();
-	await expect(v.getByText('IF世界の法律にはなりません')).toBeVisible();
+	await expect(v.getByText('IF法律にはなりません')).toBeVisible();
 
 	// IF世界の法律の変わった条（帯と「架空の法令」、noindex）
 	await v.goto(`/if/hourei/${sim.law}`);

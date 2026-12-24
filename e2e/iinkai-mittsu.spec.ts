@@ -104,7 +104,7 @@ test('労働基準法の改正：発議から採決まで通り、全体の定�
 	const { ids } = await issueWithSolutions(a.page, `有休の課題 ${label}`, [`有休の解決策 ${label}`]);
 	const num = w === 'sp' ? '28' : '56';
 	const { revisionId } = (await (await a.page.request.get(`/houan/kaku/joubun?law=${RODO}`)).json()) as { revisionId: string };
-	const body = `IF世界で書きかえた労働の条文 ${label}`;
+	const body = `IF法律で書きかえた労働の条文 ${label}`;
 	const path = billPath(
 		await billRequest(a.page, '/houan/kaku', {
 			kind: 'amend', title: `労働の法案 ${label}`, law: RODO, base: revisionId, 'op.0': 'amend', 'target.0': num, 'caption.0': '（見出し）', 'body.0': body,

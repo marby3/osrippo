@@ -186,11 +186,11 @@ test('基準6：結果のページ（可決）に帯・noindex・文言・数え
 	const v = await s.anonymous(firstOf(s.month));
 	await open(v.page, kekkaOf(id));
 	await expect(band(v.page)).toHaveCSS('background-image', /gradient/);
-	await expect(v.page.getByText(w === 'sp' ? '架空の法律です' : 'このページの条文は架空のものです。現実の法律ではありません。')).toBeVisible();
+	await expect(v.page.getByText('架空の法律です', { exact: true })).toBeVisible();
 	await expect(robots(v.page)).toHaveAttribute('content', /noindex/);
 	await expect(v.page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 	await expect(v.page.getByText('可決', { exact: true })).toBeVisible();
-	await expect(v.page.getByText('IF世界の法律になりました')).toBeVisible();
+	await expect(v.page.getByText('IF法律になりました')).toBeVisible();
 	await expect(v.page.getByText('ゲームの中の結果です。世論調査ではありません。')).toBeVisible();
 	await expect(main(v.page)).toContainText(/数えた票\s*13(?!\d)/);
 	await expect(main(v.page)).toContainText(/賛成\s*10(?!\d)/);
@@ -224,8 +224,8 @@ test('基準7：否決と廃案の文言と定足数。参考の票が定足数�
 	const v = await s.anonymous(firstOf(s.month));
 	await open(v.page, kekkaOf(rejected.id));
 	await expect(v.page.getByText('否決', { exact: true })).toBeVisible();
-	await expect(v.page.getByText('IF世界の法律にはなりません')).toBeVisible();
-	await expect(v.page.getByText('IF世界の法律になりました')).toHaveCount(0);
+	await expect(v.page.getByText('IF法律にはなりません')).toBeVisible();
+	await expect(v.page.getByText('IF法律になりました')).toHaveCount(0);
 	// 開かなくても見える
 	await expect(v.page.getByText('数えた票と参考の票で、可否が逆になりました')).toBeVisible();
 

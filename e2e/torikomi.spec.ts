@@ -22,9 +22,9 @@ test('基準3：取り込みの一覧のページに、変わった条とぶつ�
 		lawId,
 		title: `法案${lawId}`,
 		changes: [
-			{ num: '2', op: 'amend', text: 'IF世界の第2条の本文' },
+			{ num: '2', op: 'amend', text: 'IF法律の第2条の本文' },
 			{ num: '3', op: 'delete' },
-			{ num: '4', op: 'amend', text: 'IF世界の第4条の本文' }
+			{ num: '4', op: 'amend', text: 'IF法律の第4条の本文' }
 		]
 	});
 
@@ -90,13 +90,13 @@ test('基準3：取り込みの一覧のページに、変わった条とぶつ�
 	const second = conflicts.filter({ hasText: '第2条' });
 	await expect(second).toContainText('現実の法律');
 	await expect(second).toContainText(textOf(2, 'を改める'));
-	await expect(second).toContainText('IF世界の法律');
-	await expect(second).toContainText('IF世界の第2条の本文');
+	await expect(second).toContainText('IF法律');
+	await expect(second).toContainText('IF法律の第2条の本文');
 	await expect(second.getByRole('link', { name: `法案${lawId}` })).toHaveAttribute('href', `/houan/${billId}`);
 	// IF世界で削除した条、現実でなくなった条
-	await expect(conflicts.filter({ hasText: '第3条' })).toContainText('IF世界では削除されています');
+	await expect(conflicts.filter({ hasText: '第3条' })).toContainText('IF法律では削除されています');
 	await expect(conflicts.filter({ hasText: '第4条' })).toContainText('現実の法律ではなくなりました');
-	await expect(conflicts.filter({ hasText: '第4条' })).toContainText('IF世界の第4条の本文');
+	await expect(conflicts.filter({ hasText: '第4条' })).toContainText('IF法律の第4条の本文');
 
 	// 画面の幅をはみ出さない
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -111,13 +111,13 @@ test('基準3：取り込みの一覧のページに、変わった条とぶつ�
 	await expect(page).toHaveURL(new RegExp(`/if/hourei/${lawId}/torikomi$`));
 
 	// あとの法案でその条を変えると印が消える。一覧には当時の記録が残る
-	await send(request, { op: 'bill', lawId, title: `調整${lawId}`, changes: [{ num: '2', op: 'amend', text: 'IF世界で調整した第2条の本文' }] });
+	await send(request, { op: 'bill', lawId, title: `調整${lawId}`, changes: [{ num: '2', op: 'amend', text: 'IF法律で調整した第2条の本文' }] });
 	await page.goto(`/if/hourei/${lawId}`);
-	await expect(page.locator('#jo-2')).toContainText('IF世界で調整した第2条の本文');
+	await expect(page.locator('#jo-2')).toContainText('IF法律で調整した第2条の本文');
 	await expect(page.locator('#jo-2')).not.toContainText('現実の改正とぶつかっています');
 	await expect(page.locator('#jo-4')).toContainText('現実の改正とぶつかっています');
 	await page.goto(`/if/hourei/${lawId}/torikomi`);
-	await expect(page.locator('[data-conflict]').filter({ hasText: '第2条' })).toContainText('IF世界の第2条の本文');
+	await expect(page.locator('[data-conflict]').filter({ hasText: '第2条' })).toContainText('IF法律の第2条の本文');
 
 	// 新法のページにはない。テストのサーバーの外には /test-import がない
 	expect((await request.get('/if/hourei/if-999999/torikomi')).status()).toBe(404);

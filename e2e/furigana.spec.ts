@@ -65,7 +65,7 @@ test('基準4：法令のページの「表示の設定」で文字の大きさ�
 		await expect.poll(() => htmlFontSize(page), String(javaScriptEnabled)).toBe('18px');
 		await expect(article17(page).locator('rt').first()).toBeHidden();
 		await context.close();
-	}	// IF世界の法令のページにも同じ設定がある
+	}	// IF法律の法令のページにも同じ設定がある
 	const context = await browser.newContext({ baseURL: ORIGIN });
 	const page = await context.newPage();
 	await page.goto(`/if/hourei/${LAW}`);

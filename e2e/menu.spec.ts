@@ -367,15 +367,12 @@ test('#119 基準3：PC の案のないページは、本文がメニューの�
 	await check(s.reader, '/saiketsu/hoka');
 });
 
-test('#277：長いページを送っても、ヘッダーは画面の上に残る。IF世界の帯には重ならない。低い画面（拡大200%など）と印刷では残さない', async ({ page }) => {
+test('#277：長いページを送っても、ヘッダーは画面の上に残る。低い画面（拡大200%など）と印刷では残さない', async ({ page }) => {
 	const top = () => page.getByRole('banner').evaluate((el) => Math.round(el.getBoundingClientRect().top));
 	for (const path of [`/hourei/${LAW}`, `/if/hourei/${LAW}`, '/yakusoku', '/houan/kakikata']) {
 		await page.goto(path);
-		const band = page.locator('[data-if-band]').first();
-		if (path.startsWith('/if/')) {
-			const b = (await band.boundingBox())!;
-			expect(await top(), path).toBeGreaterThanOrEqual(Math.round(b.y + b.height));
-		}
+		// IF法律のページでも、送る前からいちばん上にある（上に帯を出さない。Issue #293）
+		expect(await top(), path).toBe(0);
 		await page.evaluate(() => scrollTo(0, 600));
 		await expect.poll(top, path).toBe(0);
 		// 見えているだけでなく、押せる（ほかの物が上に重ならない）
@@ -388,7 +385,7 @@ test('#277：長いページを送っても、ヘッダーは画面の上に残�
 	await expect.poll(top).toBeLessThan(0);
 	await page.setViewportSize(viewport);
 	await page.emulateMedia({ media: 'print' });
-	await expect(page.getByRole('banner')).toHaveCSS('position', 'static');
+	await expect(page.getByRole('banner')).toHaveCSS('position', 'relative');
 	await expect(page.getByRole('banner').locator('nav')).toBeHidden();
 });
 
@@ -441,4 +438,61 @@ test('#277：低めの画面でも、「表示の設定」の保存のボタン�
 		return el.contains(document.elementFromPoint(left + width / 2, top + height / 2));
 	});
 	expect(hit).toBe(true);
+});
+
+test('#293 基準1〜3・8：架空の法律の印はヘッダーの中に出て、位置と高さはどのページでも同じ。文字を大きくしてもはみ出さない', async ({ page }, info) => {
+	const widths = info.project.name === 'sp' ? [360, 390] : [1024, 1280];
+	const measure = async (path: string, size: string) => {
+		await page.goto(path);
+		await page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
+		return page.evaluate((size) => {
+			if (size) document.documentElement.dataset.textSize = size;
+			const rect = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+			const header = rect('[data-site-header]');
+			const note = rect('[data-site-header] [data-site-note]');
+			return {
+				header: [header.top, header.height],
+				nav: [rect('[data-site-header] nav').left, rect('[data-site-header] nav').top],
+				note: [note.left, note.top, note.height],
+				inside: note.bottom <= header.bottom && note.width > 0,
+				stuck: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
+				overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
+			};
+		}, size);
+	};
+	for (const width of widths) {
+		await page.setViewportSize({ width, height: 800 });
+		for (const size of ['', 'xl']) {
+			const where = `${width} ${size}`;
+			const real = await measure(`/hourei/${LAW}`, size);
+			await expect(page.getByRole('banner').getByText('非公式の立法ゲーム', { exact: true })).toBeVisible();
+			await expect(page.locator('[data-if-band]')).toHaveCount(0);
+			const fake = await measure(`/if/hourei/${LAW}`, size);
+			await expect(page.getByRole('banner').getByText('架空の法律です', { exact: true })).toBeVisible();
+			expect(fake, where).toEqual(real);
+			expect(real.inside, where).toBe(true);
+			expect(real.overflow, where).toBe(0);
+			expect(Math.abs(real.header[1] - real.stuck), where).toBeLessThanOrEqual(1);
+		}
+	}
+	// 紫の斜線は、札とヘッダーの下の線の両方
+	const pattern = await page.locator('[data-if-band]').evaluate((el) => [getComputedStyle(el).backgroundImage, getComputedStyle(el.closest('header')!, '::after').backgroundImage]);
+	for (const image of pattern) expect(image).toContain('repeating-linear-gradient');
+});
+
+test('#293：運営の人がスマホで開いても、文字をとても大きくしても、「架空の法律です」が切れない', async ({ browser }, info) => {
+	test.skip(info.project.name !== 'sp', 'スマホの上の帯だけ、並ぶものが多い');
+	const u = await newUser(browser, { name: `menu293${Date.now() % 1e8}`, ip: '10.110.93.1', role: 'operator' });
+	contexts.push(u.context);
+	for (const width of [390, 360]) {
+		await u.page.setViewportSize({ width, height: 800 });
+		await u.page.goto(`/if/hourei/${LAW}`);
+		await expect(u.page.getByRole('banner').locator('a[href="/kanri"]')).toBeVisible();
+		const size = await u.page.evaluate(() => {
+			document.documentElement.dataset.textSize = 'xl';
+			const el = document.querySelector('[data-if-band]')!;
+			return { cut: el.scrollWidth - el.clientWidth, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+		});
+		expect(size, `${width}`).toEqual({ cut: 0, over: 0 });
+	}
 });

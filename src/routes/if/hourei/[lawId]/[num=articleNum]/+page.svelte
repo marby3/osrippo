@@ -1,5 +1,5 @@
 <script lang="ts">
-	// IF世界の条だけのページ（Issue #164）。帯（レイアウトが ifBand で出す）と「架空の法令」、noindex。
+	// IF世界の条だけのページ（Issue #164）。ヘッダーの印（レイアウトが ifBand で出す）と「架空の法令」、noindex。
 	// 改正の記録は出さない（IF世界の法令ページと同じ。docs/spec/72.md の G）
 	import ArticlePager from '#lib/components/ArticlePager.svelte';
 	import ArticleUrl from '#lib/components/ArticleUrl.svelte';

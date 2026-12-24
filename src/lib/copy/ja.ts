@@ -75,7 +75,7 @@ const changeOp = (op: string) => ` ・ ${op}`;
 
 /** β版のお約束の項目。1人1アカウントの項目だけ、招待コードが要るあいだと要らないあいだで違う */
 const yakusokuItems = (account: string) => [
-	'このサービスは、国会・政府とは関係のない非公式のゲームです。IF世界の法律は架空のものです。',
+	'このサービスは、国会・政府とは関係のない非公式のゲームです。IF法律は架空のものです。',
 	'β版です。予告なく仕様を変えたり、データを消したりすることがあります。',
 	'あなたの投稿（課題・解決策・法案・質疑・答弁・補足・修正案・解説）は、CC BY 4.0 で公開されます。クレジットは「オープンソース立法府 投稿者一同」です。公開した投稿は、あとで消しても、すでにコピーされたものは取り消せません。',
 	'人を傷つける投稿、個人を特定できる情報、他人の著作物の無断転載はしないでください。運営は投稿を非表示にできます。',
@@ -267,7 +267,7 @@ export const ja = {
 		/** パンくずの後ろ（そのページの名前）。中身が題名のページは題名を出す */
 		pages: {
 			issue: '課題の詳細',
-			ifLaw: (title: string) => `${title}（IF世界）`
+			ifLaw: (title: string) => `${title}（IF法律）`
 		}
 	},
 	/** 法律の一覧と検索（/hourei、Issue #163。SpLaws・PcLaws） */
@@ -301,7 +301,7 @@ export const ja = {
 		sep: ' ・ ',
 		unamended: '制定から変わっていない',
 		unchangedYears: (years: number) => `${years}年変わっていない`,
-		tags: { playable: '遊べる', ifChanged: 'IF世界で変更あり', deliberating: '審議中の法案あり' },
+		tags: { playable: '遊べる', ifChanged: 'IF法律で変更あり', deliberating: '審議中の法案あり' },
 		range: (from: number, to: number) => `${from}〜${to}件目`,
 		prevPage: '前の50件',
 		nextPage: '次の50件',
@@ -356,7 +356,7 @@ export const ja = {
 	/** 条だけのページ（Issue #164。画面の案 SpLawArticle・PcLawArticle） */
 	lawArticle: {
 		pageTitle: (lawTitle: string, label: string) => `${lawTitle} ${label}｜オープンソース立法府`,
-		ifPageTitle: (lawTitle: string, label: string) => `${lawTitle} ${label}（IF世界）｜オープンソース立法府`,
+		ifPageTitle: (lawTitle: string, label: string) => `${lawTitle} ${label}（IF法律）｜オープンソース立法府`,
 		meta: (parts: string[]) => parts.join(' ・ '),
 		real: '現実の法律',
 		asOf: (date: string) => `${jaDate(date)}施行の版`,
@@ -368,8 +368,8 @@ export const ja = {
 		copied: 'コピーしました',
 		copyFailed: 'コピーできませんでした。URL を選んだので、そのままコピーしてください。',
 		wholeLaw: '法律全体を読む',
-		ifWholeLaw: 'IF世界の法律全体を読む',
-		toIf: 'IF世界のこの条を見る',
+		ifWholeLaw: 'IF法律全体を読む',
+		toIf: 'IF法律のこの条を見る',
 		toReal: '現実のこの条を見る',
 		/** 条の「リンク元」（Issue #166）。法案の進みは bill.list.stages */
 		backlinks: {
@@ -536,7 +536,7 @@ export const ja = {
 				when: `毎月${d.vote}日〜月末`,
 				body: [
 					`${d.vote}日から採決です。くじで選ばれた法案（3本まで）にすべて投票すると、あなたの票が数えた票になります。`,
-					'可決した法案は、IF世界の法律になります。IF世界は、みんなで作る「もしも」の世界で、現実の法律は変わりません。'
+					'可決した法案は、IF法律になります。IF法律は、みんなで作る「もしも」の法律で、現実の法律は変わりません。'
 				],
 				links: [{ href: '/saiketsu', label: '採決を見る' }]
 			}
@@ -570,9 +570,9 @@ export const ja = {
 		},
 		/** 遊び方 3 / 3 */
 		ifWorld: {
-			label: '図：可決した法案は、IF世界の法律を変えます。IF世界は架空の世界で、現実の法律は変わりません。',
+			label: '図：可決した法案は、IF法律を変えます。IF法律は架空の法律で、現実の法律は変わりません。',
 			passed: '可決した法案',
-			ifLaw: 'IF世界の法律',
+			ifLaw: 'IF法律',
 			fictional: '架空',
 			changes: '変わる',
 			realLaw: '現実の法律',
@@ -581,7 +581,7 @@ export const ja = {
 		/** 法案の書き方「法案ができるまで」 */
 		billFlow: {
 			label: (d: { proposeUntil: number; deliberation: number; discussUntil: number; vote: number }) =>
-				`図：法案ができるまで。いつでも、課題と解決策を、登録すればだれでも出せて、提出者が法案の下書きを書き、ほかの人が賛同します。賛同がそろったら、提出者が「発議する」を押します（毎月${d.proposeUntil}日まで。自動では発議されません）。発議のあとは、日付で自動で進みます。会期は1か月で、発議は1日〜${d.proposeUntil}日、質疑と修正案は${d.deliberation}日〜${d.discussUntil}日、採決は${d.vote}日〜月末です。採決の結果、可決すると、IF世界の法律になります。否決・廃案になると、提出者が「出し直す」を押して、新しい下書きを作れます。`,
+				`図：法案ができるまで。いつでも、課題と解決策を、登録すればだれでも出せて、提出者が法案の下書きを書き、ほかの人が賛同します。賛同がそろったら、提出者が「発議する」を押します（毎月${d.proposeUntil}日まで。自動では発議されません）。発議のあとは、日付で自動で進みます。会期は1か月で、発議は1日〜${d.proposeUntil}日、質疑と修正案は${d.deliberation}日〜${d.discussUntil}日、採決は${d.vote}日〜月末です。採決の結果、可決すると、IF法律になります。否決・廃案になると、提出者が「出し直す」を押して、新しい下書きを作れます。`,
 			anytime: 'いつでも（自分たちで進めます）',
 			nodes: [
 				{ icon: 'issue', title: '課題', caption: '登録すればだれでも' },
@@ -598,7 +598,7 @@ export const ja = {
 			segmentNotes: ['', '修正案も', ''],
 			result: '採決の結果',
 			passed: '可決すると',
-			ifLaw: 'IF世界の法律',
+			ifLaw: 'IF法律',
 			fictional: '架空',
 			failed: '否決・廃案になると',
 			retry: '提出者が「出し直す」を押して、新しい下書きに'
@@ -846,8 +846,8 @@ export const ja = {
 		before: '結果は締切のあとに出ます',
 		counting: '結果を集計しています',
 		words: { passed: '可決', rejected: '否決', lapsed: '廃案' },
-		passedNote: 'IF世界の法律になりました',
-		rejectedNote: 'IF世界の法律にはなりません',
+		passedNote: 'IF法律になりました',
+		rejectedNote: 'IF法律にはなりません',
 		lapsedNote: (quorum: number) => `数えた票が定足数（${quorum}票）に届きませんでした`,
 		notice: 'ゲームの中の結果です。世論調査ではありません。',
 		reversed: '数えた票と参考の票で、可否が逆になりました',
@@ -914,27 +914,27 @@ export const ja = {
 	},
 	/** IF世界の法令と要調整（Issue #72。SpLaw・PcLaw。設計書 docs/spec/72.md）。「分岐」「反映」は画面に出さない */
 	ifLaw: {
-		pageTitle: (title: string) => `${title}（IF世界）｜オープンソース立法府`,
+		pageTitle: (title: string) => `${title}（IF法律）｜オープンソース立法府`,
 		fictional: '架空の法令',
 		real: '現実の法律',
-		ifWorld: 'IF世界の法律',
-		switchLabel: '現実の法律とIF世界の法律',
-		changedBy: 'IF世界で変わりました：',
-		enactedBy: 'IF世界で新しくできた法律です：',
-		repealedBy: 'IF世界では廃止されました：',
-		toLaw: 'IF世界の条文を見る',
+		ifWorld: 'IF法律',
+		switchLabel: '現実の法律とIF法律',
+		changedBy: 'IF法律で変わりました：',
+		enactedBy: 'IF法律として新しくできました：',
+		repealedBy: 'IF法律では廃止されました：',
+		toLaw: 'IF法律の条文を見る',
 		/** 法令が2本以上の法案（Issue #53） */
-		toLawNamed: (title: string) => `IF世界の条文を見る（${title}）`,
-		formNote: 'ここに出る条文は IF世界の最新です（架空の法令）',
-		lawRepealed: 'この法令は IF世界で廃止されたので、法案の対象にできません。',
-		lawRepealedNamed: (title: string) => `${title}は IF世界で廃止されたので、法案の対象にできません。外すか、ほかの法令を選んでください。`,
+		toLawNamed: (title: string) => `IF法律の条文を見る（${title}）`,
+		formNote: 'ここに出る条文は IF法律の最新です（架空の法令）',
+		lawRepealed: 'この法令は IF法律で廃止されたので、法案の対象にできません。',
+		lawRepealedNamed: (title: string) => `${title}は IF法律で廃止されたので、法案の対象にできません。外すか、ほかの法令を選んでください。`,
 		conflictsHeading: 'ぶつかった条文',
 		conflictsHint: '基にしたあとで、次の条文が変わりました。いまの条文を確かめて、変更後の条文を見直してください。',
 		confirmLabel: 'いまの条文を確かめました',
 		confirmRequired: 'いまの条文を確かめて、チェックを入れてください。',
 		proposeBlocked: {
-			repealed: 'この法令は IF世界で廃止されたので、発議できません。',
-			title: '同じ名前の法律が IF世界にできたので、発議できません。法令名を直してください。',
+			repealed: 'この法令は IF法律で廃止されたので、発議できません。',
+			title: '同じ名前の法律が IF法律にできたので、発議できません。法令名を直してください。',
 			hidden: '変える条の中に、運営が非表示にしている条があるので、発議できません。',
 			stale: '基にしたあとで条文が変わりました。編集の画面でいまの条文を確かめてから、発議してください。'
 		},
@@ -942,20 +942,20 @@ export const ja = {
 		fix: '直す',
 		fixHeading: '要調整の法案を直す',
 		fixSubmit: '直して質疑に戻す',
-		applying: 'IF世界の法律にする手続きをしています',
+		applying: 'IF法律にする手続きをしています',
 		adjusting: {
 			article: '可決しましたが、先に変わった条と重なるので、調整が要ります。',
 			title: '可決しましたが、同じ名前の法律が先にできたので、調整が要ります。'
 		},
-		repealedNote: '可決しましたが、対象の法令が先に廃止されたので、IF世界の法律になりません。',
+		repealedNote: '可決しましたが、対象の法令が先に廃止されたので、IF法律になりません。',
 		expired: '調整の期限までに直されなかったので、廃案になりました',
 		due: (at: number) => `直す期限：${jaDateTime(at)}まで`
 	},
 	/** 現実の改正の取り込み（設計書 docs/spec/95.md）。「リベース」「同期」は使わない */
 	torikomi: {
-		pageTitle: (title: string) => `${title}の現実の改正の取り込み（IF世界）｜オープンソース立法府`,
+		pageTitle: (title: string) => `${title}の現実の改正の取り込み（IF法律）｜オープンソース立法府`,
 		heading: '現実の改正の取り込み',
-		intro: '会期の終わりに、施行された現実の改正を IF世界の法律に取り込みます。IF世界で変えた条は、そのまま残ります。',
+		intro: '会期の終わりに、施行された現実の改正を IF法律に取り込みます。IF法律で変えた条は、そのまま残ります。',
 		empty: '取り込んだ現実の改正はまだありません',
 		enforced: (date: string) => `${jaDate(date)}施行`,
 		noChange: '条文の変更はありません',
@@ -964,19 +964,21 @@ export const ja = {
 		changedHeading: '変わった条',
 		conflictsHeading: 'ぶつかった条文',
 		real: '現実の法律',
-		ifWorld: 'IF世界の法律',
+		ifWorld: 'IF法律',
 		realGone: '現実の法律ではなくなりました',
-		ifDeleted: 'IF世界では削除されています',
+		ifDeleted: 'IF法律では削除されています',
 		changes: { amended: '変わりました', renumbered: '番号が変わりました', added: '足されました', removed: 'なくなりました' },
 		moved: (before: string, after: string) => `${before}→${after}`,
-		changedBy: 'IF世界で変えた法案：',
+		changedBy: 'IF法律で変えた法案：',
 		mark: '現実の改正とぶつかっています',
-		back: 'IF世界の法律に戻る',
+		back: 'IF法律に戻る',
 		goneRow: 'この条はなくなりました。選び直してください。',
 		goneBody: '現実の法律からなくなりました'
 	},
-	/** IF世界の帯（Issue #63 テストの作り方：SpResult・PcResult の帯に合わせる） */
-	ifBand: { label: 'IF世界', short: '架空の法律です', long: 'このページの条文は架空のものです。現実の法律ではありません。' },
+	/** ヘッダーのサイト名（スマホは見出し）の下の1行。IF法律を扱うページだけ、紫の札に変わる（Issue #293） */
+	siteNote: { game: '非公式の立法ゲーム', fictional: '架空の法律です' },
+	/** 会期のリプレイの、IF法律の節の帯の札 */
+	ifBand: { label: 'IF法律' },
 	/** 修正案（設計書 docs/spec/68.md）。「先議」は使わず「本案より先に採決」と書く */
 	amendment: {
 		reportOpen: 'この修正案を通報する',
@@ -1224,7 +1226,7 @@ export const ja = {
 				'ほかの人が、下書きに賛同します。',
 				`賛同がそろったら、提出者が「発議する」を押します（毎月${proposeUntil}日まで。自動では発議されません）。`,
 				`毎月${deliberation}日から質疑です。修正案も出せます。毎月${vote}日から月末まで採決です。日付が来ると自動で進みます。`,
-				'可決すると、IF世界の法律になります。否決・廃案になったら、提出者が「出し直す」を押して、新しい下書きから始められます（対象の法令がIF世界で廃止されたときは、出し直せません）。'
+				'可決すると、IF法律になります。否決・廃案になったら、提出者が「出し直す」を押して、新しい下書きから始められます（対象の法令がIF法律で廃止されたときは、出し直せません）。'
 			],
 			flowNote: '課題・解決策・法案の下書きは、いつでも書けます。会期は1か月です。月ごとに、発議から採決までの流れを繰り返します。',
 			/** launch は公開月か（Issue #228） */
@@ -1238,7 +1240,7 @@ export const ja = {
 				'廃止：法令をまるごと廃止します。変える条は選びません。',
 				'制定：新しい法律を作ります。法令名は「法」か「法律」で終わるようにし、第1条には目的を書きます（見出しは「（目的）」）。'
 			],
-			kindsNote: '制定（新しい法律）なら、どんなテーマでも出せます。改正と廃止は、対象の法律だけです。改正で選べる条文は、IF世界の最新の条文です（架空の条文を含みます）。',
+			kindsNote: '制定（新しい法律）なら、どんなテーマでも出せます。改正と廃止は、対象の法律だけです。改正で選べる条文は、IF法律の最新の条文です（架空の条文を含みます）。',
 			articles: [
 				'条を選ぶと、いまの見出しと条文が欄に入ります。変えたいところだけを直します。',
 				'1行目は第1項です。2項からは行頭に半角の「2」と全角の空白を、号は「一」と全角の空白を付けます（全角の「２」は前の項の続きになります）。'
@@ -1687,9 +1689,9 @@ export const ja = {
 			bill_reviewing: (t: string) => `法案「${t}」の結果を確認しています。`,
 			bill_voided: (t: string) => `法案「${t}」の結果は無効になりました。`,
 			bill_adjustment: (t: string) => `可決された法案「${t}」は、ほかの変更とぶつかりました。期限までに直す必要があります。`,
-			bill_law_repealed: (t: string) => `可決された法案「${t}」は、対象の法律がすでに廃止されたので、IF世界の法律になりません。`,
+			bill_law_repealed: (t: string) => `可決された法案「${t}」は、対象の法律がすでに廃止されたので、IF法律になりません。`,
 			bill_adjusted: (t: string) => `賛同した法案「${t}」が、ぶつかったところを直して発議し直されました。賛同はそのまま数えます。`,
-			bill_conflict: (t: string) => `法案「${t}」は、発議のあとの変更とぶつかっています。可決しても、そのままではIF世界の法律になりません。`,
+			bill_conflict: (t: string) => `法案「${t}」は、発議のあとの変更とぶつかっています。可決しても、そのままではIF法律になりません。`,
 			cosponsor_requested: (t: string) => `法案「${t}」に共同提出者の申し出がありました。`,
 			cosponsor_left: (t: string) => `法案「${t}」の共同提出者が抜けました。`,
 			cosponsor_accepted: (t: string) => `法案「${t}」の共同提出者になりました。`,
@@ -2073,7 +2075,7 @@ export const ja = {
 		lead: '閲覧・質疑・答弁ができます。投票と評価はできません。',
 		footnote: '選挙期間中は、議員の機能が自動で止まります ・ 反応はすべて記録して公開されます',
 		tabsLabel: 'ダッシュボードのタブ',
-		tabs: { kadai: (n: number) => `課題 ${n}`, houan: (n: number) => `法案 ${n}`, kaketsu: (n: number) => `IF世界で可決 ${n}` },
+		tabs: { kadai: (n: number) => `課題 ${n}`, houan: (n: number) => `法案 ${n}`, kaketsu: (n: number) => `可決（IF法律） ${n}` },
 		filtersLabel: '絞り込み',
 		filters: { all: 'すべて', kaiketsu: '解決策あり', houan: '法案になった' },
 		sortLabel: '並び順',
@@ -2360,9 +2362,9 @@ export const ja = {
 		pageTitle: (session: string) => `${session}のリプレイ｜オープンソース立法府`,
 		crumb: '会期のリプレイ',
 		jump: 'この会期の節',
-		headings: { issues: '1. 課題', bills: '2. 法案', points: '3. 質疑の要点', votes: '4. 採決', ifWorld: '5. IF世界で変わった条文' },
+		headings: { issues: '1. 課題', bills: '2. 法案', points: '3. 質疑の要点', votes: '4. 採決', ifWorld: '5. 変わったIF法律の条文' },
 		/** PC の上の、節へ移るボタン */
-		jumps: { issues: '1. 課題', bills: '2. 法案', points: '3. 質疑の要点', votes: '4. 採決', ifWorld: '5. IF世界' },
+		jumps: { issues: '1. 課題', bills: '2. 法案', points: '3. 質疑の要点', votes: '4. 採決', ifWorld: '5. IF法律' },
 		issueMeta: (supports: number, solutions: number) => `わかる ${supports} ・ 解決策 ${solutions}`,
 		noIssues: 'この会期の法案のもとになった課題はありません',
 		billsSummary: (bills: number, amended: number) =>
@@ -2378,7 +2380,7 @@ export const ja = {
 		line: (c: { yes: number; no: number; abstain: number }) => `賛成 ${c.yes} ・ 反対 ${c.no} ・ 棄権 ${c.abstain}`,
 		stanceNote: '立場別の分布は、それぞれの法案の結果のページにあります。',
 		band: { short: '架空の法令です', long: '架空の法令です。現実の法律ではありません。' },
-		noChanges: 'この会期に IF世界の法律になった法案はありません',
+		noChanges: 'この会期に IF法律になった法案はありません',
 		/** 条を出す法案の数を超えた分 */
 		moreChanges: (n: number) => `ほか${n}本は、それぞれの結果のページで見られます。`
 	},

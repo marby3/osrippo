@@ -380,8 +380,8 @@ test('基準7・8：制定と関連法の法案が可決すると両方が IF世
 
 	const v = await s.person(`${shift(s.month, 1)}-01T09:00:00+09:00`);
 	await v.page.goto(`/saiketsu/${id}/kekka`);
-	const toNew = v.page.getByRole('link', { name: `IF世界の条文を見る（${newTitle}）` });
-	const toRelated = v.page.getByRole('link', { name: `IF世界の条文を見る（${KEIHYO_TITLE}）` });
+	const toNew = v.page.getByRole('link', { name: `IF法律の条文を見る（${newTitle}）` });
+	const toRelated = v.page.getByRole('link', { name: `IF法律の条文を見る（${KEIHYO_TITLE}）` });
 	await expect(toNew).toHaveAttribute('href', `/if/hourei/if-${id}`);
 	await expect(toRelated).toHaveAttribute('href', `/if/hourei/${IF_LAW}`);
 

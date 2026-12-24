@@ -4,7 +4,6 @@
 	import logo from '#lib/assets/logo.svg';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import IfBand from '#lib/components/IfBand.svelte';
 	import LawCard from '#lib/components/LawCard.svelte';
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
 	import { ja } from '#lib/copy/ja.ts';
@@ -32,9 +31,8 @@
 	<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 </svelte:head>
 
-<!-- IF世界の帯はメニューより上（案 SpResult）。出すかはページの load が ifBand で決める -->
-{#if pageData.ifBand}<IfBand />{/if}
-<SiteHeader unread={data.menu.unread} hideTabsOnSp={hidesTabsOnSp(routeId)} legislatorName={data.legislatorName} kanri={page.error ? data.kanri : page.data.kanri} />
+<!-- IF法律を扱うページの印は、ヘッダーの中に出す（Issue #293）。出すかはページの load が ifBand で決める -->
+<SiteHeader unread={data.menu.unread} hideTabsOnSp={hidesTabsOnSp(routeId)} legislatorName={data.legislatorName} kanri={page.error ? data.kanri : page.data.kanri} fictional={pageData.ifBand === true} />
 
 {@render children()}
 
