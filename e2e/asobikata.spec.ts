@@ -72,7 +72,7 @@ test('基準3：「いちばん大事な流れ」を3つにまとめ、日付は
 	// 節の箇条書き（図の中の日付は e2e/zukai.spec.ts の基準9で確かめる）
 	const flow = await page.locator('#nagare ol.steps').innerText();
 	const [, until] = /毎月(\d+)日まで/.exec(flow)!;
-	const [, deliberation] = /毎月(\d+)日から）。\s*$/m.exec(flow.split('\n').find((l) => l.includes('質疑'))!)!;
+	const [, deliberation] = /毎月(\d+)日から質疑/.exec(flow.split('\n').find((l) => l.includes('質疑'))!)!;
 	const [, vote] = /毎月(\d+)日から月末/.exec(flow)!;
 
 	await page.goto('/asobikata');
