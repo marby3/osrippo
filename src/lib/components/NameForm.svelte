@@ -40,7 +40,7 @@
 				<input
 					id="name"
 					name="name"
-					value={form?.nameValue ?? ''}
+					defaultValue={form?.nameValue ?? ''}
 					required
 					autocomplete="off"
 					aria-invalid={form?.nameError ? 'true' : undefined}

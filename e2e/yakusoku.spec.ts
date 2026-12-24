@@ -341,3 +341,40 @@ test('#291 基準7：フッターは「きまり」と「このサイト」の2�
 	} else expect(boxes[1].y).toBeGreaterThanOrEqual(boxes[0].y + boxes[0].height);
 	expect(await guest.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
+
+/** 画面のスクリプトを止めておき、release で流す（遅い回線や端末で、準備の前に入れた人の形） */
+async function holdScripts(page: Page) {
+	let release = () => {};
+	const gate = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/_app/**/*.js', async (route) => {
+		await gate;
+		await route.continue();
+	});
+	return () => release();
+}
+
+test('#290：画面の準備が終わる前に入れた同意のチェックと招待コードが、準備のあとも残る', async ({ browser }, info) => {
+	const u = await person(browser, info.project.name, 'hayai', { agreed: false });
+	const releaseAgree = await holdScripts(u.page);
+	await u.page.goto('/yakusoku', { waitUntil: 'domcontentloaded' });
+	await u.page.getByLabel(AGREE_LABEL).check();
+	await u.page.getByLabel(RECORDS_LABEL).check();
+	await expect(u.page.locator('body[data-hydrated]')).toHaveCount(0);
+	releaseAgree();
+	await hydrated(u.page);
+	await expect(u.page.getByLabel(AGREE_LABEL)).toBeChecked();
+	await expect(u.page.getByLabel(RECORDS_LABEL)).toBeChecked();
+
+	const guest = await person(browser, info.project.name, 'hayai2', { login: false });
+	const releaseSignup = await holdScripts(guest.page);
+	await guest.page.goto(REGISTER, { waitUntil: 'domcontentloaded' });
+	await guest.page.getByRole('textbox', { name: '招待コード' }).fill('ABCDEFGHJKLM');
+	await guest.page.getByLabel(AGREE_LABEL).check();
+	await guest.page.getByLabel(RECORDS_LABEL).check();
+	await expect(guest.page.locator('body[data-hydrated]')).toHaveCount(0);
+	releaseSignup();
+	await hydrated(guest.page);
+	await expect(guest.page.getByRole('textbox', { name: '招待コード' })).toHaveValue('ABCDEFGHJKLM');
+	await expect(guest.page.getByLabel(AGREE_LABEL)).toBeChecked();
+	await expect(guest.page.getByLabel(RECORDS_LABEL)).toBeChecked();
+});
