@@ -471,6 +471,16 @@ describe('通報（基準8）', () => {
 		expect(await row(NOW + 5)).toMatchObject({ work: true, count: 2 });
 	});
 
+	test('Issue #297：開いたあとで名前が戻されていたら、古い画面からは確かめた記録を書かない', async () => {
+		const bill = addBill('a');
+		await changeName(db, 'a', 'わるい名前', NOW);
+		await reportBill(db, { userId: 'b', registeredAt: 0, ipHash: 'x' }, bill, { reason: 'name', note: null }, NOW + 1, null);
+		const [{ lastSeen }] = await nameReports(db, OP, NOW + 2);
+		await resetName(db, OP, 'bill', bill, 'わるい名前', 'role', NOW + 2);
+		expect(await dismissNameReports(db, OP, 'bill', bill, lastSeen, NOW + 3)).toBe('stale');
+		expect(all('SELECT * FROM name_report_checks')).toEqual([]);
+	});
+
 	test('Issue #297：自分で決めた名前が自分にも出ている所は、「問題なし」にできない。ほかの運営はできる', async () => {
 		addUser('op2', '参加者900001', 'operator');
 		const bill = addBill('op');

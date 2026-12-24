@@ -140,6 +140,21 @@ test.each(KINDS)('「問題なし」にした投稿は、そのあとの通報�
 	expect(await o.row()).toMatchObject({ status: 'hidden' });
 });
 
+test.each(KINDS)('基準7：開いたあとで、ほかの人が隠して表示に戻していたら、古い画面からは何も書かない（%s）', async (kind) => {
+	const w = world();
+	const o = ops(w, kind, make(w, kind));
+	await o.report('t1', NOW);
+	const old = (await o.row()).lastSeen!;
+	expect(await o.change('hidden', NOW + 1)).toBe(true);
+	expect(await o.change('restored', NOW + 2)).toBe(true);
+	expect(await o.dismiss(old, NOW + 3)).toBe('stale');
+	// 戻したあとに新しい通報が来ていても、見ていない分は確かめたことにならない
+	await o.report('t2', NOW + 4);
+	expect(await o.dismiss(old, NOW + 5)).toBe('stale');
+	expect([o.logs(), w.sqlite.prepare('SELECT * FROM report_checks').all()]).toEqual([[], []]);
+	expect(await o.dismiss((await o.row()).lastSeen!, NOW + 6)).toBe('ok');
+});
+
 test('同時に2人が押しても、記録は1つ。片方が古い画面でも、進んだ所は戻らない', async () => {
 	const w = world();
 	const o = ops(w, 'issue', make(w, 'issue'));

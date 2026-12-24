@@ -165,7 +165,7 @@ const REPORTS: Record<NameReport['kind'], { table: string; of: string }> = {
 
 /**
  * 名前の通報を、名前を見えたまま「問題なし」にする（Issue #297。設計書 docs/spec/297.md の10）。seen は画面に出ていた最後の名前の通報の番号で、
- * その所の名前の通報で、まだそこまで確かめていないときだけ書く。条件は書く文の中で見る
+ * その所の名前の通報で、まだそこまで確かめておらず、そのあとに名前も戻していないときだけ書く。条件は書く文の中で見る
  */
 export async function dismissNameReports(db: Db, staff: Operator, kind: NameReport['kind'], id: number, seen: number, now: number): Promise<'ok' | 'own' | 'stale'> {
 	const [own] = await db.select({ yes: sql<number>`${ownShown(kind, id, staff, now)}` }).from(user).where(eq(user.id, staff.userId));
@@ -175,7 +175,9 @@ export async function dismissNameReports(db: Db, staff: Operator, kind: NameRepo
 		.insert(nameReportChecks)
 		.select(
 			sql`SELECT NULL, ${kind}, ${id}, ${seen}, ${staff.userId}, ${now} WHERE EXISTS (SELECT 1 FROM ${sql.raw(t.table)} r WHERE r.id = ${seen} AND ${sql.raw(t.of)} = ${id} AND r.reason = 'name')
-				AND NOT EXISTS (SELECT 1 FROM name_report_checks k WHERE k.source_kind = ${kind} AND k.source_id = ${id} AND k.last_report_id >= ${seen})`
+				AND NOT EXISTS (SELECT 1 FROM name_report_checks k WHERE k.source_kind = ${kind} AND k.source_id = ${id} AND k.last_report_id >= ${seen})
+				AND NOT EXISTS (SELECT 1 FROM name_resets n JOIN ${sql.raw(t.table)} r ON r.id = ${seen} WHERE n.source_kind = ${kind} AND n.source_id = ${id} AND n.created_at >= r.created_at)
+				AND NOT ${ownShown(kind, id, staff, now)}`
 		)
 		.returning({ id: nameReportChecks.id });
 	return rows.length ? 'ok' : 'stale';
