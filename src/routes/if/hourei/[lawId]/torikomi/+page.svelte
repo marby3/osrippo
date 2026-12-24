@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 現実の改正の取り込みの一覧。全ページに帯と「架空の法令」、noindex。ぶつかった条文は現実と IF世界を並べる
+	// 現実の改正の取り込みの一覧。全ページにヘッダーの印と「架空の法令」、noindex。ぶつかった条文は現実と IF世界を並べる
 	import Crumbs from '#lib/components/Crumbs.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import type { PageProps } from './$types';

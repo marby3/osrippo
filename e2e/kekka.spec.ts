@@ -186,7 +186,7 @@ test('基準6：結果のページ（可決）に帯・noindex・文言・数え
 	const v = await s.anonymous(firstOf(s.month));
 	await open(v.page, kekkaOf(id));
 	await expect(band(v.page)).toHaveCSS('background-image', /gradient/);
-	await expect(v.page.getByText(w === 'sp' ? '架空の法律です' : 'このページの条文は架空のものです。現実の法律ではありません。')).toBeVisible();
+	await expect(v.page.getByText('架空の法律です', { exact: true })).toBeVisible();
 	await expect(robots(v.page)).toHaveAttribute('content', /noindex/);
 	await expect(v.page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 	await expect(v.page.getByText('可決', { exact: true })).toBeVisible();

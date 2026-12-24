@@ -385,7 +385,7 @@ test('#277：長いページを送っても、ヘッダーは画面の上に残�
 	await expect.poll(top).toBeLessThan(0);
 	await page.setViewportSize(viewport);
 	await page.emulateMedia({ media: 'print' });
-	await expect(page.getByRole('banner')).toHaveCSS('position', 'static');
+	await expect(page.getByRole('banner')).toHaveCSS('position', 'relative');
 	await expect(page.getByRole('banner').locator('nav')).toBeHidden();
 });
 

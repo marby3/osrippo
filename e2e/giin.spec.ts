@@ -107,6 +107,14 @@ test('#277：スマホの議員のヘッダーは、文字をとても大きく�
 			expect(Math.abs(at.height - at.stuck), `${width} ${path} ${JSON.stringify(at)}`).toBeLessThanOrEqual(1);
 			expect(at.right, `${width} ${path}`).toBeLessThanOrEqual(width);
 		}
+		// IF法律のページの印は、途中で切れない（Issue #293）
+		await p.page.goto('/if/hourei/412AC0000000061');
+		const note = await p.page.evaluate(() => {
+			document.documentElement.dataset.textSize = 'xl';
+			const el = document.querySelector('[data-if-band]')!;
+			return { cut: el.scrollWidth - el.clientWidth, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+		});
+		expect(note, `${width}`).toEqual({ cut: 0, over: 0 });
 	}
 });
 

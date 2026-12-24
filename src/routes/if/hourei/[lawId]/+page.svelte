@@ -1,5 +1,5 @@
 <script lang="ts">
-	// IF世界の法令ページ（SpLaw・PcLaw）。全ページに帯と「架空の法令」、noindex。
+	// IF世界の法令ページ（SpLaw・PcLaw）。全ページにヘッダーの印と「架空の法令」、noindex。
 	// 改正履歴、変わった記録、2時点の比較は出さない（docs/spec/72.md の G）
 	import Crumbs from '#lib/components/Crumbs.svelte';
 	import DisplaySettings from '#lib/components/DisplaySettings.svelte';

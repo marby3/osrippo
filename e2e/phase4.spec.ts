@@ -251,7 +251,7 @@ test('法案に質疑し、修正案を取り込み、採決で可決される�
 	await hydrated(v);
 	await expect(band(v)).toBeVisible();
 	await expect(band(v)).toHaveCSS('background-image', /gradient/);
-	await expect(v.getByText(w === 'sp' ? '架空の法律です' : 'このページの条文は架空のものです。現実の法律ではありません。')).toBeVisible();
+	await expect(v.getByText('架空の法律です', { exact: true })).toBeVisible();
 	await expect(robots(v)).toHaveAttribute('content', /noindex/);
 	await expect(v.getByText('可決', { exact: true })).toBeVisible();
 	await expect(v.getByText('IF法律になりました')).toBeVisible();
