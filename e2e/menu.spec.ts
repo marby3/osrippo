@@ -479,3 +479,20 @@ test('#293 基準1〜3・8：架空の法律の印はヘッダーの中に出て
 	const pattern = await page.locator('[data-if-band]').evaluate((el) => [getComputedStyle(el).backgroundImage, getComputedStyle(el.closest('header')!, '::after').backgroundImage]);
 	for (const image of pattern) expect(image).toContain('repeating-linear-gradient');
 });
+
+test('#293：運営の人がスマホで開いても、文字をとても大きくしても、「架空の法律です」が切れない', async ({ browser }, info) => {
+	test.skip(info.project.name !== 'sp', 'スマホの上の帯だけ、並ぶものが多い');
+	const u = await newUser(browser, { name: `menu293${Date.now() % 1e8}`, ip: '10.110.93.1', role: 'operator' });
+	contexts.push(u.context);
+	for (const width of [390, 360]) {
+		await u.page.setViewportSize({ width, height: 800 });
+		await u.page.goto(`/if/hourei/${LAW}`);
+		await expect(u.page.getByRole('banner').locator('a[href="/kanri"]')).toBeVisible();
+		const size = await u.page.evaluate(() => {
+			document.documentElement.dataset.textSize = 'xl';
+			const el = document.querySelector('[data-if-band]')!;
+			return { cut: el.scrollWidth - el.clientWidth, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+		});
+		expect(size, `${width}`).toEqual({ cut: 0, over: 0 });
+	}
+});

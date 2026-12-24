@@ -44,7 +44,7 @@
 	</svg>
 {/snippet}
 
-<header data-site-header class:fictional class:legislator={legislatorName !== null}>
+<header data-site-header class:fictional class:legislator={legislatorName !== null} class:staff={kanri !== undefined}>
 	<div class="bar frame">
 		<a class="brand" href="/">
 			<!-- 「立」の字が国会議事堂に見える形（Issue #282）。名前は右のサイト名で読み上げる -->
@@ -184,17 +184,18 @@
 		white-space: nowrap;
 	}
 
-	/* 議員がスマホで開いたとき：「議員用」が並んで幅が足りないので、ロゴ（ホームは下のタブにもある）を外して、印を切らさない */
+	/* 議員や運営の人がスマホで開いたとき：「議員用」や「運営の画面」の印が並んで幅が足りないので、ロゴ（ホームは下のタブにもある）を外して、印を切らさない。両方の人は「議員用」も外す */
 	@media (max-width: 63.99rem) {
-		.fictional.legislator .brand {
+		.fictional:is(.legislator, .staff) .brand,
+		.fictional.legislator.staff .giin {
 			display: none;
 		}
 
-		.fictional.legislator .bar {
+		.fictional:is(.legislator, .staff) .bar {
 			gap: 0.375rem;
 		}
 
-		.fictional.legislator .note,
+		.fictional:is(.legislator, .staff) .note,
 		.fictional.legislator .giin {
 			padding-right: 0.25rem;
 			padding-left: 0.25rem;
