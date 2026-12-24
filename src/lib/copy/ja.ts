@@ -1829,6 +1829,7 @@ export const ja = {
 		workEmpty: 'いま対応が要るものはありません',
 		workCount: (n: number) => `${n}件`,
 		workNone: (kinds: string[]) => `対応が要るものがない種類：${kinds.join('、')}`,
+		cardsHeading: '投稿と法案への対応',
 		restHeading: (n: number) => `対応が済んだもの、自分では対応できないもの（${n}件）`,
 		restOf: (kind: string) => `${kind}（済んだもの、対応できないもの）`,
 		choresHeading: 'ふだんの作業',

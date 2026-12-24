@@ -52,6 +52,20 @@ test('開いたもの（?issue=）と、いま操作したものは、済んで�
 	expect(text(main)).toContain('いま対応が要るものはありません');
 });
 
+test('関わった法案の確認を断った理由は、折りたたみの外に1回だけ出る', () => {
+	const review = { billId: 9, sessionKey: '2050-05', title: '関わった法案', signals: [], involved: true, counts: null, detail: null };
+	const html = bodyOf({ reviews: [review, { ...review, billId: 10 }] }, { message: MESSAGE, reviewBill: 9 });
+	const [main, rest] = html.split('<details');
+	expect([main.split(MESSAGE).length - 1, rest.includes(MESSAGE)]).toEqual([1, false]);
+	expect(text(main)).toContain('いま対応が要るものはありません');
+});
+
+test('見出しは、いちばん上から順に下がる（h1 → h2 → h3 → h4）', () => {
+	const html = bodyOf({ rows: [issue(1, {}), issue(2, { status: 'hidden' })], suspensions: [] });
+	const levels = [...html.matchAll(/<h([1-6])[^>]*>(.*?)<\/h/gs)].map(([, l, t]) => `${l} ${text(t).trim()}`);
+	expect(levels.filter((l) => /^[123]/.test(l))).toEqual(['1 運営の画面', '2 いま対応が要るもの', '2 投稿と法案への対応', '3 通報を受けた課題', '2 対応が済んだもの、自分では対応できないもの（1件）', '3 通報を受けた課題（済んだもの、対応できないもの）', '2 ふだんの作業', '3 止めているアカウント']);
+});
+
 test('基準5・6：隠す → 止める の順に出し、止める欄は運営にだけ出す', () => {
 	const rows = [issue(1, { status: 'auto_hidden' })];
 	const op = text(bodyOf({ rows, suspensions: [] }));

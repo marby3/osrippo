@@ -19,6 +19,7 @@ import { notify } from './notifications';
 import { reportsInDay, type Role } from './reports';
 import { indexTexts } from './search';
 import { articlesTouchedBy, saveLawRefs } from './law-refs';
+import { needsWorkFirst } from './needs-work';
 
 /** 解決策を書く。上限を確かめ、課題が一覧に出る状態のときだけ1文で入れる（設計書 決めたこと1・2） */
 export async function createSolution(db: Db, actor: Actor, issueId: number, body: string, now: number) {
@@ -271,6 +272,7 @@ export async function reportedSolutions(db: Db, focus: number | null) {
 		.orderBy(
 			desc(sql`${solutions.id} = ${focus ?? -1}`),
 			desc(sql`${solutions.status} = 'auto_hidden'`),
+			needsWorkFirst(solutions.status, solutions.statusChangedAt, solutionReports.createdAt),
 			desc(sql`max(${solutionReports.createdAt})`),
 			desc(solutions.id)
 		)

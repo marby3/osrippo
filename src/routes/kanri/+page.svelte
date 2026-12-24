@@ -9,7 +9,6 @@
 		LISTED,
 		RESTORABLE,
 		REPORT_REASONS,
-		SOLUTION_REPORT_REASONS,
 		type IssueStatus,
 		type ReportReason
 	} from '#lib/domain/reports.ts';
@@ -21,7 +20,6 @@
 
 	let { data, form }: PageProps = $props();
 	const reasons = [...REPORT_REASONS, 'none'] as const;
-	const solutionReasons = [...SOLUTION_REPORT_REASONS, 'none'] as const;
 	/** 操作の返事（断った理由か、済んだ印）が指しているもの。その項目は、対応が済んでも、いまの場所に残す */
 	const answered = (...keys: string[]) => keys.map((k) => (form as Record<string, unknown> | null)?.[k]).find((v) => v != null) ?? null;
 	const touched = $derived({
@@ -51,7 +49,9 @@
 	const amendments = $derived(split(data.amendments.map((r) => ({ ...r, amendmentStatus: r.status, status: r.moderationStatus })), (r) => r.id === data.focusAmendment || r.id === touched.amendment));
 	const commentaries = $derived(split(data.commentaries, (r) => r.id === touched.commentary));
 	const toben = $derived(split(data.toben, (r) => `${r.kind}-${r.id}` === touched.toben));
-	const reviews = $derived({ main: data.reviews.filter((r) => !r.involved), rest: data.reviews.filter((r) => r.involved), work: data.reviews.filter((r) => !r.involved).length });
+	/** 断られた確認（開いたあとで関わったなど）は、理由が見えるように、折りたたみに入れない */
+	const reviewStays = (r: { involved: boolean; billId: number }) => !r.involved || r.billId === answered('reviewBill');
+	const reviews = $derived({ main: data.reviews.filter(reviewStays), rest: data.reviews.filter((r) => !reviewStays(r)), work: data.reviews.filter((r) => !r.involved).length });
 
 	/** 種類の並び。法案の通報は、扱える人にだけ（docs/spec/231.md の B） */
 	const kinds = $derived([
@@ -353,16 +353,21 @@
 	{/if}
 
 	<!-- 種類ごと。?issue= などで開いたものと、いま操作したものは、対応が済んでいてもここに出す -->
-	{#each kinds.filter((k) => k.list.main.length > 0) as kind (kind.key)}
-		<section aria-labelledby="{kind.key}-heading">
-			<h3 id="{kind.key}-heading" class="section">{kind.heading}</h3>
-			{@render cards(kind.key, 'main')}
+	{#if kinds.some((k) => k.list.main.length > 0)}
+		<section class="group" aria-labelledby="cards-heading">
+			<h2 id="cards-heading">{ja.kanri.cardsHeading}</h2>
+			{#each kinds.filter((k) => k.list.main.length > 0) as kind (kind.key)}
+				<section aria-labelledby="{kind.key}-heading">
+					<h3 id="{kind.key}-heading" class="section">{kind.heading}</h3>
+					{@render cards(kind.key, 'main')}
+				</section>
+			{/each}
 		</section>
-	{/each}
+	{/if}
 
 	{#if restCount}
 		<details class="rest">
-			<summary>{ja.kanri.restHeading(restCount)}</summary>
+			<summary><h2>{ja.kanri.restHeading(restCount)}</h2></summary>
 			{#each kinds.filter((k) => k.list.rest.length > 0) as kind (kind.key)}
 				<section aria-labelledby="{kind.key}-rest-heading">
 					<h3 id="{kind.key}-rest-heading">{ja.kanri.restOf(kind.heading)}</h3>
@@ -661,6 +666,11 @@
 		padding: 0.75rem 0;
 		min-height: var(--tap-min);
 		cursor: pointer;
+	}
+
+	.rest summary h2 {
+		display: inline;
+		margin: 0;
 	}
 
 	.group {

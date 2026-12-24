@@ -300,6 +300,8 @@ test('Issue #289 基準1：停止中は、停止の知らせがいちばん上�
 		await u.page.goto('/watashi');
 		const notice = u.page.getByRole('region', { name: 'アカウントの停止' });
 		await expect(notice).toBeVisible();
+		// 停止の通知があるので、未読の数も出ている
+		await expect(u.page.getByRole('main').getByRole('link', { name: /^通知（未読 [1-9]\d*件）$/ })).toBeVisible();
 		await expectNoOverlap(u.page, `停止 ${note.length}`);
 		// 停止の知らせは、本人の枠より上
 		const [top, mine] = [await notice.boundingBox(), await card(u.page).boundingBox()];
@@ -310,6 +312,4 @@ test('Issue #289 基準1：停止中は、停止の知らせがいちばん上�
 		await expect(card(u.page)).toBeVisible();
 		await expectNoOverlap(u.page, state);
 	}
-	// 通知があるとき
-	await expect(stopped.page.getByRole('link', { name: /お知らせ|通知/ }).first()).toBeVisible();
 });

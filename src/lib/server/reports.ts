@@ -15,6 +15,7 @@ import {
 import { refuse, type Actor } from './issues';
 import type { Db } from './law';
 import { notify } from './notifications';
+import { needsWorkFirst } from './needs-work';
 
 export type Role = (typeof STAFF_ROLES)[number];
 
@@ -180,6 +181,7 @@ export async function reportedIssues(db: Db, focus: number | null) {
 		.orderBy(
 			desc(sql`${issues.id} = ${focus ?? -1}`),
 			desc(sql`${issues.status} = 'auto_hidden'`),
+			needsWorkFirst(issues.status, issues.statusChangedAt, reports.createdAt),
 			desc(sql`max(${reports.createdAt})`),
 			desc(issues.id)
 		)

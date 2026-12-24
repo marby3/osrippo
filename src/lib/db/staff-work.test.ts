@@ -131,6 +131,20 @@ test.each(['issue', 'solution', 'post', 'bill', 'amendment', 'commentary', 'tobe
 	expect(await staffWorkCount(w.db, op)).toBe(3);
 });
 
+test.each(['issue', 'solution', 'post', 'bill', 'amendment', 'commentary', 'toben'] as const)('一覧の上限（100件）を超えても、対応が要る古いものは、新しく通報されて済んだものに押し出されない（%s）', async (kind) => {
+	const w = world();
+	const make = w.make[kind];
+	make('visible', 50);
+	make('restored', 150);
+	for (let i = 0; i < 101; i++) make('hidden', 1000 + i);
+	// 済んだもの：表示に戻したあとの通報はない
+	const at = { issue: 'issues.status_changed_at', solution: 'solutions.status_changed_at', post: 'posts.status_changed_at', bill: 'bills.moderation_changed_at', amendment: 'amendments.moderation_changed_at', commentary: 'expert_commentaries.moderation_changed_at', toben: 'toben_questions.moderation_changed_at' }[kind].split('.');
+	const done = make('restored', 2000);
+	w.sqlite.prepare(`UPDATE ${at[0]} SET ${at[1]} = 3000 WHERE id = ?`).run(done);
+	expect(await staffWorkCount(w.db, op)).toBe(2);
+	expect(await w.listed(op)).toBe(2);
+});
+
 test('基準2・6：確認中の法案は、関わっていないものだけを数える。法案の通報は、委員長には数えない', async () => {
 	const w = world();
 	w.make.review();
