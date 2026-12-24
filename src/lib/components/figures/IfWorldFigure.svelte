@@ -23,8 +23,8 @@
 			<!-- 現実の側は、点線の道の先に×（届かない） -->
 			<span class="way" data-lane-mark>
 				<svg class="blocked" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-					<path class="road" d="M12 1v9" />
-					<path d="M8 13l8 8M16 13l-8 8" />
+					<path class="road" d="M12 2v7" />
+					<path d="M7 12l10 10M17 12L7 22" />
 				</svg>
 			</span>
 			<div class="real" data-lane="real" data-box>

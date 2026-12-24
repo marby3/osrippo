@@ -17,8 +17,9 @@
 	{#each segments as s, i (s.title)}
 		<div class="segment" data-segment data-box data-current={current?.index === i ? '' : undefined} style:grid-column={i + 1}>
 			<span class="title">{s.title}</span>
-			{#if notes[i]}<span>{notes[i]}</span>{/if}
 			<span class="days">{s.days}</span>
+			<!-- ひとことは最後に置き、名前と日付の高さを3つの箱でそろえる -->
+			{#if notes[i]}<span>{notes[i]}</span>{/if}
 		</div>
 	{/each}
 </div>
@@ -48,6 +49,7 @@
 		color: var(--color-base);
 		font-weight: bold;
 		text-align: center;
+		text-wrap: balance;
 	}
 
 	.segment {
