@@ -26,7 +26,7 @@ test('基準3：図に賛同集めと修正案が出る。遊び方の図の帯�
 	const { figure } = await open(page);
 	await expect(figure).toContainText('賛同集め');
 	await expect(figure.locator('[data-segment]').nth(1)).toContainText('修正案');
-	await page.goto('/asobikata/2');
+	await page.goto('/asobikata/3');
 	await expect(page.locator('main figure[data-figure]')).not.toContainText('修正案');
 });
 

@@ -1,9 +1,9 @@
-// Issue #131：はじめての方へ：遊び方（3画面）と、ホームの入口
+// Issue #131・#294：はじめての方へ：遊び方（5画面）と、ホームの入口
 import { expect, test, type Page } from '@playwright/test';
 import { ORIGIN } from './helpers';
 import { sessionDays } from '../src/lib/domain/session';
 
-const ENTRY = 'はじめての方へ：遊び方（3分）';
+const ENTRY = 'はじめての方へ：遊び方（5分）';
 const hydrated = (page: Page) => page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
 const box = async (l: ReturnType<Page['locator']>) => {
 	await expect(l).toBeVisible();
@@ -41,73 +41,114 @@ test('基準1：ホームに入口の行があり、スマホはいちばん上�
 	await expect(entry.locator('svg')).toHaveCount(1);
 });
 
-test('基準2：3つの画面を「前へ」「次へ」で行き来でき、最後は「ホームへ」。スクリプトがなくても動く', async ({ browser }) => {
+const PATHS = ['/asobikata', '/asobikata/2', '/asobikata/3', '/asobikata/4', '/asobikata/5'];
+/** 1月の特例のない月と、2027年1月 */
+const at = (day: string) => ({ 'x-test-now': `${day}T09:00:00+09:00` });
+
+test('#294 基準5：5つの画面を「前へ」「次へ」で行き来でき、最後は「ホームへ」。スクリプトがなくても動く', async ({ browser }) => {
 	for (const javaScriptEnabled of [true, false]) {
 		const context = await browser.newContext({ javaScriptEnabled, baseURL: ORIGIN });
 		const page = await context.newPage();
 		await page.goto('/asobikata');
-		for (const n of [1, 2, 3]) {
-			await expect(page.getByText(`ステップ ${n} / 3`, { exact: true })).toBeVisible();
+		const steps = page.getByRole('list', { name: '遊び方のステップ' }).getByRole('listitem');
+		for (const [i, path] of PATHS.entries()) {
+			await expect(page).toHaveURL(new RegExp(`${path}$`));
+			await expect(page.getByText(`ステップ ${i + 1} / 5`, { exact: true })).toBeVisible();
 			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-			// 進み具合の棒は3つで、いまの段までが済み
-			await expect(page.getByRole('list', { name: '遊び方の段' }).getByRole('listitem')).toHaveCount(3);
-			await expect(page.getByRole('list', { name: '遊び方の段' }).locator('[aria-current="step"]')).toHaveCount(1);
-			await expect(page.getByRole('list', { name: '遊び方の段' }).getByRole('listitem').nth(n - 1)).toHaveAttribute('aria-current', 'step');
-			if (n > 1) await expect(page.getByRole('link', { name: '前へ', exact: true })).toHaveAttribute('href', n === 2 ? '/asobikata' : '/asobikata/2');
-			if (n < 3) await page.getByRole('link', { name: '次へ', exact: true }).click();
+			await expect(steps).toHaveCount(5);
+			await expect(steps.nth(i)).toHaveAttribute('aria-current', 'step');
+			if (i > 0) await expect(page.getByRole('link', { name: '前へ', exact: true })).toHaveAttribute('href', PATHS[i - 1]);
+			if (i < 4) await page.getByRole('link', { name: '次へ', exact: true }).click();
 		}
-		await expect(page).toHaveURL(/\/asobikata\/3$/);
 		await expect(page.getByRole('link', { name: '次へ', exact: true })).toHaveCount(0);
 		await page.getByRole('link', { name: 'ホームへ', exact: true }).click();
 		await expect(page).toHaveURL(`${ORIGIN}/`);
-		// 1つめの画面の URL は1つだけ。ない段は 404
-		for (const path of ['/asobikata/1', '/asobikata/4', '/asobikata/x']) expect((await page.request.get(path)).status(), path).toBe(404);
+		// 1つめの画面の URL は1つだけ。ないステップは 404
+		for (const path of ['/asobikata/1', '/asobikata/6', '/asobikata/x']) expect((await page.request.get(path)).status(), path).toBe(404);
 		await context.close();
 	}
 });
 
-test('基準3：「いちばん大事な流れ」を3つにまとめ、日付は法案の書き方のページと同じ値', async ({ page }) => {
-	// 法案の書き方の流れから、発議の締切・質疑・採決の日を読む
-	await page.goto('/houan/kakikata');
-	// 節の箇条書き（図の中の日付は e2e/zukai.spec.ts の基準9で確かめる）
-	const flow = await page.locator('#nagare ol.steps').innerText();
-	const [, until] = /毎月(\d+)日まで/.exec(flow)!;
-	const [, deliberation] = /毎月(\d+)日から質疑/.exec(flow.split('\n').find((l) => l.includes('質疑'))!)!;
-	const [, vote] = /毎月(\d+)日から月末/.exec(flow)!;
-
-	await page.goto('/asobikata');
-	await expect(page.getByRole('heading', { level: 1 })).toContainText('困りごとを出す');
-	await expect(page.getByRole('link', { name: '課題を見る' })).toHaveAttribute('href', '/kadai');
-
-	await page.goto('/asobikata/2');
-	await expect(page.getByRole('heading', { level: 1 })).toContainText('法案にして話し合う');
-	await expect(page.locator('main')).toContainText(`毎月${until}日まで`);
-	await expect(page.locator('main')).toContainText(`${deliberation}日からは質疑`);
-	await expect(page.locator('main')).toContainText(`毎月1日〜${Number(vote) - 1}日`);
-	await expect(page.getByRole('link', { name: '法案を見る' })).toHaveAttribute('href', '/houan');
-
-	await page.goto('/asobikata/3');
-	await expect(page.getByRole('heading', { level: 1 })).toContainText('投票して決める');
-	await expect(page.locator('main')).toContainText(`${vote}日から採決`);
-	// 会期の決まりの値そのもの（2つのページが同じ間違いをしていても気づけるように）
+test('#294 基準1：5つのステップに、何をするか・いつできるか・条件が出る。日付と数は決まりの値で、1月の特例も出し分ける', async ({ page }) => {
 	const d = sessionDays();
-	expect([Number(until), Number(deliberation), Number(vote)]).toEqual([d.proposeUntil, d.deliberation, d.vote]);
 	expect([d.proposeUntil, d.deliberation, d.discussUntil, d.vote]).toEqual([14, 15, 21, 22]);
-	await expect(page.locator('main')).toContainText('IF法律になります');
+	const expected: [string, string[]][] = [
+		['どんなゲーム？', ['架空の法律を変えていくゲーム', '現実の法律は変わりません', '読むだけなら登録はいりません']],
+		['困りごとを出す', ['「課題」として書きます', '例：', '「わかる」を押します', '「解決策」を書きます']],
+		['法案を書いて、賛同を集める', [`毎月${d.proposeUntil}日まで`, '登録から7日たってから', '今月の参加者の5%（最低3人）', '「発議」']],
+		['質問して、法案をよくする', [`毎月${d.deliberation}日〜${d.discussUntil}日`, '「質疑」', '修正案を出せます']],
+		['投票して決める', [`毎月${d.vote}日〜月末`, '3本まで', '前の月までに登録して', '賛成が反対より多ければ可決', '20%、最低10人', 'IF法律になります']]
+	];
+	await page.setExtraHTTPHeaders(at('2030-05-10'));
+	for (const [i, [title, words]] of expected.entries()) {
+		await page.goto(PATHS[i]);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+		for (const w of words) await expect(page.locator('main'), PATHS[i]).toContainText(w);
+	}
+	await page.goto(PATHS[1]);
+	await expect(page.getByRole('link', { name: '課題を見る' })).toHaveAttribute('href', '/kadai');
+	await page.goto(PATHS[4]);
 	await expect(page.getByRole('link', { name: '採決を見る' })).toHaveAttribute('href', '/saiketsu');
+	await page.setExtraHTTPHeaders(at('2027-01-10'));
+	await page.goto(PATHS[2]);
+	await expect(page.locator('main')).toContainText('1月は、登録から1日たつと');
+	await page.goto(PATHS[4]);
+	await expect(page.locator('main')).toContainText('1月21日までに登録して');
+});
+
+test('#294 基準2：「この段」のような言い回しを、画面にも読み上げにも使わない', async ({ page }) => {
+	for (const path of [...PATHS, '/houan/kakikata']) {
+		await page.goto(path);
+		const text = await page.locator('main').evaluate((el) => (el as HTMLElement).innerText + [...el.querySelectorAll('[aria-label]')].map((x) => x.getAttribute('aria-label')).join());
+		expect(text, path).not.toMatch(/この段|の段|段へ/);
+	}
+	await page.goto('/asobikata/3');
+	await expect(page.locator('main figure')).toContainText('ステップ3でやること');
+});
+
+test('#294 基準3・4：図の中で横に並ぶ箱は、幅も高さも上の端も同じ。文字を大きくしてもそろい、はみ出さない', async ({ page }) => {
+	for (const path of [...PATHS, '/houan/kakikata', '/yakusoku']) {
+		for (const size of ['', 'xl']) {
+			await page.goto(path);
+			const problems = await page.evaluate((size) => {
+				if (size) document.documentElement.dataset.textSize = size;
+				const out: string[] = [];
+				if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push('横にはみ出す');
+				const groups = document.querySelectorAll('main figure [data-boxes]');
+				for (const group of groups) {
+					const boxes = [...group.querySelectorAll('[data-box]')].map((el) => el.getBoundingClientRect());
+					if (boxes.length < 2) out.push('箱がない');
+					// 縦に並べたとき（スマホ）は、幅だけをそろえる
+					const row = boxes[1].left >= boxes[0].right;
+					for (const b of boxes) {
+						if (Math.abs(b.width - boxes[0].width) > 1) out.push(`幅 ${b.width} と ${boxes[0].width}`);
+						if (row && (Math.abs(b.height - boxes[0].height) > 1 || Math.abs(b.top - boxes[0].top) > 1)) out.push(`高さ ${b.height} と ${boxes[0].height}、上の端 ${b.top} と ${boxes[0].top}`);
+					}
+				}
+				if (!groups.length) out.push('図がない');
+				return out;
+			}, size);
+			expect(problems, `${path} ${size}`).toEqual([]);
+		}
+	}
+	// 矢印と×は、同じ大きさで同じ高さ
+	await page.goto(PATHS[4]);
+	const marks = await page.locator('main figure [data-lane-mark]').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => [r.top, r.width, r.height]));
+	expect(marks).toHaveLength(2);
+	expect(marks[0]).toEqual(marks[1]);
 });
 
 test('基準4：画面に実装用語を出さない', async ({ page }) => {
 	const words = ['diff', '差分', 'マージ', '反映', 'ブランチ', 'リベース', '衝突', 'アクティブ', '橋渡し', '評価スコア', '有効票', '参考票', '確認中', 'OGP', '内部ID'];
-	for (const path of ['/asobikata', '/asobikata/2', '/asobikata/3']) {
+	for (const path of PATHS) {
 		await page.goto(path);
 		const text = await page.locator('main').innerText();
 		for (const w of words) expect(text, `${path}: ${w}`).not.toContain(w);
 	}
 });
 
-test('基準5：2つめの画面から法案の書き方へ、法案の書き方の冒頭から遊び方へ', async ({ page }) => {
-	await page.goto('/asobikata/2');
+test('基準5：法案の画面から法案の書き方へ、法案の書き方の冒頭から遊び方へ', async ({ page }) => {
+	await page.goto('/asobikata/3');
 	await page.getByRole('link', { name: '法案の書き方を見る' }).click();
 	await expect(page).toHaveURL(/\/houan\/kakikata$/);
 	const back = page.getByRole('link', { name: /はじめての方へ：遊び方/ });
