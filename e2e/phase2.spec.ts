@@ -40,7 +40,7 @@ test('課題を投稿し、わかるを付け、3人の通報で非表示にな�
 	// 1. ログインしていなくても一覧を見られる。書くにはログインが要る
 	await page.goto('/kadai');
 	await expect(page.getByRole('heading', { level: 1, name: '課題', exact: true })).toBeVisible();
-	await page.getByRole('link', { name: '課題を書く' }).click();
+	await page.locator('header').getByRole('link', { name: '課題を書く' }).click();
 	await expect(either(page, 'Googleでログイン')).toBeVisible();
 	await expect(either(page, 'LINEでログイン')).toBeVisible();
 

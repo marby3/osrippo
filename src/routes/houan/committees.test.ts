@@ -2,6 +2,7 @@
 // 画面のテストの D1 は委員会が1つなので、分かれた形はここで描いて見る。1つのときの画面は e2e/iinkai-hitotsu.spec.ts
 import { render } from 'svelte/server';
 import { expect, test, vi } from 'vitest';
+import { sessionAt } from '#lib/domain/session.ts';
 import IinkaiPage from '../iinkai/+page.svelte';
 import KaikiPage from '../kaiki/[kaiki]/+page.svelte';
 import WatashiPage from '../watashi/+page.svelte';
@@ -22,7 +23,7 @@ const html = (page: unknown, data: object, extra: object = {}) =>
 
 test('法案の一覧：分かれていれば、絞り込みと、法案ごとの委員会の名前が出て、タブとページを移っても絞り込みが残る', () => {
 	const row = { id: 7, kind: 'amend', title: '残業を減らす法案', supports: 1, stage: 'draft', committee: 'はたらく・つくる' };
-	const data = { tab: 'shitagaki', page: 1, hasNext: true, counts: { shingi: 0, shitagaki: 1 } };
+	const data = { session: sessionAt(Date.UTC(2030, 4, 3), null), tab: 'shitagaki', page: 1, hasNext: true, counts: { shingi: 0, shitagaki: 1 } };
 	const body = html(ListPage, { ...data, rows: [row], committees: THREE.map(({ id, name }) => ({ id, name })), committee: 2 });
 	expect(body).toContain('aria-label="委員会で絞り込む"');
 	expect(body).toMatch(/<a href="\/houan\?tab=shitagaki&amp;iinkai=2" aria-current="page"[^>]*>はたらく・つくる委員会<\/a>/);

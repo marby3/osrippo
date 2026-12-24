@@ -54,6 +54,12 @@ const jaTime = (ms: number) => {
 const sessionPoint = (s: Session, ms: number, withDay: boolean) =>
 	s.month === null ? jaTime(ms) : withDay ? jaDay(ms) : jaDay(ms).replace(/（.）$/, '');
 
+/** 期間の最後の日。at は次の期間の始まり（0時）なので、その前の日。開発用の分の会期は時刻のまま */
+const lastDay = (s: Session, at: number) => sessionPoint(s, s.month === null ? at : at - 1, false);
+
+/** 会期の段の名前 */
+const STAGE_NAMES = { proposal: '発議', deliberation: '質疑と修正', vote: '採決' } as const;
+
 /** "2027-05" → "2027年5月の会期"（開発用の短い会期の番号は、そのまま） */
 const sessionOfKey = (key: string) => (/^\d{4}-\d{2}$/.test(key) ? `${jaMonth(key)}の会期` : key);
 
@@ -373,7 +379,7 @@ export const ja = {
 	/** 会期（Issue #44。画面の案 SpHome・PcHome） */
 	session: {
 		name: (s: Session) => (s.month === null ? `${jaTime(s.startsAt)}からの会期` : `${s.month}月の会期`),
-		stages: { proposal: '発議', deliberation: '質疑と修正', vote: '採決' },
+		stages: STAGE_NAMES,
 		now: 'いまは',
 		week: (week: number) => `（${week}週目）`,
 		progress: '会期の進み具合',
@@ -388,6 +394,87 @@ export const ja = {
 					: ['次の会期は', sessionPoint(s, s.endsAt, true), 'から'],
 		/** PC の 2:1:1 の区切り */
 		segments: (s: Session) => ['1〜2週 発議', '3週 質疑・修正', `4週 採決（${sessionPoint(s, s.voteAt, false)}から）`]
+	},
+	/** いまの期間と、いまできること（Issue #295）。日付は会期の決まりの値から作る */
+	period: {
+		label: 'いまできること',
+		now: (s: Session) => {
+			const end = { proposal: s.deliberationAt, deliberation: s.voteAt, vote: s.endsAt }[s.stage];
+			return `いまは${STAGE_NAMES[s.stage]}の期間です（${lastDay(s, end)}まで）`;
+		},
+		/** 期間ごとにできること。「課題を書く」「課題に解決策を書く」は、どの期間でもできる */
+		todo: {
+			proposal: [
+				{ href: '/houan/kaku', label: '法案を書く' },
+				{ href: '/houan?tab=shitagaki', label: 'よいと思う法案に賛同する' },
+				{ href: '/kadai/kaku', label: '課題を書く' },
+				{ href: '/kadai', label: '課題に「わかる」を押す・解決策を書く' }
+			],
+			deliberation: [
+				{ href: '/houan', label: '審議中の法案に質問する・修正案を出す' },
+				{ href: '/kadai/kaku', label: '課題を書く' },
+				{ href: '/kadai', label: '課題に「わかる」を押す・解決策を書く' },
+				{ href: '/houan?tab=shitagaki', label: '法案の下書きに賛同する' }
+			],
+			vote: [
+				{ href: '/saiketsu', label: '割り当て法案に投票する' },
+				{ href: '/kadai/kaku', label: '課題を書く' },
+				{ href: '/kadai', label: '課題に「わかる」を押す・解決策を書く' },
+				{ href: '/houan?tab=shitagaki', label: '法案の下書きに賛同する' }
+			]
+		},
+		/** 議員にできるのは、質疑の期間の質問だけ（docs/spec/158.md の 3） */
+		legislatorTodo: { proposal: [], deliberation: [{ href: '/houan', label: '審議中の法案に質問する' }], vote: [] },
+		/** 発議の期間のほかで出す */
+		drafts: 'いま発議した法案は、次の会期で審議します。',
+		/** 質疑・修正案のタブ。s はその法案を審議する会期 */
+		window: (kind: 'question' | 'amendment', s: Session, ended: boolean) =>
+			ended
+				? `この法案の${kind === 'question' ? '質疑' : '修正案'}の受け付けは、${lastDay(s, s.voteAt)}で終わりました。`
+				: `この法案に${kind === 'question' ? '質疑を書ける' : '修正案を出せる'}のは、${sessionPoint(s, s.deliberationAt, false)}から${lastDay(s, s.voteAt)}までです。`
+	},
+	/** サンプルの課題・法案・採決（Issue #295）。1つの話でつなぐ。変える法律は実在しないもの */
+	sample: {
+		badge: 'サンプル',
+		notice: '書き方と見え方の例です。実際の投稿ではありません。',
+		pageTitle: (title: string) => `サンプル：${title}｜オープンソース立法府`,
+		order: 'サンプルの順番',
+		steps: {
+			issue: { href: '/kadai/sample', label: '課題のサンプル' },
+			bill: { href: '/houan/sample', label: '法案のサンプル' },
+			vote: { href: '/saiketsu/sample', label: '採決のサンプル' }
+		},
+		entry: { issue: '課題のサンプルを見る', bill: '法案のサンプルを見る', vote: '採決のサンプルで投票を試す' },
+		issue: {
+			title: 'ネットの定期購入をやめたいのに、電話がつながらない',
+			affected: 'ネットで定期購入を申し込んだ人。とくに、平日の昼に電話をかけられない人。',
+			example:
+				'初回だけ安い化粧品をネットで申し込んだら、毎月届く定期購入でした。やめるには電話が必要ですが、受け付けは平日の昼だけで、何度かけてもつながりません。そのあいだに次の商品が届き、代金がかかりました。',
+			supportNote: '実際の課題では、ここに「わかる」のボタンが出ます。同じことで困っていたら押します。',
+			solution: 'ネットで申し込めるものは、ネットでもやめられるようにする。',
+			solutionNote: '解決策は、だれでもふつうの文章で書けます。法案は、解決策をもとに書きます。'
+		},
+		bill: {
+			title: 'サンプル定期購入法の一部を改正する法案',
+			summary: ['いまは、定期購入をやめるには電話が必要です。', '申し込んだときと同じ方法でも、やめられるようにします。', 'お店が準備できるように、6か月後から始めます。'],
+			changesHeading: '変更点',
+			changesNote: 'サンプル定期購入法は、このサンプルのために作った架空の法律です。「−」と取り消し線が削除、「＋」と下線が追加です。',
+			changes: [
+				{
+					heading: 'サンプル定期購入法 第5条（書きかえ）',
+					parts: [{ value: '定期購入の解約は、電話' }, { value: 'により', removed: true }, { value: '又は申込みと同じ方法により、', added: true }, { value: '申し出ることができる。' }]
+				},
+				{ heading: '附則（新しく追加）', parts: [{ value: 'この法律は、公布の日から起算して六月を経過した日から施行する。', added: true }] }
+			],
+			sideEffects: '小さなお店には、やめる手続きの画面を作る費用がかかります。',
+			next: '実際の法案では、賛同が集まると発議できます。そのあと、質疑と修正をへて、採決に進みます。'
+		},
+		vote: {
+			lead: '採決の期間になると、くじで選ばれた法案に投票します。ここでは、投票のしかたを試せます。',
+			submit: '投票を試す',
+			done: (choice: string) => `「${choice}」を選びました。サンプルなので、票は数えません。`,
+			note: '実際の採決では、票の数は締切まで誰にも見えません。結果は、月が変わると出ます。'
+		}
 	},
 	/** はじめての方へ：遊び方（Issue #131）。中学生でも読める言葉で。日付は会期の決まりの値から渡す */
 	asobikata: {

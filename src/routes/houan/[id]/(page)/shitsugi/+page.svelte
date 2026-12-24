@@ -3,6 +3,7 @@
 	// 法案の質疑のタブ（SpBillQA・PcBillQA）。スマホは 考え → 絞り込み → カード → 質疑を書く、PC はカードの右に考えと質疑を書く。
 	// 同じものを2つ描かず、1つの要素を CSS の格子で動かす
 	import { enhance } from '$app/forms';
+	import WindowNote from '#lib/components/WindowNote.svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
@@ -152,6 +153,7 @@
 
 	<div class="list">
 		{#if goneNotice}<p role="status" class="gone">{goneNotice}</p>{/if}
+		{#if data.closedWindow}<WindowNote kind="question" closed={data.closedWindow} />{/if}
 		<nav class="filters" aria-label={ja.post.filters}>
 			<a href={base} aria-current={data.onlyWaiting || data.withRelated ? undefined : 'page'}>{ja.post.all}</a>
 			<a href="{base}?mati=1" aria-current={data.onlyWaiting ? 'page' : undefined}>{ja.post.waitingCount(data.waitingCount)}</a>
