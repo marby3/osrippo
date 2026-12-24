@@ -1,6 +1,7 @@
 // 最初の運営を作る SQL（設計書 docs/spec/203.md の13）。DB にはつながない。流すのは運営者の確認のあと、手で行う
 import { literal } from '../db/seed';
 import { isInviteCode } from '../domain/invites';
+import { checkName } from '../domain/names';
 
 /** ログインできない「事務局」の行。最初の招待コードの作り手にする（invites.created_by は必須のため） */
 export const OFFICE_ID = 'jimukyoku-000000';
@@ -34,7 +35,8 @@ export function codeSql({ code, now }: { code: string; now: number }): OperatorS
 
 /** 2つ目：事務局のコードで登録した、その表示名の人を運営にする。ちょうど1人に決まらないときと、運営がもういるときは、何も変えない */
 export function roleSql({ name }: { name: string }): OperatorSql {
-	if (!/^参加者\d{6}$/.test(name)) throw new Error('表示名は「参加者」と半角の6桁です');
+	const checked = checkName(name);
+	if (!/^参加者\d{6}$/.test(name) && !(checked.ok && checked.value === name)) throw new Error('表示名は「参加者」と半角の6桁か、自分で決めた名前です');
 	const target = `FROM user u JOIN invite_uses x ON x.user_id = u.id JOIN invites i ON i.code = x.code WHERE i.created_by = ${literal(OFFICE_ID)} AND u.name = ${literal(name)}`;
 	return {
 		header: `-- 最初の運営を決める SQL（Issue #203）。流す前に、運営者の確認を取る\n-- 対象の表示名：${name}`,

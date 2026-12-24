@@ -2,6 +2,7 @@
 import { sql } from 'drizzle-orm';
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { CHANGES } from '../domain/law/history';
+import type { NameResetReason, NameSource } from '../domain/names';
 import type { SuspensionCase, SuspensionSource } from '../domain/suspensions';
 import type { Heading, Paragraph } from '../domain/law/parse';
 import { REACTIONS } from '../domain/solutions';
@@ -120,8 +121,12 @@ const timestamps = {
 
 export const user = sqliteTable('user', {
 	id: text('id').primaryKey(),
-	/** 表示名（「参加者」＋6桁。一意） */
+	/** 表示名（「参加者」＋6桁か、自分で決めた名前。一意） */
 	name: text('name').notNull().unique(),
+	/** 自分で決めた名前の、比べるための形（domain/names.ts の nameKey。設計書 docs/spec/290.md）。「参加者」＋6桁のあいだは NULL */
+	nameKey: text('name_key').unique(),
+	/** 名前を最後に変えた時刻（運営が戻したときも）。次に変えられるのは30日あと */
+	nameChangedAt: integer('name_changed_at'),
 	/** 提供元ごとの架空のメール（{provider}-{account_id}@users.invalid）。画面に出さない */
 	email: text('email').notNull().unique(),
 	emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
@@ -406,6 +411,8 @@ export const solutionReactions = sqliteTable(
 );
 
 export const SOLUTION_REPORT_REASONS_DB = ['attack', 'spam', 'other', 'none'] as const;
+/** 書いた人の名前が出る投稿（法案、解説、答弁イベントの質問と答弁）の通報の理由（docs/spec/290.md の N） */
+export const NAMED_REPORT_REASONS_DB = ['attack', 'spam', 'name', 'other', 'none'] as const;
 
 /** 解決策の通報（設計書 docs/spec/36.md）。課題の reports とは別の表（課題の一意の索引を変えないため） */
 export const solutionReports = sqliteTable(
@@ -534,13 +541,13 @@ export const billReports = sqliteTable(
 		userId: text('user_id')
 			.notNull()
 			.references(() => user.id),
-		reason: text('reason', { enum: SOLUTION_REPORT_REASONS_DB }).notNull(),
+		reason: text('reason', { enum: NAMED_REPORT_REASONS_DB }).notNull(),
 		note: text('note'),
 		counted: integer('counted', { mode: 'boolean' }).notNull(),
 		rev: integer('rev').notNull(),
 		createdAt: integer('created_at').notNull()
 	},
-	(t) => [unique().on(t.billId, t.userId), index('bill_reports_user').on(t.userId, t.createdAt), check('bill_reports_reason', sql`${t.reason} IN (${inList(SOLUTION_REPORT_REASONS_DB)})`)]
+	(t) => [unique().on(t.billId, t.userId), index('bill_reports_user').on(t.userId, t.createdAt), check('bill_reports_reason', sql`${t.reason} IN (${inList(NAMED_REPORT_REASONS_DB)})`)]
 );
 
 /**
@@ -1565,7 +1572,7 @@ export const commentaryReports = sqliteTable(
 		userId: text('user_id')
 			.notNull()
 			.references(() => user.id),
-		reason: text('reason', { enum: SOLUTION_REPORT_REASONS_DB }).notNull(),
+		reason: text('reason', { enum: NAMED_REPORT_REASONS_DB }).notNull(),
 		note: text('note'),
 		counted: integer('counted', { mode: 'boolean' }).notNull(),
 		createdAt: integer('created_at').notNull()
@@ -1573,7 +1580,7 @@ export const commentaryReports = sqliteTable(
 	(t) => [
 		unique('commentary_reports_once').on(t.commentaryId, t.userId),
 		index('commentary_reports_user').on(t.userId, t.createdAt),
-		check('commentary_reports_reason', sql`${t.reason} IN (${inList(SOLUTION_REPORT_REASONS_DB)})`)
+		check('commentary_reports_reason', sql`${t.reason} IN (${inList(NAMED_REPORT_REASONS_DB)})`)
 	]
 );
 
@@ -1686,7 +1693,7 @@ export const tobenReports = sqliteTable(
 		userId: text('user_id')
 			.notNull()
 			.references(() => user.id),
-		reason: text('reason', { enum: SOLUTION_REPORT_REASONS_DB }).notNull(),
+		reason: text('reason', { enum: NAMED_REPORT_REASONS_DB }).notNull(),
 		note: text('note'),
 		counted: integer('counted', { mode: 'boolean' }).notNull(),
 		createdAt: integer('created_at').notNull()
@@ -1695,7 +1702,7 @@ export const tobenReports = sqliteTable(
 		unique('toben_reports_once').on(t.targetKind, t.targetId, t.userId),
 		index('toben_reports_user').on(t.userId, t.createdAt),
 		check('toben_reports_kind', sql`${t.targetKind} IN ('question', 'answer')`),
-		check('toben_reports_reason', sql`${t.reason} IN (${inList(SOLUTION_REPORT_REASONS_DB)})`)
+		check('toben_reports_reason', sql`${t.reason} IN (${inList(NAMED_REPORT_REASONS_DB)})`)
 	]
 );
 
@@ -1936,6 +1943,49 @@ export const suspensions = sqliteTable(
 		liftNote: text('lift_note')
 	},
 	(t) => [index('suspensions_user').on(t.userId, t.until), index('suspensions_until').on(t.until), check('suspensions_days', sql`${t.days} IN (1, 7, 30, 90)`), check('suspensions_until', sql`${t.until} > ${t.createdAt}`)]
+);
+
+/**
+ * 前の名前（Issue #290。設計書 docs/spec/290.md の I〜K）。運営だけが見て、90日で消す（毎日の処理）。退会でも消す。
+ * 残っているあいだは、ほかの人がその名前を使えない
+ */
+export const userNameLogs = sqliteTable(
+	'user_name_logs',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id),
+		name: text('name').notNull(),
+		/** 比べるための形。「参加者」＋6桁は、そのまま */
+		nameKey: text('name_key').notNull(),
+		/** 運営が戻した名前か（本人も、もう一度は使えない） */
+		reset: integer('reset', { mode: 'boolean' }).notNull(),
+		/** 変えた時刻 */
+		createdAt: integer('created_at').notNull()
+	},
+	(t) => [index('user_name_logs_user').on(t.userId, t.createdAt), index('user_name_logs_key').on(t.nameKey), index('user_name_logs_created').on(t.createdAt)]
+);
+
+/** 運営が名前を「参加者」＋6桁に戻した記録（Issue #290）。名前は入れない。公開するのは件数だけ */
+export const nameResets = sqliteTable(
+	'name_resets',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id),
+		reason: text('reason').$type<NameResetReason>().notNull(),
+		/** 開いた所（法案、解説など） */
+		sourceKind: text('source_kind').$type<NameSource>().notNull(),
+		sourceId: integer('source_id').notNull(),
+		/** 戻した運営。どの画面にも出さない */
+		actorUserId: text('actor_user_id')
+			.notNull()
+			.references(() => user.id),
+		createdAt: integer('created_at').notNull()
+	},
+	(t) => [index('name_resets_user').on(t.userId, t.createdAt)]
 );
 
 /**

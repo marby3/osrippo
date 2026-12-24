@@ -47,11 +47,15 @@ function world(kind: Kind): World {
 	run('UPDATE committees SET created_at = 0');
 	run('UPDATE topics SET created_at = 0');
 	const early = P.startsAt + DAY;
-	const user = (id: string, role: string | null = null) => insert('user', { id, name: id === U ? '参加者123456' : id, email: id === U ? 'google-12345@users.invalid' : `${id}@x`, role, created_at: early - 100 * DAY, updated_at: early });
+	const user = (id: string, role: string | null = null) => insert('user', { id, name: id === U ? 'さくらもち' : id, email: id === U ? 'google-12345@users.invalid' : `${id}@x`, name_key: id === U ? 'さくらもち' : null, name_changed_at: id === U ? early : null, role, created_at: early - 100 * DAY, updated_at: early });
 	user(U);
 	user('author-0001');
 	user('op-000001', 'operator');
 	const voters = Array.from({ length: 10 }, (_, i) => (user(`voter-${i}`), `voter-${i}`));
+	// 前の名前と、運営が戻した記録（Issue #290）
+	insert('user_name_logs', { user_id: U, name: '参加者123456', name_key: '参加者123456', reset: 0, created_at: early });
+	insert('user_name_logs', { user_id: U, name: 'まえのなまえ', name_key: 'まえのなまえ', reset: 1, created_at: early });
+	insert('name_resets', { user_id: U, reason: 'role', source_kind: 'bill', source_id: 1, actor_user_id: U, created_at: early });
 	insert('session', { id: 's1', expires_at: 1, token: 't1', user_agent: 'UA', user_id: U, created_at: 1, updated_at: 1 });
 	insert('account', { id: 'a1', account_id: 'google-12345', provider_id: 'google', user_id: U, created_at: 1, updated_at: 1 });
 	// 課題と解決策
@@ -229,10 +233,10 @@ describe('扱いの一覧', () => {
 			else if (how === 'erase') expect(n(w, column, U), column).toBe(0);
 		}
 		expect(n(w, 'chair_candidates.user_id', U)).toBe(1);
-		expect(all(w, 'SELECT name, email, email_verified, image, role, created_at, updated_at FROM user WHERE id = ?', U)).toEqual([{ name: '退会したユーザー482913', email: 'taikai-d-abc123@users.invalid', email_verified: 0, image: null, role: null, created_at: 0, updated_at: 0 }]);
+		expect(all(w, 'SELECT name, name_key, name_changed_at, email, email_verified, image, role, created_at, updated_at FROM user WHERE id = ?', U)).toEqual([{ name: '退会したユーザー482913', name_key: null, name_changed_at: null, email: 'taikai-d-abc123@users.invalid', email_verified: 0, image: null, role: null, created_at: 0, updated_at: 0 }]);
 		// 控えのほかには、氏名、提供元の番号、表示名、書いた説明、回線のどれも残らない
 		const rest = JSON.stringify(dump(w, tablesOf(w).filter((t) => t !== 'verified_speakers')));
-		for (const secret of ['本名', '前の肩書', '次の肩書', 'google-12345', '参加者123456', '私の書いた文', '本人への文', '運営の文', '解除の文', `ip-${U}`]) expect(rest, secret).not.toContain(secret);
+		for (const secret of ['本名', '前の肩書', '次の肩書', 'google-12345', '参加者123456', 'さくらもち', 'まえのなまえ', '私の書いた文', '本人への文', '運営の文', '解除の文', `ip-${U}`]) expect(rest, secret).not.toContain(secret);
 	});
 });
 
@@ -502,12 +506,12 @@ describe('流し方', () => {
 		expect(all(w, check.sql)).toEqual([{ session_key: W.key, bill_id: 1 }]);
 	});
 
-	test('控えの表がまだない DB では、流す前の確かめに出る', () => {
+	test.each(['verified_speakers', 'user_name_logs'])('控えか、前の名前の表がまだない DB では、流す前の確かめに出る（%s）', (table) => {
 		const w = world(null);
-		const missing = (made: { before: { what: string; sql: string }[] }) => made.before.filter((c) => c.what.includes('0044')).flatMap((c) => all(w, c.sql));
+		const missing = (made: { before: { what: string; sql: string }[] }) => made.before.filter((c) => c.what.includes('マイグレーション')).flatMap((c) => all(w, c.sql));
 		const makes = [() => taikaiSql(input(1)), () => shirabeSql({ user: U, madeAt: FIRST, identity: 'login' })];
 		for (const make of makes) expect(missing(make())).toEqual([]);
-		w.sqlite.exec('DROP TABLE verified_speakers');
+		w.sqlite.exec(`DROP TABLE ${table}`);
 		for (const make of makes) expect(missing(make())).toHaveLength(1);
 	});
 
@@ -656,7 +660,7 @@ describe('流し方', () => {
 		expect(first.header).toMatch(/退会の時刻：2050-05-24 00:00/);
 		expect(first.header).toMatch(/流す期限：2050-05-25 00:00/);
 		expect(taikaiSql(input(2)).header).toMatch(/2回目[\s\S]*流す期限：2050-07-01 00:00/);
-		expect(first.header + first.statements.join()).not.toMatch(/本名|参加者123456/);
+		expect(first.header + first.statements.join()).not.toMatch(/本名|参加者123456|さくらもち|まえのなまえ/);
 		// 2回目に作る行と元の人の対応を、1回目のファイルに残さない
 		expect(first.statements.join() + first.header).not.toContain(ROW2);
 	});
