@@ -157,7 +157,7 @@ export const ja = {
 			{ href: '/kiyaku', name: '利用規約' },
 			{ href: '/privacy', name: 'プライバシーポリシー' }
 		],
-		docsLead: '読む（新しいタブで開きます）：',
+		docsLead: '同意の前に、読んでください（新しいタブで開きます）。',
 		agreeLabel: 'β版のお約束と利用規約、プライバシーポリシーに同意します',
 		agreeRequired: '3つの文書を読んで、チェックを入れてください。',
 		recordsLabel: '票と立場の記録を、プライバシーポリシーの目的に使うことに同意します',

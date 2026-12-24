@@ -10,7 +10,7 @@
 
 <div class="field">
 	<p id="agree-docs" class="docs">
-		{t.docsLead}
+		<span class="lead">{t.docsLead}</span>
 		{#each t.docs as doc (doc.href)}<a href={doc.href} target="_blank" rel="noopener">{doc.name}</a>{/each}
 	</p>
 	<label>
@@ -59,6 +59,11 @@
 		gap: 0 1rem;
 		align-items: center;
 		font-size: var(--font-size-sub);
+	}
+
+	/* 説明は1行目、リンクは2行目に並べる（狭い画面で、リンクの並びが途中で切れないように） */
+	.lead {
+		width: 100%;
 	}
 
 	.docs a {

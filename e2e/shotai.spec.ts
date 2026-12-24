@@ -170,7 +170,7 @@ test('基準2：使えるコードがあるときだけ登録できる。使用�
 	// 入れたものが残り、その欄から直せる。読み直すと消える（共用のブラウザで、次の人に見せない）
 	await expect(second.page.getByLabel(FIELD, { exact: true })).toHaveValue(code);
 	await expect(second.page.getByLabel(FIELD, { exact: true })).toBeFocused();
-	await expect(second.page.getByRole('checkbox')).toBeChecked();
+	for (const box of await second.page.getByRole('checkbox').all()) await expect(box).toBeChecked();
 	expect(await inviteCookie(second.context)).toBeUndefined();
 	await second.page.reload();
 	await expect(second.page.getByLabel(FIELD, { exact: true })).toHaveValue('');
@@ -243,7 +243,7 @@ test('信頼の境界：形の違うコードは Cookie に入れず、400 で�
 	await guest.page.goto(`${REGISTER}&next=%2Fkadai`);
 	await hydrated(guest.page);
 	await guest.page.getByLabel(FIELD, { exact: true }).fill('ABCDEFGHJKLMN');
-	await guest.page.getByLabel('β版のお約束と利用規約、プライバシーポリシーに同意します').check();
+	for (const box of await guest.page.getByRole('checkbox').all()) await box.check();
 	await guest.page.getByRole('button', { name: 'Googleで登録する' }).click();
 	const reason = guest.page.getByRole('alert').filter({ hasText: REASON });
 	await expect(reason).toBeVisible();
@@ -252,7 +252,7 @@ test('信頼の境界：形の違うコードは Cookie に入れず、400 で�
 	// 入れたものと行き先が残り、その欄から直せる
 	await expect(after).toHaveValue('ABCDEFGHJKLMN');
 	await expect(after).toBeFocused();
-	await expect(guest.page.getByRole('checkbox')).toBeChecked();
+	for (const box of await guest.page.getByRole('checkbox').all()) await expect(box).toBeChecked();
 	await expect(guest.page.getByRole('link', { name: '別の方法でログインする' })).toHaveAttribute('href', '/login?next=%2Fkadai');
 	// 2つの位置は同じ瞬間に測る（別々に測ると、間に文字の読み込みで画面がずれることがある）
 	const gap = await after.evaluate((el) => document.getElementById('invite-error')!.getBoundingClientRect().top - el.getBoundingClientRect().bottom);
