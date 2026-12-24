@@ -27,8 +27,10 @@ export const parseVoteChoice = (raw: unknown): VoteChoice | null => ((VOTE_CHOIC
 /** ほかの法案のページの1ページの件数 */
 export const VOTE_PAGE_SIZE = 50;
 
+export const QUORUM_PERCENT = 20;
+export const QUORUM_MIN = 10;
 /** 定足数：今月の参加者の 20% を切り上げ、最低10人。割合は小数を使わず整数で計算する */
-export const quorumRequirement = (participants: number) => Math.max(10, Math.ceil((participants * 20) / 100));
+export const quorumRequirement = (participants: number) => Math.max(QUORUM_MIN, Math.ceil((participants * QUORUM_PERCENT) / 100));
 
 /** 可決の判定。votes は有効票の数。棄権は定足数に数え、賛否の比べには入れない */
 export function billOutcome({ yes, no, abstain }: VoteCounts, required: number): BillOutcome {

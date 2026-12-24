@@ -9,11 +9,11 @@
 </script>
 
 <Figure label={t.label}>
-	<div class="kinds">
+	<div class="kinds" data-boxes>
 		{#each t.items as k (k.kind)}
 			<div class="kind">
 				<span class="title"><FigureIcon name={k.kind} />{k.title}</span>
-				<div class="paper" class:repealed={k.kind === 'repeal'} class:enacted={k.kind === 'enact'}>
+				<div class="paper" data-box class:repealed={k.kind === 'repeal'} class:enacted={k.kind === 'enact'}>
 					<!-- 廃止は法令名ごと削除、制定は法令名ごと追加 -->
 					{#if k.kind === 'repeal'}<del class="heading">{t.del}{k.heading}</del>
 					{:else if k.kind === 'enact'}<ins class="heading">{t.ins}{k.heading}</ins>
@@ -31,15 +31,16 @@
 <style>
 	.kinds {
 		display: grid;
+		grid-template-rows: repeat(3, auto);
 		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0.5rem;
+		gap: 0.375rem 0.5rem;
 	}
 
+	/* 紙の上の端と高さを、3つでそろえる */
 	.kind {
-		display: flex;
-		flex-direction: column;
-		gap: 0.375rem;
-		align-items: stretch;
+		display: grid;
+		grid-row: span 3;
+		grid-template-rows: subgrid;
 		min-width: 0;
 		text-align: center;
 	}
@@ -60,6 +61,7 @@
 		flex-direction: column;
 		gap: 0.25rem;
 		align-items: flex-start;
+		box-sizing: border-box;
 		padding: 0.5rem;
 		border: 1px solid var(--color-input-border);
 		border-radius: var(--radius-s) var(--radius-l) var(--radius-s) var(--radius-s);
