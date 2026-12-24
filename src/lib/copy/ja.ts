@@ -67,7 +67,7 @@ const BILL_TAB_NAMES = { shingi: '審議中', shitagaki: '下書き', owari: '�
 const changeNumber = (n: number) => `${n}. `;
 const changeOp = (op: string) => ` ・ ${op}`;
 
-/** β版のお約束の項目。1人1アカウントの項目だけ、招待コードが要るあいだと一般公開からで違う */
+/** β版のお約束の項目。1人1アカウントの項目だけ、招待コードが要るあいだと要らないあいだで違う */
 const yakusokuItems = (account: string) => [
 	'このサービスは、国会・政府とは関係のない非公式のゲームです。IF世界の法律は架空のものです。',
 	'β版です。予告なく仕様を変えたり、データを消したりすることがあります。',
@@ -97,7 +97,7 @@ export const ja = {
 		footerLink: 'β版のお約束',
 		lead: 'オープンソース立法府はβ版です。参加する前に、次のお約束を読んでください。',
 		items: yakusokuItems('1人1アカウントです。招待コードを人に譲ったり、売ったりしないでください。'),
-		/** 一般公開から（Issue #235）。招待コードの一文を外しただけなので、お約束の版は上げない */
+		/** 招待コードが要らないあいだ（Issue #274）。招待コードの一文を外しただけなので、お約束の版は上げない */
 		itemsOpen: yakusokuItems('1人1アカウントです。'),
 		/** ログインしていて、いまの版に同意していない人 */
 		ask: '書き込む前に、このお約束への同意をお願いします。',
@@ -526,7 +526,7 @@ export const ja = {
 				{ icon: 'login', title: `${loginServices(line)}のボタンで登録` }
 			] as const
 		}),
-		/** 一般公開から（招待コードが要らない。Issue #235） */
+		/** 招待コードが要らないあいだ（Issue #274） */
 		signupOpen: (line: boolean) => ({
 			label: `図：はじめての方の登録は2つの手順です。1、β版のお約束を読んで、チェックを入れる。2、${loginServices(line)}のボタンで登録する。`,
 			steps: [
@@ -542,7 +542,7 @@ export const ja = {
 				{ icon: 'open', title: 'CC BY 4.0', caption: '投稿は公開されます' },
 				{ icon: 'person', title: '1人1アカウント', caption: '招待コードは譲らない' }
 			] as const,
-			/** 一般公開から（Issue #235） */
+			/** 招待コードが要らないあいだ（Issue #274） */
 			pointsOpen: [
 				{ icon: 'game', title: '非公式のゲーム', caption: '国会・政府とは無関係' },
 				{ icon: 'open', title: 'CC BY 4.0', caption: '投稿は公開されます' },
@@ -1361,7 +1361,7 @@ export const ja = {
 		lead: '課題を書いたり「わかる」を付けたりするには、ログインしてください。読むだけならログインはいりません。',
 		/** アカウントを持っていない人へ（Issue #159） */
 		newcomer: (line: boolean) => `はじめての方は、招待コードを入れて、β版のお約束に同意してから、このボタンで登録してください。お使いの${loginServices(line)}のアカウントで入るので、パスワードはいりません。`,
-		/** 一般公開から（招待コードが要らない。Issue #235） */
+		/** 招待コードが要らないあいだ（Issue #274） */
 		newcomerOpen: (line: boolean) => `はじめての方は、β版のお約束に同意してから、このボタンで登録してください。お使いの${loginServices(line)}のアカウントで入るので、パスワードはいりません。`,
 		google: 'Googleでログイン',
 		line: 'LINEでログイン',
@@ -1988,24 +1988,40 @@ export const ja = {
 		logNext: '前の記録',
 		badges: { legislator: '認証済み議員', expert: (field: string | null) => (field ? `有識者（${field}）` : '有識者') }
 	},
-	/** 運営の画面の招待コード（Issue #199、設計書 docs/spec/199.md 決めたこと5） */
+	/** 運営の画面の招待コード（Issue #199・#274、設計書 docs/spec/274.md） */
 	invite: {
 		heading: '招待コード',
-		lead: '2026年12月31日までは、招待コードを持っている人だけが新しく登録できます。1つのコードで登録できるのは1人だけです。2027年1月1日からは、コードなしで登録できます。',
+		/** いまの決まり（要る・要らない） */
+		now: (required: boolean) => (required ? 'いまは、招待コードを持っている人だけが新しく登録できます。' : 'いまは、だれでも招待コードなしで新しく登録できます。'),
+		switchConfirm: (required: boolean) => (required ? 'コードを持っていない人も登録できるようになることを確かめました' : 'コードを持っていない人は登録できなくなることを確かめました'),
+		switchNote: '切り替えは、すぐに効きます。日時と一緒に、公開の「運営の記録」に残ります。すでに登録した人は変わりません。',
+		switchTo: (required: boolean) => (required ? '招待コードを要るようにする' : '招待コードを要らなくする'),
+		switched: '切り替えました。',
 		count: '作る数（1〜20）',
+		maxUses: '1つのコードで登録できる人数（1〜1000）',
 		create: '招待コードを作る',
 		created: (codes: string[]) => `作りました：${codes.join('、')}`,
 		listHeading: '作った招待コード',
 		empty: 'まだ招待コードはありません',
 		createdAt: (ms: number) => `作った日：${jaDateOf(ms)}`,
-		unused: '使っていない',
-		used: (ms: number) => `使った日：${jaDateOf(ms)}`,
-		revoked: (ms: number) => `取り消した日：${jaDateOf(ms)}`,
-		revoke: '取り消す',
+		uses: (used: number, max: number) => `使った人数：${used}人／${max}人`,
+		usable: '使えます',
+		full: '上限の人数に達しました',
+		revoked: (ms: number) => `止めた日：${jaDateOf(ms)}`,
+		revoke: 'このコードを止める',
+		/** 公開の「運営の記録」 */
+		log: {
+			heading: '招待コードの切り替え',
+			columns: { at: '日時', action: '何をしたか', actor: 'だれが' },
+			actions: (required: boolean) => (required ? '新しい登録に、招待コードを要るようにした' : '新しい登録に、招待コードを要らなくした')
+		},
 		errors: {
 			count: '作る数は1から20までの数で入れてください',
+			maxUses: '登録できる人数は1から1000までの数で入れてください',
 			invalid: '招待コードの形が違います',
-			gone: 'すでに使われたか、取り消されています'
+			gone: '上限の人数に達したか、もう止めてあります',
+			confirm: '確かめたしるしにチェックを入れてください',
+			already: 'すでに切り替わっています。画面を読み直してください'
 		}
 	},
 	unei: {

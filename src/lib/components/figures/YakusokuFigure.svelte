@@ -4,7 +4,7 @@
 	import Figure from './Figure.svelte';
 	import NodeRow from './NodeRow.svelte';
 
-	/** 招待コードが要るあいだか（Issue #235） */
+	/** 招待コードが要るあいだか（Issue #274） */
 	let { invite }: { invite: boolean } = $props();
 	const t = ja.figures.yakusoku;
 </script>

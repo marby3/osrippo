@@ -1,27 +1,28 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
+import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '#lib/copy/ja.ts';
 import { lineLoginOpen, safeNext, signupClosed, type Provider } from '#lib/domain/auth.ts';
 import { AGREEMENT_VERSION, isCurrentAgreement } from '#lib/domain/agreement.ts';
-import { inviteRequired, isInviteCode, normalizeInviteCode } from '#lib/domain/invites.ts';
+import { isInviteCode, normalizeInviteCode } from '#lib/domain/invites.ts';
 import { AGREEMENT_COOKIE, INVITE_COOKIE } from '#lib/server/auth.ts';
-import { allowedCountry, checkTurnstile, clientOf, nowOf } from '#lib/server/client.ts';
+import { allowedCountry, checkTurnstile, clientOf } from '#lib/server/client.ts';
+import { inviteRequired } from '#lib/server/invites.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = (event) => {
-	const { locals, url } = event;
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const next = safeNext(url.searchParams.get('next'), url.origin);
 	// すでにログインしていれば、戻り先へ送る
 	if (locals.user) redirect(303, next);
 	// 提供元から戻ったときの理由（docs/spec/199.md 決めたこと3）。招待コードとお約束（Issue #200）で断ったときだけ別の文
 	const reason = url.searchParams.get('error');
 	const closed = signupClosed(env.SIGNUP_CLOSED);
-	const needsInvite = !closed && inviteRequired(nowOf(event));
+	const needsInvite = !closed && (await inviteRequired(drizzle(env.DB)));
 	return {
 		next,
 		failed: reason === null ? null : reason === 'signup_closed' && closed ? ('closed' as const) : reason === 'invite_required' && needsInvite ? ('invite' as const) : reason === 'agreement_required' ? ('agreement' as const) : ('other' as const),
 		agreementVersion: AGREEMENT_VERSION,
-		/** 招待コードの欄を出すか（一般公開より前だけ。Issue #235） */
+		/** 招待コードの欄を出すか（運営が切り替える。Issue #274） */
 		inviteRequired: needsInvite,
 		/** 新しい登録を止めているか。招待コードと同意の欄も出さない（docs/spec/230.md の4） */
 		signupClosed: closed,
@@ -45,8 +46,8 @@ const signIn =
 			return fail(400, { message: ja.guard.turnstileFailed });
 		}
 		// 招待コード（docs/spec/199.md 決めたこと2）。ここでは形だけ確かめる（使えるかを外から試せないように）。
-		// 一般公開からと、登録を止めているあいだは、前に開いた画面から送られても見ない（Issue #235・#230）
-		const rawInvite = !signupClosed(env.SIGNUP_CLOSED) && inviteRequired(nowOf(event)) ? String(form.get('invite') ?? '') : '';
+		// 要らないあいだと、登録を止めているあいだは、前に開いた画面から送られても見ない（Issue #274・#230）
+		const rawInvite = !signupClosed(env.SIGNUP_CLOSED) && (await inviteRequired(drizzle(env.DB))) ? String(form.get('invite') ?? '') : '';
 		const invite = rawInvite.trim() ? normalizeInviteCode(rawInvite) : null;
 		if (invite !== null && !isInviteCode(invite)) {
 			cookies.delete(INVITE_COOKIE, { path: '/' });

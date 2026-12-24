@@ -103,6 +103,31 @@
 		</table>
 	{/if}
 
+	<!-- 招待コードの切り替え（Issue #274）。コードと、使った人は出さない -->
+	<section aria-labelledby="invite-log-heading">
+		<h2 id="invite-log-heading">{ja.invite.log.heading}</h2>
+		{#if data.inviteLogs.length === 0}
+			<p>{ja.unei.empty}</p>
+		{:else}
+			<table>
+				<thead>
+					<tr>
+						{#each Object.values(ja.invite.log.columns) as column (column)}<th scope="col">{column}</th>{/each}
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.inviteLogs as row (row.id)}
+						<tr>
+							<td data-label={ja.invite.log.columns.at}>{jaDateTimeFull(row.createdAt)}</td>
+							<td data-label={ja.invite.log.columns.action}>{ja.invite.log.actions(row.required)}</td>
+							<td data-label={ja.invite.log.columns.actor}>{ja.unei.actors.operator}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		{/if}
+	</section>
+
 	<h2>{ja.review.logHeading}</h2>
 	<p>{ja.review.logCriteria}</p>
 	{#if data.reviews.length === 0}

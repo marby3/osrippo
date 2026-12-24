@@ -6,21 +6,19 @@ import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '#lib/copy/ja.ts';
 import { AGREEMENT_VERSION, isCurrentAgreement } from '#lib/domain/agreement.ts';
 import { safeNext } from '#lib/domain/auth.ts';
-import { inviteRequired } from '#lib/domain/invites.ts';
 import { agreedAt, recordAgreement } from '#lib/server/agreements.ts';
-import { nowOf } from '#lib/server/client.ts';
+import { inviteRequired } from '#lib/server/invites.ts';
 import { requireUser } from '#lib/server/require-user.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async (event) => {
-	const { locals, url } = event;
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const user = locals.user;
 	return {
 		// 戻り先は、このサイトの中だけ（外への URL はホームにする）
 		next: safeNext(url.searchParams.get('next'), url.origin),
 		version: AGREEMENT_VERSION,
-		/** 招待コードの文を出すか（一般公開より前だけ。Issue #235） */
-		inviteRequired: inviteRequired(nowOf(event)),
+		/** 招待コードの文を出すか（要るあいだだけ。Issue #274） */
+		inviteRequired: await inviteRequired(drizzle(env.DB)),
 		loggedIn: user !== null,
 		agreedAt: user ? await agreedAt(drizzle(env.DB), user.id) : null
 	};

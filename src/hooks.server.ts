@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { displayAttributes, parseDisplay } from '#lib/domain/display.ts';
-import { createAuth, hasSessionCookie } from '#lib/server/auth.ts';
+import { createAuth, hasSessionCookie, withInviteRelease } from '#lib/server/auth.ts';
 import { logFailure, showOriginals } from '#lib/server/log.ts';
 
 // 手元で直すときは、もとの失敗の文も見る
@@ -38,6 +38,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// 表示の設定（Issue #129）。html に属性で入れるので、開いた直後から設定の大きさとふりがなで描く
 	const display = parseDisplay((name) => event.cookies.get(name));
 	event.locals.display = display;
-	if (PUBLIC_AUTH_PATHS.has(event.url.pathname)) return svelteKitHandler({ event, resolve, auth: getAuth(), building });
+	if (PUBLIC_AUTH_PATHS.has(event.url.pathname)) {
+		return withInviteRelease(env, event.locals, () => svelteKitHandler({ event, resolve, auth: getAuth(), building }));
+	}
 	return resolve(event, { transformPageChunk: ({ html }) => html.replace(/<html\b([^>]*)>/, `<html$1 ${displayAttributes(display)}>`) });
 };

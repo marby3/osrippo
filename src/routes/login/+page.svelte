@@ -37,7 +37,7 @@
 	<!-- 並びは上から 説明文 → はじめての方への説明 → ボタン → 確認の枠（Issue #159）。見た目と読み上げの順をそろえる -->
 	<form method="post">
 		<input type="hidden" name="next" value={data.next} />
-		<!-- 招待コード（Issue #199）。すでにアカウントのある人は空のままでよい。一般公開からは出さない（Issue #235） -->
+		<!-- 招待コード（Issue #199）。すでにアカウントのある人は空のままでよい。要らないあいだは出さない（Issue #274） -->
 		{#if data.inviteRequired}
 			<div class="invite">
 				<label for="invite">{ja.login.inviteLabel}</label>

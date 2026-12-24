@@ -14,7 +14,7 @@ declare global {
 			user: Auth['$Infer']['Session']['user'] | null;
 			/** 表示の設定（Cookie から。Issue #129） */
 			display: import('#lib/domain/display.ts').Display;
-			/** この要求の登録で使い切った招待コード（user.create の before が入れ、after が読む。docs/spec/199.md 決めたこと3） */
+			/** この要求の登録で1人分を使った招待コード（user.create の before が入れ、after が消す。残っていれば、登録に失敗したので戻す。docs/spec/274.md 決めたこと2） */
 			invite?: string;
 			/** この要求の登録で同意を確かめたお約束の版（user.create の before が入れ、after が記録する。Issue #200） */
 			agreement?: string;

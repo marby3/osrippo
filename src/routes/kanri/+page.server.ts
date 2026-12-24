@@ -18,8 +18,8 @@ import { changeStatus, mergeIssue, mergePreview, reportedIssues, staffRows } fro
 import { changeSolutionStatus, reportedSolutions, solutionMeta } from '#lib/server/solutions.ts';
 import { canVerify, parseVerification, verificationLastDay } from '#lib/domain/verification.ts';
 import { activeVerificationList, changeVerification, grantVerification } from '#lib/server/verifications.ts';
-import { isInviteCode, normalizeInviteCode, parseInviteCount } from '#lib/domain/invites.ts';
-import { createInvites, inviteList, revokeInvite } from '#lib/server/invites.ts';
+import { isInviteCode, normalizeInviteCode, parseInviteCount, parseInviteMax } from '#lib/domain/invites.ts';
+import { createInvites, inviteList, inviteRequired, revokeInvite, setInviteRequired } from '#lib/server/invites.ts';
 import { parseElection } from '#lib/domain/election.ts';
 import { addElection, electionList, markCandidate, removeElection } from '#lib/server/elections.ts';
 import { changeCommentaryModeration, commentaryStaffAccess, reportedCommentaries } from '#lib/server/commentaries.ts';
@@ -127,8 +127,8 @@ export const load: PageServerLoad = async (event) => {
 		elections: canVerify(staff.role) ? (await electionList(db, now)).map((e) => ({ ...e, started: e.startsAt <= now })) : null,
 		// 止めているアカウント（Issue #231 基準3）。運営だけ。だれかは返さない
 		suspensions: staff.role === 'operator' ? await activeSuspensionList(db, now) : null,
-		// 招待コード（docs/spec/199.md 決めたこと5）。運営だけ。使った人は返さない
-		invites: canVerify(staff.role) ? await inviteList(db) : null
+		// 招待コード（docs/spec/274.md）。運営だけ。使った人は返さない
+		invites: canVerify(staff.role) ? { required: await inviteRequired(db), list: await inviteList(db) } : null
 	};
 };
 
@@ -214,16 +214,31 @@ async function suspensionLift(event: RequestEvent) {
 
 const inviteFail = (status: number, message: string) => fail(status, { message, invite: true as const });
 
-/** 招待コードを作る（docs/spec/199.md 決めたこと5）。運営だけ */
+/** 招待コードを作る（docs/spec/274.md）。運営だけ */
 async function inviteCreate(event: RequestEvent) {
 	const { db, staff } = await verifierOf(event);
 	if (!allowedCountry(clientOf(event).country)) return inviteFail(403, ja.guard.outsideJapan);
-	const count = parseInviteCount(String((await event.request.formData()).get('count') ?? ''));
+	const form = await event.request.formData();
+	const count = parseInviteCount(String(form.get('count') ?? ''));
 	if (count === null) return inviteFail(400, ja.invite.errors.count);
-	return { invite: true as const, created: await createInvites(db, staff.userId, count, nowOf(event)) };
+	const maxUses = parseInviteMax(String(form.get('maxUses') ?? ''));
+	if (maxUses === null) return inviteFail(400, ja.invite.errors.maxUses);
+	return { invite: true as const, created: await createInvites(db, staff.userId, count, maxUses, nowOf(event)) };
 }
 
-/** 使っていない招待コードを取り消す */
+/** 新規登録に招待コードが要るかを切り替える（docs/spec/274.md 決めたこと3）。運営だけ。確かめのチェックを、サーバーでも見る */
+async function inviteSwitch(event: RequestEvent) {
+	const { db, staff } = await verifierOf(event);
+	if (!allowedCountry(clientOf(event).country)) return inviteFail(403, ja.guard.outsideJapan);
+	const form = await event.request.formData();
+	const to = form.get('required');
+	if (to !== '0' && to !== '1') return inviteFail(400, ja.kanri.invalid);
+	if (form.get('confirm') !== '1') return inviteFail(400, ja.invite.errors.confirm);
+	if (!(await setInviteRequired(db, to === '1', staff.userId, nowOf(event)))) return inviteFail(409, ja.invite.errors.already);
+	return { invite: true as const, switched: true };
+}
+
+/** 人数が残っている招待コードを止める */
 async function inviteRevoke(event: RequestEvent) {
 	const { db } = await verifierOf(event);
 	if (!allowedCountry(clientOf(event).country)) return inviteFail(403, ja.guard.outsideJapan);
@@ -464,5 +479,6 @@ export const actions: Actions = {
 	electionRemove,
 	electionCandidate,
 	inviteCreate,
+	inviteSwitch,
 	inviteRevoke
 };

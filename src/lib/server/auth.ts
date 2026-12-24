@@ -10,11 +10,10 @@ import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../db/schema';
 import { accountKey, lineLoginOpen, pickDisplayName, profileToUser, signupClosed, subjectOf, withoutTokens, type Provider } from '../domain/auth';
 import { AGREEMENT_VERSION, isCurrentAgreement } from '../domain/agreement';
-import { inviteRequired, normalizeInviteCode } from '../domain/invites';
+import { normalizeInviteCode } from '../domain/invites';
 import { recordAgreement } from './agreements';
-import { nowOf } from './client';
-import { recordInviteUser, useInvite } from './invites';
-import { logLibrary } from './log';
+import { inviteRequired, recordInviteUser, releaseInvite, useInvite } from './invites';
+import { logFailure, logLibrary } from './log';
 
 /** ログインに要る環境変数（秘密の値は wrangler secret、手元は .dev.vars、画面のテストは --var） */
 export type AuthEnv = {
@@ -133,12 +132,15 @@ export function authOptions(env: AuthEnv) {
 						// β版のお約束への同意（Issue #200）。招待コードより先に確かめる（断ったときにコードを使い切らないように）
 						if (!isCurrentAgreement(event.cookies.get(AGREEMENT_COOKIE))) throw agreementRequired();
 						event.locals.agreement = AGREEMENT_VERSION;
-						// 招待コードを確かめて使い切る（docs/spec/199.md 決めたこと3）。一般公開からは見ない（Issue #235）
-						if (inviteRequired(nowOf(event))) {
-							// Cookie がない・空なら、更新の文を流さずに断る
-							const code = normalizeInviteCode(event.cookies.get(INVITE_COOKIE) ?? '');
-							if (!code || !(await useInvite(plain, code, Date.now()))) throw inviteRefused();
-							// after は Cookie を読み直さず、ここで使い切ったコードに書く
+						// 招待コードが要るか（運営が切り替える。docs/spec/274.md 決めたこと3）。Cookie がない・空なら、ほかの文を流さずに断る
+						const code = (await inviteRequired(plain)) ? normalizeInviteCode(event.cookies.get(INVITE_COOKIE) ?? '') : null;
+						if (code === '') throw inviteRefused();
+						// 表示名は「参加者」＋6桁。重なったら振り直す（docs/spec/23.md 決めたこと1）
+						const name = await pickDisplayName(async (name) => Boolean(await db.query.user.findFirst({ where: eq(schema.user.name, name) })));
+						// 1人分を使うのは最後（このあと失敗したときだけ、withInviteRelease が戻す）
+						if (code !== null) {
+							if (!(await useInvite(plain, code))) throw inviteRefused();
+							// after は Cookie を読み直さず、ここで使ったコードに書く
 							event.locals.invite = code;
 						}
 						return {
@@ -146,16 +148,16 @@ export function authOptions(env: AuthEnv) {
 								...data,
 								// 提供元の画像は保存しない（identityOf でも外しているが、念のためここでも）
 								image: null,
-								// 表示名は「参加者」＋6桁。重なったら振り直す（docs/spec/23.md 決めたこと1）
-								name: await pickDisplayName(async (name) =>
-									Boolean(await db.query.user.findFirst({ where: eq(schema.user.name, name) }))
-								)
+								name
 							}
 						};
 					},
 					after: async (created, ctx) => {
 						const event = currentEvent();
 						if (!event) return;
+						// 利用者の行ができたので、このあと失敗しても人数は戻さない（登録した人がいるのに減ると、上限を超える）
+						const code = event.locals.invite;
+						event.locals.invite = undefined;
 						// 同意した版と日時を記録する（Issue #200）。after は Cookie を読み直さず、before で確かめた版を書く
 						const version = event.locals.agreement;
 						if (version) {
@@ -163,10 +165,8 @@ export function authOptions(env: AuthEnv) {
 							event.locals.agreement = undefined;
 							clearCookie(event, ctx, AGREEMENT_COOKIE);
 						}
-						const code = event.locals.invite;
 						if (!code) return;
-						await recordInviteUser(plain, code, created.id);
-						event.locals.invite = undefined;
+						await recordInviteUser(plain, code, created.id, Date.now());
 						// 使ったコードの Cookie を消す
 						clearCookie(event, ctx, INVITE_COOKIE);
 					}
@@ -184,6 +184,22 @@ export function authOptions(env: AuthEnv) {
 
 export function createAuth(env: AuthEnv) {
 	return betterAuth(authOptions(env));
+}
+
+/**
+ * 新しい登録が起こりうる処理を包む。招待コードを1人分使ったあとで利用者の行を作れなかったら、戻す（docs/spec/274.md 決めたこと2）。
+ * Better Auth には「失敗したとき」の hook がない。戻すのにも失敗したら、使ったままにする（上限は超えない）
+ */
+export async function withInviteRelease<T>(env: AuthEnv, locals: App.Locals, run: () => T | Promise<T>): Promise<T> {
+	try {
+		return await run();
+	} finally {
+		const code = locals.invite;
+		if (code) {
+			locals.invite = undefined;
+			await releaseInvite(drizzle(env.DB), code).catch((e) => logFailure('招待コードの人数を戻せませんでした', e));
+		}
+	}
 }
 
 /** セッションの Cookie があるか（ないときは D1 を引かない） */
