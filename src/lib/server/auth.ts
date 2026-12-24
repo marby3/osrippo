@@ -158,6 +158,12 @@ export function authOptions(env: AuthEnv) {
 						// 利用者の行ができたので、このあと失敗しても人数は戻さない（登録した人がいるのに減ると、上限を超える）
 						const code = event.locals.invite;
 						event.locals.invite = undefined;
+						// どのコードで登録したかを、先に書く（最初の運営を決める SQL が使う。同意の記録に失敗しても残るように）
+						if (code) {
+							await recordInviteUser(plain, code, created.id, Date.now());
+							// 使ったコードの Cookie を消す
+							clearCookie(event, ctx, INVITE_COOKIE);
+						}
 						// 同意した版と日時を記録する（Issue #200）。after は Cookie を読み直さず、before で確かめた版を書く
 						const version = event.locals.agreement;
 						if (version) {
@@ -165,10 +171,6 @@ export function authOptions(env: AuthEnv) {
 							event.locals.agreement = undefined;
 							clearCookie(event, ctx, AGREEMENT_COOKIE);
 						}
-						if (!code) return;
-						await recordInviteUser(plain, code, created.id, Date.now());
-						// 使ったコードの Cookie を消す
-						clearCookie(event, ctx, INVITE_COOKIE);
 					}
 				}
 			},

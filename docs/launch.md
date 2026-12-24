@@ -127,6 +127,8 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
    pnpm build && npx wrangler deploy --env staging
    ```
 
+   - **順番は、マイグレーション → デプロイ。あいだをあけずに、続けて流す**。前の Worker は新しい招待コードの表を読めないので、あいだの新しい登録は失敗する（ログインと閲覧は変わらない。#274）。利用者が入ったあとの本番でも同じ
+   - 招待コードの使った記録が残ったことを見る：`migrations apply` の前に `SELECT count(used_at) AS tsukatta, count(used_by) AS hito FROM invites`、あとに `SELECT (SELECT sum(used_count) FROM invites) AS tsukatta, (SELECT count(*) FROM invite_uses) AS hito` を `--command` で流し、2つの数が同じこと
 3. **成功**：全部に ✅。トリガーが7つ。ステージングの `/toiawase` が開く
 4. **失敗したとき**：当たらなかったファイルの名前と、出た文
 

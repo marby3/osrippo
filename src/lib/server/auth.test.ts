@@ -257,6 +257,8 @@ describe('Issue #274：招待コードの人数と、要る・要らないの切
 		quiet.mockRestore();
 		expect(people()).toHaveLength(1);
 		expect(usedCount()).toBe(1);
+		// どのコードで登録したかは、同意の記録より先に書く（最初の運営を決める SQL が使う）
+		expect(rows('SELECT code FROM invite_uses')).toEqual([{ code: CODE }]);
 	});
 
 	test('基準5：要らなくすると同意だけで登録でき、送られたコードは見ない。また要るようにすると断る', async () => {
