@@ -1,6 +1,7 @@
 <script lang="ts">
 	// お約束・利用規約・プライバシーポリシーへの同意と、票と立場の記録への同意の、2つのチェック（Issue #291、設計書 docs/spec/291.md）。
 	// 登録の画面（/touroku）と、お約束の画面（/yakusoku）で使う。文書は別のタブで開き、入れたものを失わないようにする
+	// checked でなく defaultChecked にする：checked だと、画面の準備が終わる前に入れたチェックを、ハイドレーションが初期値に戻してしまう（Issue #290）
 	import { ja } from '#lib/copy/ja.ts';
 
 	type Props = { version: string; agreed: boolean; records: boolean; agreeError: string | null; recordsError: string | null; here?: string };
@@ -20,7 +21,7 @@
 			type="checkbox"
 			name="agree"
 			value={version}
-			checked={agreed}
+			defaultChecked={agreed}
 			aria-describedby={agreeError ? 'agree-docs agree-error' : 'agree-docs'}
 			aria-invalid={agreeError ? 'true' : undefined}
 		/>
@@ -34,7 +35,7 @@
 			type="checkbox"
 			name="records"
 			value={version}
-			checked={records}
+			defaultChecked={records}
 			aria-describedby={recordsError ? 'records-help records-error' : 'records-help'}
 			aria-invalid={recordsError ? 'true' : undefined}
 		/>

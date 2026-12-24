@@ -50,7 +50,7 @@
 						<input
 							id="invite"
 							name="invite"
-							value={form?.invite ?? data.invite}
+							defaultValue={form?.invite ?? data.invite}
 							autocomplete="off"
 							autocapitalize="characters"
 							spellcheck="false"

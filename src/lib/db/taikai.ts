@@ -23,6 +23,7 @@ export const TAIKAI_COLUMNS = {
 	'notification_reads.user_id': 'erase',
 	'bans.user_id': 'erase',
 	'user_verifications.user_id': 'erase',
+	'user_name_logs.user_id': 'erase',
 	'issue_hirotta.user_id': 'erase',
 	'election_candidates.user_id': 'erase',
 	'votes.user_id': 'erase',
@@ -69,6 +70,8 @@ export const TAIKAI_COLUMNS = {
 	'suspensions.user_id': 'keep',
 	'suspensions.actor_user_id': 'keep',
 	'suspensions.lifted_by': 'keep',
+	'name_resets.user_id': 'keep',
+	'name_resets.actor_user_id': 'keep',
 	'user_verification_logs.user_id': 'keep',
 	'user_verification_logs.actor_user_id': 'keep',
 	'issue_hirotta_logs.user_id': 'keep',
@@ -200,8 +203,8 @@ const targetCheck = (v: Who, u: string) => ({
 	sql: `SELECT id, name, role, datetime(created_at / 1000, 'unixepoch', '+9 hours') AS registered FROM user WHERE id = ${u}`
 });
 
-/** 控えの表がないと、1回目の1文目で止まる */
-const tableCheck = { what: '0件であること。あれば、マイグレーション 0044_verified_speakers がまだ当たっていない。当ててから進める', sql: "SELECT 'verified_speakers' AS nai WHERE NOT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'verified_speakers')" };
+/** 控えの表がないと、1回目の1文目で止まる。前の名前の表がないと、途中で止まる */
+const tableCheck = { what: '0件であること。あれば、その表を作るマイグレーション（0044_verified_speakers か 0046_user_names）がまだ当たっていない。当ててから進める', sql: "SELECT t.nai FROM (SELECT 'verified_speakers' AS nai UNION ALL SELECT 'user_name_logs') t WHERE NOT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = t.nai)" };
 
 /** 本人に伝えることを調べる SELECT（docs/taikai.md の3）。sessionKey は、いまの会期 */
 const effectsOf = (v: Who, u: string, now: number) => {
@@ -291,9 +294,11 @@ function firstSteps(v: TaikaiInput, until: number): Step[] {
 		},
 		{
 			// 登録の日時と email_verified は2回目に変える（W）
-			sql: `UPDATE user SET name = ${literal(`${GONE}${v.number}`)}, email = ${literal(`${MARK.started}${v.token}@users.invalid`)}, role = NULL, image = NULL WHERE id = ${u} AND email NOT LIKE 'taikai-%'`,
-			left: { what: '表示名と提供元の番号', sql: `SELECT 1 FROM user WHERE id = ${u} AND (email NOT LIKE 'taikai-%' OR name NOT LIKE '${GONE}%' OR role IS NOT NULL OR image IS NOT NULL)` }
+			sql: `UPDATE user SET name = ${literal(`${GONE}${v.number}`)}, name_key = NULL, name_changed_at = NULL, email = ${literal(`${MARK.started}${v.token}@users.invalid`)}, role = NULL, image = NULL WHERE id = ${u} AND email NOT LIKE 'taikai-%'`,
+			left: { what: '表示名と提供元の番号', sql: `SELECT 1 FROM user WHERE id = ${u} AND (email NOT LIKE 'taikai-%' OR name NOT LIKE '${GONE}%' OR name_key IS NOT NULL OR name_changed_at IS NOT NULL OR role IS NOT NULL OR image IS NOT NULL)` }
 		},
+		// 自分で決めた名前の、前の名前（docs/spec/290.md の S）
+		removal('user_name_logs', '前の名前'),
 		removal('session', 'ログイン'),
 		removal('account', '提供元とのつながり'),
 		{

@@ -41,6 +41,14 @@ export function validateSolutionReport(raw: {
 		| { ok: false };
 }
 
+/** 書いた人の名前が出る投稿（法案、解説、答弁イベントの質問と答弁）の通報の理由（docs/spec/290.md の N） */
+export const NAMED_REPORT_REASONS = ['attack', 'spam', 'name', 'other'] as const;
+export type NamedReportReason = (typeof NAMED_REPORT_REASONS)[number] | 'none';
+
+export function validateNamedReport(raw: { reason: string | null; note: string | null }): { ok: true; value: { reason: NamedReportReason; note: string | null } } | { ok: false } {
+	return validateReport(raw, NAMED_REPORT_REASONS) as { ok: true; value: { reason: NamedReportReason; note: string | null } } | { ok: false };
+}
+
 /** 解決策への運営の操作：解決策の番号、非表示の理由（非表示にするときだけ）、メモ */
 export function validateSolutionAction(
 	raw: { solution: string | null; reason?: string | null; note: string | null },
@@ -52,9 +60,9 @@ export function validateSolutionAction(
 	return { ok: true, value: { solutionId, reason, note } };
 }
 
-/** 自動非表示の数に入れるか：同じ課題がほかにある、と、登録から24時間たっていない人の通報は入れない */
-export const countsTowardHide = (reason: ReportReason, registeredAt: number, now: number) =>
-	reason !== 'duplicate' && now - registeredAt >= DAY;
+/** 自動非表示の数に入れるか：同じ課題がほかにある、と、登録から24時間たっていない人の通報は入れない。名前の問題では、投稿を隠さない（docs/spec/290.md の O） */
+export const countsTowardHide = (reason: ReportReason | NamedReportReason, registeredAt: number, now: number) =>
+	reason !== 'duplicate' && reason !== 'name' && now - registeredAt >= DAY;
 
 /** 運営の操作：課題の番号、非表示の理由（非表示にするときだけ）、統合先の番号（統合するときだけ）、メモ（1〜200字。公開する） */
 export function validateStaffAction(

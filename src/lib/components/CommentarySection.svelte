@@ -4,6 +4,7 @@
 	import { ja, jaDate } from '../copy/ja';
 	import { tokyoDate } from '../domain/law/display';
 	import type { Person } from '../domain/verification';
+	import { NAMED_REPORT_REASONS } from '../domain/reports';
 	import PersonName from './PersonName.svelte';
 	import Turnstile from './Turnstile.svelte';
 
@@ -18,7 +19,6 @@
 		loggedIn: boolean;
 	} = $props();
 
-	const REASONS = ['attack', 'spam', 'other'] as const;
 	let editing = $state(false);
 	let reporting = $state<number | null>(null);
 	let reason = $state('');
@@ -52,7 +52,7 @@
 						<input type="hidden" name="commentary" value={c.id} />
 						<fieldset>
 							<legend>{ja.commentary.reportLegend}</legend>
-							{#each REASONS as r (r)}
+							{#each NAMED_REPORT_REASONS as r (r)}
 								<label><input type="radio" name="reason" value={r} bind:group={reason} />{ja.report.reasons[r]}</label>
 							{/each}
 						</fieldset>
@@ -60,6 +60,7 @@
 							<label for="commentary-report-note-{c.id}">{ja.commentary.reportNote}</label>
 							<textarea id="commentary-report-note-{c.id}" name="note" maxlength="200" rows="2"></textarea>
 						{/if}
+						<p class="note">{ja.report.nameHelp}</p>
 						{#if form && form.reportCommentary === c.id && typeof form.message === 'string'}<p role="alert">{form.message}</p>{/if}
 						<button>{ja.commentary.reportSend}</button>
 					</form>

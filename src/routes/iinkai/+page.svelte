@@ -1,5 +1,6 @@
 <script lang="ts">
 	import LegislatorNote from '#lib/components/LegislatorNote.svelte';
+	import NameResetLink from '#lib/components/NameResetLink.svelte';
 	import PersonName from '#lib/components/PersonName.svelte';
 	// 委員会のページ（docs/spec/77.md 決めたこと7）。画面の案はないので、採決の画面にそろえる。
 	// Turnstile は1つを共有し、立候補、投票、署名のフォームに同じトークンを入れる（1回使うと作り直す）
@@ -86,6 +87,7 @@
 			{#if data.panel.acting}<p class="state">{ja.chair.acting}</p>{:else if data.panel.recalled}<p>{ja.chair.backToOffice}</p>{/if}
 		{/if}
 		{#if data.manage}<p><a href="/kanri">{ja.chair.manage}</a></p>{/if}
+		{#if data.nameStaff !== null}<NameResetLink kind="committee" id={data.nameStaff} />{/if}
 	</section>
 
 	{#if !data.loggedIn}
@@ -155,6 +157,7 @@
 				{#if data.legislator && election.open}<LegislatorNote />{:else if data.blocks?.vote}<p class="sub">{data.blocks.vote === 'ineligible' && data.launch ? ja.chair.blocks.launchIneligible : ja.chair.blocks[data.blocks.vote]}</p>{/if}
 			{/if}
 		{/if}
+		{#if (election.open || election.candidacyOpen) && election.candidates.length}<p class="sub"><a href="/toiawase?shurui=sakujo">{ja.names.candidates}</a></p>{/if}
 		{#if election.launch}<p class="sub">{ja.chair.launch.next}</p>{/if}
 	</section>
 

@@ -125,7 +125,7 @@ test('基準2：登録・投稿・投票の送信先は、Turnstile のトーク
 		// 登録（ログイン）
 		{ what: 'ログイン（Google）', page: guest.page, path: '/login?/google', form: { next: '/' } },
 		{ what: 'ログイン（LINE）', page: guest.page, path: '/login?/line', form: { next: '/' } },
-		{ what: 'はじめての方の登録', page: guest.page, path: '/touroku?p=google', form: { agree: 'beta-3', records: 'beta-3', invite: 'ABCDEFGHJKLM' } },
+		{ what: 'はじめての方の登録', page: guest.page, path: '/touroku?p=google', form: { agree: 'beta-4', records: 'beta-4', invite: 'ABCDEFGHJKLM' } },
 		// 問い合わせの窓口（Issue #231）
 		{ what: '問い合わせ', page: guest.page, path: '/toiawase', form: { kind: 'toiawase', email: 'hito@example.com', target: '', body: `内容 ${tag}` } },
 		// 投稿

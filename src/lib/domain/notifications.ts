@@ -55,7 +55,9 @@ export const NOTIFICATION_KINDS = [
 	'toben_answer_restored',
 	// アカウントの停止（Issue #231 基準3）。target は停止の番号
 	'account_suspended',
-	'account_restored'
+	'account_restored',
+	// 運営が名前を戻した（Issue #290）。target は戻した記録の番号
+	'account_name_reset'
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -64,8 +66,8 @@ export type TimedKind = 'vote_open' | 'election_open' | 'launch_candidacy_open' 
 
 export type NoticeKind = NotificationKind | TimedKind;
 
-/** 異議を送れる知らせ：自分の投稿や法案が非表示になったものと、アカウントが止められたもの（docs/spec/231-b.md の H） */
-export const appealable = (kind: NoticeKind) => kind.endsWith('_hidden') || kind === 'account_suspended';
+/** 異議を送れる知らせ：自分の投稿や法案が非表示になったものと、アカウントが止められたもの（docs/spec/231-b.md の H）、名前が戻されたもの */
+export const appealable = (kind: NoticeKind) => kind.endsWith('_hidden') || kind === 'account_suspended' || kind === 'account_name_reset';
 
 export type NoticeTarget = 'bill' | 'issue' | 'solution' | 'post' | 'amendment' | 'committee' | 'toben' | 'account';
 

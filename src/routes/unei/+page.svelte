@@ -103,6 +103,29 @@
 		</table>
 	{/if}
 
+	<!-- 名前を戻した件数（Issue #290 基準7）。だれのどの名前かは出さない -->
+	<h2>{ja.names.log.heading}</h2>
+	<p>{ja.names.log.lead}</p>
+	{#if data.nameResets.length === 0}
+		<p>{ja.names.log.empty}</p>
+	{:else}
+		<table>
+			<thead>
+				<tr>
+					{#each Object.values(ja.names.log.columns) as column (column)}<th scope="col">{column}</th>{/each}
+				</tr>
+			</thead>
+			<tbody>
+				{#each data.nameResets as row (row.session)}
+					<tr>
+						<td data-label={ja.names.log.columns.session}>{row.session}</td>
+						<td data-label={ja.names.log.columns.count}>{ja.names.log.count(row.count)}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	{/if}
+
 	<!-- 招待コードの切り替え（Issue #274）。コードと、使った人は出さない -->
 	<section aria-labelledby="invite-log-heading">
 		<h2 id="invite-log-heading">{ja.invite.log.heading}</h2>

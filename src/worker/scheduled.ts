@@ -5,10 +5,17 @@ import { sessionAt } from '../lib/domain/session';
 import { sendCronFailure } from '../lib/server/contact';
 import type { BatchDb } from '../lib/server/law';
 import { failureOf, logFailure } from '../lib/server/log';
+import { purgeOldNames } from '../lib/server/names';
 import { runSessionEnd } from '../lib/server/results';
 
 export async function scheduled(controller: ScheduledController, env: Env): Promise<void> {
 	const now = controller.scheduledTime;
+	// 90日たった前の名前を消す（docs/spec/290.md の J）。失敗しても会期の終わりの処理は続け、次の日にまた消す
+	try {
+		await purgeOldNames(drizzle(env.DB), now);
+	} catch (e) {
+		logFailure('前の名前を消せませんでした', e);
+	}
 	try {
 		await runSessionEnd(drizzle(env.DB) as unknown as BatchDb, now);
 	} catch (e) {

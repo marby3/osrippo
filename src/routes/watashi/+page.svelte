@@ -2,9 +2,10 @@
 	// わたしの記録：議員としてのキャラクターシート（Issue #171。SpRecord・PcRecord）。
 	// スマホは1列（カード → 法案 → 修正案 → 立候補 → リンク）、PC は左にカードとリンク、右に法案・修正案・立候補
 	import { hiddenBillMessage, ja } from '#lib/copy/ja.ts';
+	import NameForm from '#lib/components/NameForm.svelte';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 	const c = $derived(data.candidacy);
 	const steps = ja.watashi.candidacy.steps;
 	const stepText = (key: 'registered' | 'post' | 'consecutive' | 'period') =>
@@ -46,6 +47,7 @@
 			<dd>{ja.watashi.registeredMonth(data.registeredAt)}</dd>
 		</dl>
 		{#if data.committee === null}<p class="sub">{ja.watashi.memberHelp}</p>{/if}
+		<NameForm state={data.nameState} closed={data.suspension !== null} {form} />
 	</section>
 
 	<div class="records">

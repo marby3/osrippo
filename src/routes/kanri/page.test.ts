@@ -88,3 +88,33 @@ test('非表示の理由は「選んでください」から始まり、選ぶ�
 		expect(/<option[^>]*>/.exec(s)![0]).toContain('value=""');
 	}
 });
+
+// Issue #290：名前の通報（設計書 docs/spec/290.md の Q）
+test('名前の通報は、1つの種類として数え、行と「名前を戻す」だけを出す。済んだものは折りたたむ', () => {
+	const report = (id: number, work: boolean) => ({ kind: 'bill', id, href: `/houan/${id}`, title: `法案${id}`, count: 2, work });
+	const html = bodyOf({ nameReports: [report(7, true), report(8, false)] });
+	const [, summary] = /<section class="summary[^>]*>(.*?)<\/section>/s.exec(html)!;
+	expect(text(summary)).toMatch(/名前の通報 1件/);
+	expect(html).toContain('id="names-heading"');
+	const [main, rest] = html.split('<details');
+	expect([main.includes('法案7<'), main.includes('法案8<'), rest.includes('法案8<')]).toEqual([true, false, true]);
+	expect(main).toContain('/kanri/namae?kind=bill&amp;id=7');
+	expect(html).not.toMatch(/hideBill|restoreBill|kanri\/teishi/);
+	expect(text(bodyOf({ rows: [issue(1, {})] }))).not.toContain('名前の通報');
+});
+
+test('名前が出る投稿にだけ、運営に「名前を戻す」を出す', () => {
+	const row = { ...issue(1, {}), body: '本文', billId: 1, billTitle: '法案', summary: null, proposed: false, later: [], copies: [], kind: 'question', eventId: 1, eventTitle: '回' };
+	const links = (data: object) => [...bodyOf(data).matchAll(/\/kanri\/namae\?kind=(\w+)/g)].map(([, k]) => k);
+	const data = { rows: [row], bills: [row], commentaries: [row], toben: [row] };
+	expect(links({ ...data, suspensions: [] })).toEqual(['bill', 'commentary', 'toben_question']);
+	expect(links(data)).toEqual([]);
+});
+
+test('認証した名前と同じ名前を、先に付けていた人がいることを、認証の一覧に出す', () => {
+	const v = (userId: string, clash: number | null) => ({ userId, userName: '参加者1', kind: 'expert', name: '佐藤', field: '民法', lastDay: '2050-01-01', clash });
+	const html = bodyOf({ verifications: [v('a', 12), v('b', null)] });
+	const seen = text(html);
+	expect(html.match(/kanri\/namae\?[^"]*/g)).toEqual(['kanri/namae?kind=verification&amp;id=12']);
+	expect(seen.split('先に付けています').length - 1).toBe(1);
+});

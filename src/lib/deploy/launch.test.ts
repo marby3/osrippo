@@ -270,6 +270,17 @@ describe('launch:operator', () => {
 		expect(operators(sqlite)).toEqual(['me']);
 	});
 
+	test('自分で決めた名前の人も、その名前で運営にできる（Issue #290）', async () => {
+		const { sqlite, db } = openMemoryDb();
+		flow(sqlite, codeSql({ code: CODE, now: 1000 }));
+		person(sqlite, 'me', 'さくら');
+		expect(await useInvite(db, CODE)).toBe(true);
+		await recordInviteUser(db, CODE, 'me', 3000);
+		flow(sqlite, roleSql({ name: 'さくら' }));
+		expect(operators(sqlite)).toEqual(['me']);
+		for (const name of ['さくら ', 'Ｔａｒｏ', '運営', "さ'--"]) expect(() => roleSql({ name }), name).toThrow();
+	});
+
 	test('ほかの人が作ったコードで登録した人は、運営にしない', () => {
 		const { sqlite } = openMemoryDb();
 		flow(sqlite, codeSql({ code: CODE, now: 1000 }));

@@ -7,7 +7,7 @@ import { ja } from '../copy/ja';
 import { proposalRequirement } from '../domain/bills';
 import { adjustableWhileSuspended } from '../domain/suspensions';
 import { billWaitUntil } from '../domain/limits';
-import { isHidden, validateSolutionReport } from '../domain/reports';
+import { isHidden, validateNamedReport } from '../domain/reports';
 import { parseIssueId } from '../domain/issues';
 import { hiddenBillRefusal } from './bill-access';
 import { checkBillForm, readBillForm, type BillFormErrors, type BillFormValues } from './bill-form';
@@ -236,7 +236,7 @@ export async function reportBillAction(event: RequestEvent) {
 	const field = (name: string) => (form.has(name) ? String(form.get(name)) : null);
 	const guard = await writeGuard(event, db, user, now, 'report');
 	if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, reportBill: true as const });
-	const checked = validateSolutionReport({ reason: field('reason'), note: field('note') });
+	const checked = validateNamedReport({ reason: field('reason'), note: field('note') });
 	if (!checked.ok) error(400);
 	const result = await reportBill(db, guard.actor, bill.id, checked.value, now, sessionsAt(now).minutes);
 	if (!result.ok) {

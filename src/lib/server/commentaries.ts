@@ -1,8 +1,8 @@
 // 専門家の解説（Issue #152。#147 の決めること19）。通報で見えなくなる条件は質疑・修正案と同じ（HIDE_THRESHOLD、countsTowardHide、関わった人を数えない）
-import { and, asc, count, desc, eq, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { billModerationLogs, bills, commentaryReports, expertCommentaries, user } from '../db/schema';
 import { LIMITS } from '../domain/limits';
-import { countsTowardHide, HIDE_THRESHOLD, isHidden, type HideReason, type IssueStatus, type SolutionReportReason } from '../domain/reports';
+import { countsTowardHide, HIDE_THRESHOLD, isHidden, type HideReason, type IssueStatus, type NamedReportReason } from '../domain/reports';
 import { billIdShown, shownBillTitle } from './bill-visibility';
 import { refuse, type Actor } from './issues';
 import type { BatchDb, Db } from './law';
@@ -94,7 +94,7 @@ export async function commentariesOf(db: Db, billId: number, viewerId: string | 
 }
 
 /** 通報する（質疑と同じ順）。解説がその法案のものか → 自分のもの → 状態 → 2回目 → 上限 → 保存。3件で自動で非表示にする */
-export async function reportCommentary(db: Db, actor: Actor, target: { id: number; billId: number }, value: { reason: SolutionReportReason; note: string | null }, now: number) {
+export async function reportCommentary(db: Db, actor: Actor, target: { id: number; billId: number }, value: { reason: NamedReportReason; note: string | null }, now: number) {
 	const [row] = await db
 		.select({ billId: expertCommentaries.billId, userId: expertCommentaries.userId, status: expertCommentaries.moderationStatus })
 		.from(expertCommentaries)
@@ -154,7 +154,7 @@ export async function commentaryStaffAccess(db: Db, id: number, staff: Staff): P
 
 /** 運営の画面の一覧：通報を受けた解説。自動で非表示が先、その中は最後の通報が新しい順に100件。扱えないもの（自分のもの、関わった法案）は除く */
 export async function reportedCommentaries(db: Db, staff: Staff) {
-	const reasonCount = (r: SolutionReportReason) => sql<number>`coalesce(sum(case when ${commentaryReports.reason} = ${r} then 1 else 0 end), 0)`;
+	const reasonCount = (r: NamedReportReason) => sql<number>`coalesce(sum(case when ${commentaryReports.reason} = ${r} then 1 else 0 end), 0)`;
 	const rows = await db
 		.select({
 			id: expertCommentaries.id,
@@ -172,7 +172,8 @@ export async function reportedCommentaries(db: Db, staff: Staff) {
 		})
 		.from(expertCommentaries)
 		.innerJoin(bills, eq(bills.id, expertCommentaries.billId))
-		.innerJoin(commentaryReports, eq(commentaryReports.commentaryId, expertCommentaries.id))
+		// 名前の通報は、分けて出す（name-staff.ts の nameReports）
+		.innerJoin(commentaryReports, and(eq(commentaryReports.commentaryId, expertCommentaries.id), ne(commentaryReports.reason, 'name')))
 		.where(and(sql`${expertCommentaries.userId} <> ${staff.userId}`, sql`NOT ${involvedSql(staff.userId, staff.role)}`))
 		.groupBy(expertCommentaries.id)
 		.orderBy(desc(sql`${expertCommentaries.moderationStatus} = 'auto_hidden'`), needsWorkFirst(expertCommentaries.moderationStatus, expertCommentaries.moderationChangedAt, commentaryReports.createdAt), desc(sql`max(${commentaryReports.createdAt})`), desc(expertCommentaries.id))

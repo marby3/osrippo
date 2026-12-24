@@ -14,6 +14,7 @@ import { normalizeInviteCode } from '../domain/invites';
 import { recordAgreement } from './agreements';
 import { inviteRequired, recordInviteUser, releaseInvite, useInvite } from './invites';
 import { logFailure, logLibrary } from './log';
+import { nameTaken } from './names';
 
 /** ログインに要る環境変数（秘密の値は wrangler secret、手元は .dev.vars、画面のテストは --var） */
 export type AuthEnv = {
@@ -149,8 +150,8 @@ export function authOptions(env: AuthEnv) {
 						// 招待コードが要るか（運営が切り替える。docs/spec/274.md 決めたこと3）。Cookie がない・空なら、ほかの文を流さずに断る
 						const code = (await inviteRequired(plain)) ? normalizeInviteCode(event.cookies.get(INVITE_COOKIE) ?? '') : null;
 						if (code === '') throw inviteRefused();
-						// 表示名は「参加者」＋6桁。重なったら振り直す（docs/spec/23.md 決めたこと1）
-						const name = await pickDisplayName(async (name) => Boolean(await db.query.user.findFirst({ where: eq(schema.user.name, name) })));
+						// 表示名は「参加者」＋6桁。重なったら振り直す（docs/spec/23.md 決めたこと1）。だれかの前の番号も使わない（docs/spec/290.md の K）
+						const name = await pickDisplayName((name) => nameTaken(plain, name));
 						// 1人分を使うのは最後（このあと失敗したときだけ、withInviteRelease が戻す）
 						if (code !== null) {
 							if (!(await useInvite(plain, code))) throw inviteRefused();

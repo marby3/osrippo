@@ -7,7 +7,7 @@ test.afterEach(async () => {
 	await Promise.all(contexts.splice(0).map((c) => c.close()));
 });
 
-const VERSION = 'beta-3';
+const VERSION = 'beta-4';
 const REGISTER = '/touroku?p=google';
 
 let serial = 0;
@@ -241,7 +241,7 @@ test('信頼の境界：戻り先は外へ出さず、知らない版の同意�
 	const u = await person(browser, p, 'edge', { agreed: false });
 
 	// 知らない版・形の違う版は断り、記録しない
-	for (const version of ['beta-0', 'beta-2', 'BETA-3', ` ${VERSION}`, '', '<script>x</script>']) {
+	for (const version of ['beta-0', 'beta-3', 'BETA-4', ` ${VERSION}`, '', '<script>x</script>']) {
 		const res = await post(u.page, '/yakusoku', { agree: version, records: VERSION, next: '/kadai' });
 		expect(res.status(), version).toBe(400);
 		expect(res.headers()['location'], version).toBeUndefined();
@@ -272,7 +272,7 @@ test('信頼の境界：戻り先は外へ出さず、知らない版の同意�
 	expect(res.headers()['location']).toBe('/login?next=%2Fyakusoku');
 
 	// 登録の画面：同意の欄に版でない値を送っても、同意としない
-	for (const agree of ['on', 'beta-2', '1']) {
+	for (const agree of ['on', 'beta-3', '1']) {
 		const r = await loginPost(guest.page, { invite: 'ABCDEFGHJKLM', agree, records: VERSION });
 		expect(r.status(), agree).toBe(400);
 		expect(await r.text(), agree).toContain(AGREE_REQUIRED);
@@ -340,4 +340,41 @@ test('#291 基準7：フッターは「きまり」と「このサイト」の2�
 		expect(Math.abs(boxes[1].y - boxes[0].y)).toBeLessThan(1);
 	} else expect(boxes[1].y).toBeGreaterThanOrEqual(boxes[0].y + boxes[0].height);
 	expect(await guest.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+/** 画面のスクリプトを止めておき、release で流す（遅い回線や端末で、準備の前に入れた人の形） */
+async function holdScripts(page: Page) {
+	let release = () => {};
+	const gate = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/_app/**/*.js', async (route) => {
+		await gate;
+		await route.continue();
+	});
+	return () => release();
+}
+
+test('#290：画面の準備が終わる前に入れた同意のチェックと招待コードが、準備のあとも残る', async ({ browser }, info) => {
+	const u = await person(browser, info.project.name, 'hayai', { agreed: false });
+	const releaseAgree = await holdScripts(u.page);
+	await u.page.goto('/yakusoku', { waitUntil: 'domcontentloaded' });
+	await u.page.getByLabel(AGREE_LABEL).check();
+	await u.page.getByLabel(RECORDS_LABEL).check();
+	await expect(u.page.locator('body[data-hydrated]')).toHaveCount(0);
+	releaseAgree();
+	await hydrated(u.page);
+	await expect(u.page.getByLabel(AGREE_LABEL)).toBeChecked();
+	await expect(u.page.getByLabel(RECORDS_LABEL)).toBeChecked();
+
+	const guest = await person(browser, info.project.name, 'hayai2', { login: false });
+	const releaseSignup = await holdScripts(guest.page);
+	await guest.page.goto(REGISTER, { waitUntil: 'domcontentloaded' });
+	await guest.page.getByRole('textbox', { name: '招待コード' }).fill('ABCDEFGHJKLM');
+	await guest.page.getByLabel(AGREE_LABEL).check();
+	await guest.page.getByLabel(RECORDS_LABEL).check();
+	await expect(guest.page.locator('body[data-hydrated]')).toHaveCount(0);
+	releaseSignup();
+	await hydrated(guest.page);
+	await expect(guest.page.getByRole('textbox', { name: '招待コード' })).toHaveValue('ABCDEFGHJKLM');
+	await expect(guest.page.getByLabel(AGREE_LABEL)).toBeChecked();
+	await expect(guest.page.getByLabel(RECORDS_LABEL)).toBeChecked();
 });

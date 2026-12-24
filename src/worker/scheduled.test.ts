@@ -1,5 +1,5 @@
 // Issue #203：会期の終わりの処理（Cron）が失敗したら、運営へメールで知らせる（設計書 docs/spec/203.md の14）
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { scheduled } from './scheduled';
 
 afterEach(() => void vi.restoreAllMocks());
@@ -37,4 +37,39 @@ test('メールも送れないとき、宛先がないときも、Cron は元の
 	const shown = log.mock.calls.flat().map(String);
 	expect(shown.filter((l) => l.startsWith('cron:'))).toHaveLength(2);
 	expect(shown.filter((l) => l.startsWith('contact:'))).toEqual([]);
+});
+
+// Issue #290：90日たった前の名前を、毎日の処理で消す（設計書 docs/spec/290.md の J）
+describe('前の名前を消す処理と、会期の終わりの処理は、どちらが失敗しても、もう一方が動く', () => {
+	/** 1つの文だけを失敗させる D1 */
+	const failing = (bad: RegExp, seen: string[]) => {
+		const statement = (sql: string) => {
+			const answer = async () => {
+				seen.push(sql);
+				if (bad.test(sql)) throw new Error('himitsu');
+				return { results: [], success: true, meta: {} };
+			};
+			const s = { bind: () => s, run: answer, all: answer, raw: async () => (await answer()).results, first: async () => null };
+			return s;
+		};
+		return { DB: { prepare: statement, batch: async (list: { all: () => Promise<unknown> }[]) => Promise.all(list.map((s) => s.all())) }, CONTACT_EMAIL: { send: async () => {} }, CONTACT_TO: 'atesaki@example.com' } as unknown as Env;
+	};
+	const PURGE = /delete from "user_name_logs"/i;
+
+	test('消す処理が失敗しても、会期の終わりの処理は動き、記録には種類だけを書く', async () => {
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const seen: string[] = [];
+		await scheduled(at, failing(PURGE, seen)).catch(() => null);
+		expect(seen.some((s) => PURGE.test(s))).toBe(true);
+		expect(seen.some((s) => !PURGE.test(s))).toBe(true);
+		expect(log.mock.calls.flat().map(String).join('\n')).toContain('前の名前を消せませんでした');
+		expect(log.mock.calls.flat().map(String).join('\n')).not.toContain('himitsu');
+	});
+
+	test('会期の終わりの処理が失敗しても、前の名前は消す', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const seen: string[] = [];
+		await expect(scheduled(at, failing(/^select/i, seen))).rejects.toThrow(/会期の終わりの処理/);
+		expect(seen.some((s) => PURGE.test(s))).toBe(true);
+	});
 });

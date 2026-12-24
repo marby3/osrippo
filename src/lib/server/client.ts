@@ -102,7 +102,7 @@ export const suspendedFail = (s: Suspension) => fail(403, { message: ja.suspensi
 /**
  * 何のための書き込みか（設計書 docs/spec/158.md の 2）。participate はゲームに参加する書き込みで、議員は断る。
  * speak は法案の質疑・答弁・補足、read は「読んだ」の記録、report は通報、settle は前にした参加の取り消しと、
- * 提出者・共同提出者としての同意や後始末で、議員もできる（議員になる前の約束を果たせるように）。
+ * 提出者・共同提出者としての同意や後始末で、議員もできる（議員になる前の約束を果たせるように）。自分の名前を変えるのも settle（Issue #290）。
  * legislator は議員だけの書き込み（「拾った」ステータス。Issue #150）で、議員でなければ断る。
  * expert は有識者だけの書き込み（専門家の解説。Issue #152）で、有識者でなければ断り、立候補した選挙の期間中も断る。
  * 選挙期間中の議員は、legislator と speak（質疑・答弁・補足）を断る（Issue #151）。read（「読んだ」の記録）はだれでも通す。
@@ -112,7 +112,7 @@ export type WriteUse = 'participate' | 'speak' | 'read' | 'report' | 'settle' | 
 
 /**
  * 書き込みの前の確かめ：国 → β版のお約束への同意（Issue #200）→ 運営による停止（Issue #231）→ 締め出し（設計書 決めたこと12）→ 議員（docs/spec/158.md）。
- * allowSuspended は、止まっていても通すかもしれない書き込み（割り当ての票と、要調整を直すこと。docs/spec/231-b.md の M）。呼ぶ側が、返した suspension を見て決める
+ * allowSuspended は、止まっていても通すかもしれない書き込み（割り当ての票と、要調整を直すこと。docs/spec/231-b.md の M。番号の名前に戻すこと。docs/spec/290.md の M3）。呼ぶ側が、返した suspension を見て決める
  * 通れば書き込む人（IP はハッシュ）を、通らなければ画面に出す失敗を返す。
  * いまの版のお約束に同意していなければ、失敗を返さず、お約束のページへ 303 で送る（同意すると送った画面に戻る）
  */

@@ -5,7 +5,7 @@ import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '#lib/copy/ja.ts';
 import { checkText, parseIssueId } from '#lib/domain/issues.ts';
 import { billWaitUntil } from '#lib/domain/limits.ts';
-import { validateSolutionReport } from '#lib/domain/reports.ts';
+import { validateNamedReport } from '#lib/domain/reports.ts';
 import { checkTurnstile, nowOf, refusalMessage, writeGuard } from '#lib/server/client.ts';
 import { cancelToben, tobenOf } from '#lib/server/toben.ts';
 import {
@@ -170,7 +170,7 @@ export const actions: Actions = {
 		const keep = { reportKind: kind, reportTarget: targetId };
 		const guard = await writeGuard(event, db, user, now, 'report');
 		if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, ...keep });
-		const checked = validateSolutionReport({ reason: form.has('reason') ? String(form.get('reason')) : null, note: form.has('note') ? String(form.get('note')) : null });
+		const checked = validateNamedReport({ reason: form.has('reason') ? String(form.get('reason')) : null, note: form.has('note') ? String(form.get('note')) : null });
 		if (!checked.ok) return fail(400, { message: ja.kanri.invalid, ...keep });
 		const result = await reportToben(db, guard.actor, { kind, id: targetId, eventId: id }, checked.value, now);
 		if (!result.ok) {
