@@ -26,9 +26,9 @@ const ALLOWED = new RegExp(`^(?:[${KANA}A-Za-z0-9\\u30fc\\u30fb_-]|${HAN})+$`, '
 const LARGE: Record<string, string> = Object.fromEntries([...'ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ'].map((c, i) => [c, [...'あいうえおつやゆよわかけアイウエオツヤユヨワカケ'][i]]));
 const pairsOf = (pairs: string[]): Record<string, string> => Object.fromEntries(pairs.map((pair) => [...pair] as [string, string]));
 /** カタカナ・長音と、形が同じに見える漢字や部首（1文字ずつの対） */
-const KANA_KANJI = ['ロ口', 'カ力', 'ニ二', 'エ工', 'タ夕', 'ハ八', 'ト卜', 'チ千', 'オ才', 'ム厶', 'ノ丿', 'メ乂', 'ミ彡', 'イ亻', 'ヒ匕', 'ヌ又', 'ヨ彐', 'ネ礻', 'ン冫', 'リ刂', '\u30fc一'];
+const KANA_KANJI = ['ロ口', 'ロ囗', 'カ力', 'ニ二', 'エ工', 'タ夕', 'ハ八', 'ト卜', 'チ千', 'オ才', 'ム厶', 'ノ丿', 'メ乂', 'ミ彡', 'イ亻', 'ヒ匕', 'ヌ又', 'ヨ彐', 'ネ礻', 'ン冫', 'リ刂', '\u30fc一'];
 /** 形が同じに見える文字を、漢字と英字にそろえる */
-const LOOKALIKE = pairsOf([...KANA_KANJI, 'ヘへ', 'ベべ', 'ペぺ', 'り刂', '-一', '〇o', '0o', '1l', 'il']);
+const LOOKALIKE = pairsOf([...KANA_KANJI, 'ロ口', '囗口', 'ヘへ', 'ベべ', 'ペぺ', 'り刂', '-一', '〇o', '0o', '1l', 'il']);
 /** 逆に、かなにそろえる（断る言葉の読みと比べるため） */
 const TO_KANA = pairsOf([...KANA_KANJI.map((pair) => [...pair].reverse().join('')), '-\u30fc', 'ゐい', 'ゑえ', 'ヰイ', 'ヱエ']);
 /** 断る言葉に使う漢字の、旧字、簡体字、異体字 */
@@ -99,7 +99,7 @@ export const NAME_RESET_REASONS = ['role', 'impersonation', 'attack', 'privacy',
 export type NameResetReason = (typeof NAME_RESET_REASONS)[number];
 export const parseNameResetReason = (raw: string | null): NameResetReason | null => NAME_RESET_REASONS.find((r) => r === raw) ?? null;
 
-/** 名前が公開で出る所。運営はここから「名前を戻す」を開く。committee は、委員長・理事と、いまの選挙の候補 */
-export const NAME_SOURCES = ['bill', 'commentary', 'toben_question', 'toben_answer', 'committee'] as const;
+/** 名前が公開で出る所。運営はここから「名前を戻す」を開く。committee は、委員長・理事と、いまの選挙の候補。verification は、認証した名前と同じ名前を先に付けていた人（番号は、認証の記録の番号） */
+export const NAME_SOURCES = ['bill', 'commentary', 'toben_question', 'toben_answer', 'committee', 'verification'] as const;
 export type NameSource = (typeof NAME_SOURCES)[number];
 export const parseNameSource = (raw: string | null): NameSource | null => NAME_SOURCES.find((k) => k === raw) ?? null;

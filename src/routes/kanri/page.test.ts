@@ -112,7 +112,9 @@ test('名前が出る投稿にだけ、運営に「名前を戻す」を出す',
 });
 
 test('認証した名前と同じ名前を、先に付けていた人がいることを、認証の一覧に出す', () => {
-	const v = (userId: string, clash: boolean) => ({ userId, userName: '参加者1', kind: 'expert', name: '佐藤', field: '民法', lastDay: '2050-01-01', clash });
-	const seen = text(bodyOf({ verifications: [v('a', true), v('b', false)] }));
+	const v = (userId: string, clash: number | null) => ({ userId, userName: '参加者1', kind: 'expert', name: '佐藤', field: '民法', lastDay: '2050-01-01', clash });
+	const html = bodyOf({ verifications: [v('a', 12), v('b', null)] });
+	const seen = text(html);
+	expect(html.match(/kanri\/namae\?[^"]*/g)).toEqual(['kanri/namae?kind=verification&amp;id=12']);
 	expect(seen.split('先に付けています').length - 1).toBe(1);
 });

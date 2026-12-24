@@ -127,7 +127,7 @@ export const load: PageServerLoad = async (event) => {
 		toben: await reportedToben(db, staff),
 		reviews: await pendingReviews(db, staff.userId, staff.role),
 		// 議員・有識者の認証（設計書 docs/spec/157.md の 3）。運営でなければ一覧も返さない
-		verifications: verified?.map(({ expiresAt, ...v }) => ({ ...v, lastDay: verificationLastDay(expiresAt), clash: clashes.has(v.userId) })) ?? null,
+		verifications: verified?.map(({ expiresAt, ...v }) => ({ ...v, lastDay: verificationLastDay(expiresAt), clash: clashes.get(v.userId) ?? null })) ?? null,
 		// 名前の通報（Issue #290）。名前を戻せる運営だけ
 		nameReports: staff.role === 'operator' ? await nameReports(db, { userId: staff.userId, role: 'operator' }, now) : null,
 		// 選挙期間（Issue #151）。運営だけ

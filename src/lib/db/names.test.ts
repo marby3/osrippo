@@ -104,10 +104,23 @@ describe('変える（基準1・5・6）', () => {
 		for (const [target, name] of [['参加者100009', '山田 太郎'], ['参加者100010', '佐藤花子']]) expect((await grantVerification(db, { target, kind: 'legislator', name, field: null }, 'op', NOW)).ok).toBe(true);
 		expect(nameOf('a')).toBe('山田太郎');
 		const clashes = await clashesWithVerified(db, await activeVerificationList(db, NOW));
-		expect([...clashes]).toEqual(['v']);
+		expect([...clashes.keys()]).toEqual(['v']);
+		// 投稿も役もない人でも、認証の一覧の行から戻せる。記録も知らせも、いつもの道と同じ
+		const id = clashes.get('v')!;
+		expect(await namesAt(db, 'verification', id, OP, NOW)).toMatchObject([{ name: '山田太郎', custom: true }]);
+		expect(await resetName(db, OP, 'verification', id, '参加者100002', 'impersonation', NOW)).toBe(false);
+		expect(await resetName(db, OP, 'verification', id, '山田太郎', 'impersonation', NOW)).toBe(true);
+		expect(nameOf('a')).toMatch(/^参加者/);
+		expect(all('SELECT user_id AS u, source_kind AS k, source_id AS i FROM name_resets')).toEqual([{ u: 'a', k: 'verification', i: id }]);
+		expect(all("SELECT user_id AS u FROM notifications WHERE kind = 'account_name_reset'")).toEqual([{ u: 'a' }]);
+		expect((await clashesWithVerified(db, await activeVerificationList(db, NOW))).size).toBe(0);
+		// 取り消した認証の番号と、ない番号からは、だれも出ない
+		await changeName(db, 'b', '山田太郎山', NOW);
+		await changeVerification(db, 'revoke', 'v', 'op', NOW + 1);
+		for (const bad of [id, 999]) expect(await namesAt(db, 'verification', bad, OP, NOW + 2)).toEqual([]);
 		// 本人が自分の認証した名前を付けていても、ぶつかりとしない
 		await changeName(db, 'x', '佐藤花子', NOW);
-		expect([...(await clashesWithVerified(db, await activeVerificationList(db, NOW)))]).toEqual(['v']);
+		expect((await clashesWithVerified(db, await activeVerificationList(db, NOW))).size).toBe(0);
 	});
 
 	test('退会した人の名前は変わらない', async () => {
@@ -345,6 +358,36 @@ describe('通報（基準8）', () => {
 		expect(await staffWorkCount(db, OP, at)).toBe(3);
 		// 名前を戻せない役職には数えない
 		expect(await staffWorkCount(db, { userId: 'x', role: 'moderator' }, at)).toBe(1);
+	});
+
+	test('名前が何人も出る法案では、そこで1人を戻せば済む。ほかの所で戻しても済まない。戻したあとの通報でまた出る', async () => {
+		for (const [id, name] of [['c', '参加者100003'], ['d', '参加者100004']]) addUser(id, name);
+		const [bill, elsewhere] = [addBill('a'), addBill('a')];
+		run("INSERT INTO bill_cosponsors (bill_id, user_id, status, created_at, accepted_at) VALUES (?, 'b', 'accepted', 1, 1)", bill);
+		await changeName(db, 'a', 'わるい名前', NOW);
+		await changeName(db, 'b', 'ふつうの名前', NOW);
+		const report = (userId: string, at: number) => reportBill(db, { userId, registeredAt: 0, ipHash: 'x' }, bill, { reason: 'name', note: null }, at, null);
+		const work = async (at: number) => [(await nameReports(db, OP, at)).filter((r) => r.work).length, await staffWorkCount(db, OP, at)];
+		await report('c', NOW + 1);
+		expect(await resetName(db, OP, 'bill', elsewhere, 'わるい名前', 'role', NOW + 2)).toBe(true);
+		expect(await work(NOW + 3)).toEqual([1, 1]);
+		expect(await resetName(db, OP, 'bill', bill, 'ふつうの名前', 'role', NOW + 4)).toBe(true);
+		await changeName(db, 'a', 'よい名前', NOW + 31 * DAY);
+		expect(await work(NOW + 31 * DAY)).toEqual([0, 0]);
+		await report('d', NOW + 32 * DAY);
+		expect(await work(NOW + 32 * DAY)).toEqual([1, 1]);
+	});
+
+	test('問題の名前を戻せば、同じ法案のほかの人の名前が残っていても、済む', async () => {
+		addUser('c', '参加者100003');
+		const bill = addBill('a');
+		run("INSERT INTO bill_cosponsors (bill_id, user_id, status, created_at, accepted_at) VALUES (?, 'b', 'accepted', 1, 1)", bill);
+		await changeName(db, 'a', 'わるい名前', NOW);
+		await changeName(db, 'b', 'ふつうの名前', NOW);
+		await reportBill(db, { userId: 'c', registeredAt: 0, ipHash: 'x' }, bill, { reason: 'name', note: null }, NOW + 1, null);
+		await resetName(db, OP, 'bill', bill, 'わるい名前', 'role', NOW + 2);
+		expect((await nameReports(db, OP, NOW + 3)).map((r) => r.work)).toEqual([false]);
+		expect(await staffWorkCount(db, OP, NOW + 3)).toBe(0);
 	});
 
 	test('名前の通報は、戻すか、本人が変えるか、認証した名前になれば、済む。変えたあとの名前がまた通報されれば、また出る', async () => {

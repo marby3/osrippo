@@ -542,7 +542,7 @@
 									{ja.verification.kinds[v.kind]}{v.field ? `（${v.field}）` : ''} ・ {ja.verification.until(v.lastDay)}
 								</p>
 								<p class="account">{ja.verification.account(v.userName)}</p>
-								{#if v.clash}<p><strong>{ja.names.staff.clash}</strong></p>{/if}
+								{#if v.clash !== null}<p><strong>{ja.names.staff.clash}</strong></p><NameResetLink kind="verification" id={v.clash} />{/if}
 								<div class="actions">
 									<form method="post" action="?/verifyRenew" use:enhance>
 										<input type="hidden" name="user" value={v.userId} />

@@ -9,14 +9,14 @@ import { chairStartsAt } from '../domain/launch-chair';
 import type { NameResetReason, NameSource } from '../domain/names';
 import { sessionAt } from '../domain/session';
 import type { BatchDb, Db } from './law';
-import { keepOldName, nameTaken, notWithdrawnUser, oldNamesOf } from './names';
+import { keepOldName, nameTaken, notWithdrawnUser, oldNamesOf, verifiedKeyOf } from './names';
 import { shownBillTitle } from './bill-visibility';
 import { savedBill } from './bills';
 import type { Operator } from './suspension-staff';
 import { activeVerification, personOf, verifiedColumns, verifiedJoin } from './verifications';
 
 /** その所に公開で名前が出ている人の番号 */
-function shownIn(kind: NameSource, id: number | SQL, now: number): SQL {
+function shownIn(kind: Exclude<NameSource, 'verification'>, id: number | SQL, now: number): SQL {
 	switch (kind) {
 		case 'bill':
 			// 提出者、共同提出者、共同起草者
@@ -37,13 +37,18 @@ function shownIn(kind: NameSource, id: number | SQL, now: number): SQL {
 	}
 }
 
+/** 運営が開いた所の人。認証の一覧からのときは、認証した名前と同じ形の名前の人 */
+async function targetsOf(db: Db, kind: NameSource, id: number, now: number): Promise<SQL> {
+	return kind === 'verification' ? sql`SELECT id FROM user WHERE name_key = ${await verifiedKeyOf(db, id, now)}` : shownIn(kind, id, now);
+}
+
 /** 名前が出ている人。自分、退会した人、認証した名前で出ている人は除く */
-const peopleAt = (db: Db, kind: NameSource, id: number, staff: Operator, now: number) =>
+const peopleAt = async (db: Db, kind: NameSource, id: number, staff: Operator, now: number) =>
 	db
 		.select({ id: user.id, name: user.name, key: user.nameKey })
 		.from(user)
 		.leftJoin(userVerifications, and(eq(userVerifications.userId, user.id), activeVerification(now)))
-		.where(and(sql`${user.id} IN (${shownIn(kind, id, now)})`, ne(user.id, staff.userId), isNull(userVerifications.userId), notWithdrawnUser))
+		.where(and(sql`${user.id} IN (${await targetsOf(db, kind, id, now)})`, ne(user.id, staff.userId), isNull(userVerifications.userId), notWithdrawnUser))
 		.orderBy(asc(user.name));
 
 /** 認証した名前で出ている人の、表示する名前。戻すのではなく、認証の画面で扱う（選挙期間中は、公開の画面と同じく名前を出さない） */
@@ -52,21 +57,24 @@ export async function verifiedAt(db: Db, kind: NameSource, id: number, staff: Op
 		.select({ name: user.name, ...verifiedColumns(now) })
 		.from(user)
 		.innerJoin(userVerifications, verifiedJoin(now))
-		.where(and(sql`${user.id} IN (${shownIn(kind, id, now)})`, ne(user.id, staff.userId), notWithdrawnUser))
+		.where(and(sql`${user.id} IN (${await targetsOf(db, kind, id, now)})`, ne(user.id, staff.userId), notWithdrawnUser))
 		.orderBy(asc(userVerifications.displayName));
 	return rows.map(personOf).map((p) => p.verified?.name ?? p.name);
 }
 
-export type NameReport = { kind: Exclude<NameSource, 'committee'>; id: number; href: string; title: string; count: number; work: boolean };
+export type NameReport = { kind: Exclude<NameSource, 'committee' | 'verification'>; id: number; href: string; title: string; count: number; work: boolean };
 
 /**
  * 通報された名前が、まだそのまま出ているか：通報の前に付けた、自分で決めた名前の人が残っている。
- * 運営が戻すか、本人が変えるか戻すか、認証した名前になれば、済んだことになる（通報の行ごとに見る。id は通報の表の列で渡す）
+ * 運営が戻すか、本人が変えるか戻すか、認証した名前になれば、済んだことになる。
+ * 名前が何人も出る所では、どの名前への通報か分からないので、通報のあとにその所で1人でも戻していれば、済みとみなす（docs/spec/290.md の Q）。
+ * （通報の行ごとに見る。id は通報の表の列で渡す）
  */
 const stillShown = (kind: NameReport['kind'], id: SQLiteColumn, reportedAt: SQLiteColumn, staff: Operator, now: number) =>
 	sql`EXISTS (SELECT 1 FROM user WHERE user.id IN (${shownIn(kind, sql`${id}`, now)}) AND user.id <> ${staff.userId} AND ${notWithdrawnUser}
 		AND user.name_key IS NOT NULL AND user.name_changed_at <= ${reportedAt}
-		AND NOT EXISTS (SELECT 1 FROM ${userVerifications} WHERE ${userVerifications.userId} = user.id AND ${activeVerification(now)}))`;
+		AND NOT EXISTS (SELECT 1 FROM ${userVerifications} WHERE ${userVerifications.userId} = user.id AND ${activeVerification(now)}))
+		AND NOT EXISTS (SELECT 1 FROM name_resets r WHERE r.source_kind = ${kind} AND r.source_id = ${id} AND r.created_at >= ${reportedAt})`;
 
 const tobenKind = (kind: 'question' | 'answer') => and(eq(tobenReports.reason, 'name'), eq(tobenReports.targetKind, kind));
 
