@@ -11,7 +11,7 @@ import { billStaffAccess, canModerateBills, changeBillModeration, reportedBills 
 import { staffRoleOf } from '#lib/server/chairs.ts';
 import { allowedCountry, clientOf, nowOf, sessionsAt } from '#lib/server/client.ts';
 import type { BatchDb, Db } from '#lib/server/law.ts';
-import { nameReportsAside } from '#lib/server/name-staff.ts';
+import { nameReports } from '#lib/server/name-staff.ts';
 import { clashesWithVerified } from '#lib/server/names.ts';
 import { decideReview, involvedInBill, pendingReviews } from '#lib/server/results.ts';
 import { issueMeta } from '#lib/server/issues.ts';
@@ -128,8 +128,8 @@ export const load: PageServerLoad = async (event) => {
 		reviews: await pendingReviews(db, staff.userId, staff.role),
 		// 議員・有識者の認証（設計書 docs/spec/157.md の 3）。運営でなければ一覧も返さない
 		verifications: verified?.map(({ expiresAt, ...v }) => ({ ...v, lastDay: verificationLastDay(expiresAt), clash: clashes.has(v.userId) })) ?? null,
-		// 運営が関わった法案の、名前の通報（Issue #290）。運営だけ
-		nameReports: staff.role === 'operator' ? await nameReportsAside(db, { userId: staff.userId, role: 'operator' }) : [],
+		// 名前の通報（Issue #290）。名前を戻せる運営だけ
+		nameReports: staff.role === 'operator' ? await nameReports(db, { userId: staff.userId, role: 'operator' }, now) : null,
 		// 選挙期間（Issue #151）。運営だけ
 		elections: canVerify(staff.role) ? (await electionList(db, now)).map((e) => ({ ...e, started: e.startsAt <= now })) : null,
 		// 止めているアカウント（Issue #231 基準3）。運営だけ。だれかは返さない

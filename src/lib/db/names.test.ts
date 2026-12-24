@@ -10,10 +10,12 @@ import { sessionAt } from '../domain/session';
 import { WITHDRAWN_EMAIL } from '../domain/auth';
 import { reportBill, reportedBills } from '../server/bill-moderation';
 import { reportCommentary } from '../server/commentaries';
+import { staffWorkCount } from '../server/staff-work';
+import { reportToben } from '../server/toben-questions';
 import { LAUNCH_ELECTION } from '../domain/launch-chair';
 import { electionPage } from '../server/chairs';
 import { changeName, clashesWithVerified, dropName, nameStateOf, nameTaken, purgeOldNames } from '../server/names';
-import { nameReportsAside, nameResetCounts, namesAt, resetName, verifiedAt } from '../server/name-staff';
+import { nameReports, nameResetCounts, namesAt, resetName, verifiedAt } from '../server/name-staff';
 import { notificationPage } from '../server/notification-page';
 import { activeVerificationList, changeVerification, grantVerification } from '../server/verifications';
 import { openMemoryDb, type MemoryDb } from './memory';
@@ -308,27 +310,61 @@ describe('通報（基準8）', () => {
 		const bill = addBill('a');
 		const reported = await reportBill(db, { userId: 'b', registeredAt: 0, ipHash: 'x' }, bill, { reason: 'name', note: null }, NOW, null);
 		expect(reported).toEqual({ ok: true, already: false });
-		expect((await reportedBills(db, OP, null))[0]).toMatchObject({ id: bill, name: 1, total: 1, counted: 0 });
-		expect(await nameReportsAside(db, OP)).toEqual([]);
+		// 投稿の通報の一覧には混ぜない（名前を戻しても、投稿を隠すまで残ってしまうため）
+		expect(await reportedBills(db, OP, null)).toEqual([]);
+		await reportBill(db, { userId: 'op', registeredAt: 0, ipHash: 'x' }, bill, { reason: 'spam', note: null }, NOW, null);
+		expect((await reportedBills(db, OP, null))[0]).toMatchObject({ id: bill, total: 1, spam: 1 });
 	});
 
-	test('運営が関わった法案と、その解説でも、名前の通報の行だけは出る。ほかの理由だけなら出ない', async () => {
-		const actor = { userId: 'b', registeredAt: 0, ipHash: 'x' };
-		addUser('c', '参加者100003');
+	test('名前の通報：関わった法案とその解説、答弁イベントでも出る。ほかの理由だけなら出ない。件数はヘッダーと一致する', async () => {
+		const actor = (userId: string) => ({ userId, registeredAt: 0, ipHash: 'x' });
+		for (const [id, name] of [['c', '参加者100003'], ['d', '参加者100004']]) addUser(id, name);
+		for (const [id, name] of [['a', 'なまえエー'], ['c', 'なまえシー'], ['d', 'なまえディー']]) await changeName(db, id, name, NOW);
 		const [named, other, own] = [addBill('a'), addBill('a'), addBill('op')];
 		for (const id of [named, other]) run("INSERT INTO bill_supports (bill_id, rev, user_id, created_at) VALUES (?, 1, 'op', 1)", id);
 		const commentary = run("INSERT INTO expert_commentaries (bill_id, user_id, body, created_at) VALUES (?, 'c', 'x', 1)", named);
 		const mine = run("INSERT INTO expert_commentaries (bill_id, user_id, body, created_at) VALUES (?, 'op', 'x', 1)", named);
-		await reportBill(db, actor, named, { reason: 'name', note: null }, NOW, null);
-		await reportBill(db, actor, other, { reason: 'spam', note: null }, NOW, null);
-		await reportBill(db, actor, own, { reason: 'name', note: null }, NOW, null);
-		for (const id of [commentary, mine]) await reportCommentary(db, actor, { id, billId: named }, { reason: 'name', note: null }, NOW);
-		expect(await reportedBills(db, OP, null)).toEqual([]);
-		expect(await nameReportsAside(db, OP)).toEqual([
-			{ kind: 'bill', id: own, billId: own, title: '法案', count: 1 },
-			{ kind: 'bill', id: named, billId: named, title: '法案', count: 1 },
-			{ kind: 'commentary', id: commentary, billId: named, title: '法案', count: 1 }
-		]);
+		const event = run("INSERT INTO toben_events (user_id, target_kind, target_id, title, starts_at, ends_at, created_at) VALUES ('b', 'bill', ?, '回', 1, 2, 1)", named);
+		const question = run("INSERT INTO toben_questions (event_id, user_id, body, created_at) VALUES (?, 'd', 'q', 1)", event);
+		const at = NOW + 1;
+		await reportBill(db, actor('b'), named, { reason: 'name', note: null }, at, null);
+		await reportBill(db, actor('c'), named, { reason: 'name', note: null }, at, null);
+		await reportBill(db, actor('b'), other, { reason: 'spam', note: null }, at, null);
+		await reportBill(db, actor('b'), own, { reason: 'name', note: null }, at, null);
+		for (const id of [commentary, mine]) await reportCommentary(db, actor('b'), { id, billId: named }, { reason: 'name', note: null }, at);
+		await reportToben(db, actor('b'), { kind: 'question', id: question, eventId: event }, { reason: 'name', note: null }, at);
+		const list = await nameReports(db, OP, at);
+		expect(list).toHaveLength(4);
+		expect(list).toEqual(expect.arrayContaining([
+			{ kind: 'bill', id: named, href: `/houan/${named}`, title: '法案', count: 2, work: true },
+			{ kind: 'commentary', id: commentary, href: `/houan/${named}`, title: '法案', count: 1, work: true },
+			{ kind: 'toben_question', id: question, href: `/toben/${event}`, title: '回', count: 1, work: true },
+			// 自分の名前は戻せないので、対応が要るものに数えない
+			{ kind: 'bill', id: own, href: `/houan/${own}`, title: '法案', count: 1, work: false }
+		]));
+		expect(await staffWorkCount(db, OP, at)).toBe(3);
+		// 名前を戻せない役職には数えない
+		expect(await staffWorkCount(db, { userId: 'x', role: 'moderator' }, at)).toBe(1);
+	});
+
+	test('名前の通報は、戻すか、本人が変えるか、認証した名前になれば、済む。変えたあとの名前がまた通報されれば、また出る', async () => {
+		const bill = addBill('a');
+		const report = (userId: string, at: number) => reportBill(db, { userId, registeredAt: 0, ipHash: 'x' }, bill, { reason: 'name', note: null }, at, null);
+		const work = async (at: number) => [(await nameReports(db, OP, at)).filter((r) => r.work).length, await staffWorkCount(db, OP, at)];
+		await changeName(db, 'a', 'わるい名前', NOW);
+		await report('b', NOW + 1);
+		expect(await work(NOW + 2)).toEqual([1, 1]);
+		await resetName(db, OP, 'bill', bill, 'わるい名前', 'role', NOW + 3);
+		expect(await work(NOW + 4)).toEqual([0, 0]);
+		expect(await nameReports(db, OP, NOW + 4)).toHaveLength(1);
+		const next = NOW + 31 * DAY;
+		await changeName(db, 'a', 'ほかの名前', next);
+		expect(await work(next + 1)).toEqual([0, 0]);
+		addUser('c', '参加者100003');
+		await report('c', next + 1);
+		expect(await work(next + 2)).toEqual([1, 1]);
+		await grantVerification(db, { target: 'ほかの名前', kind: 'expert', name: '本名', field: '民法' }, 'op', next + 2);
+		expect(await work(next + 3)).toEqual([0, 0]);
 	});
 });
 

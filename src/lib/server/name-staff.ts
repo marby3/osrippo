@@ -1,7 +1,8 @@
 // 運営が名前を「参加者」＋6桁に戻す（Issue #290 基準7。設計書 docs/spec/290.md の L・P〜R）。運営（operator）だけで、呼ぶ側が確かめる。
 // 公開で名前が出ている所からだけ開く。名前の出ない投稿からは開けない（だれが書いたかが分かってしまうため）
-import { and, asc, count, desc, eq, isNull, ne, sql, type SQL } from 'drizzle-orm';
-import { billReports, bills, commentaryReports, expertCommentaries, nameResets, notifications, user, userVerifications } from '../db/schema';
+import { and, asc, count, countDistinct, desc, eq, isNull, ne, sql, type SQL } from 'drizzle-orm';
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { billReports, bills, commentaryReports, expertCommentaries, nameResets, notifications, tobenAnswers, tobenEvents, tobenQuestions, tobenReports, user, userVerifications } from '../db/schema';
 import { pickDisplayName } from '../domain/auth';
 import { candidacyOpen, electionOf, electionOpen } from '../domain/chairs';
 import { chairStartsAt } from '../domain/launch-chair';
@@ -11,12 +12,11 @@ import type { BatchDb, Db } from './law';
 import { keepOldName, nameTaken, notWithdrawnUser, oldNamesOf } from './names';
 import { shownBillTitle } from './bill-visibility';
 import { savedBill } from './bills';
-import { involvedSql } from './results';
 import type { Operator } from './suspension-staff';
 import { activeVerification, personOf, verifiedColumns, verifiedJoin } from './verifications';
 
 /** その所に公開で名前が出ている人の番号 */
-function shownIn(kind: NameSource, id: number, now: number): SQL {
+function shownIn(kind: NameSource, id: number | SQL, now: number): SQL {
 	switch (kind) {
 		case 'bill':
 			// 提出者、共同提出者、共同起草者
@@ -57,34 +57,82 @@ export async function verifiedAt(db: Db, kind: NameSource, id: number, staff: Op
 	return rows.map(personOf).map((p) => p.verified?.name ?? p.name);
 }
 
-export type NameReport = { kind: 'bill' | 'commentary'; id: number; billId: number; title: string; count: number };
+export type NameReport = { kind: Exclude<NameSource, 'committee'>; id: number; href: string; title: string; count: number; work: boolean };
 
 /**
- * 「名前に問題がある」の通報のうち、運営が関わった法案とその解説の分（通報の一覧からは除かれる。reportedBills・reportedCommentaries）。
- * 名前を戻すことは法案の中身に関わらないので、行と件数だけを出す（docs/spec/290.md の Q）
+ * 通報された名前が、まだそのまま出ているか：通報の前に付けた、自分で決めた名前の人が残っている。
+ * 運営が戻すか、本人が変えるか戻すか、認証した名前になれば、済んだことになる（通報の行ごとに見る。id は通報の表の列で渡す）
  */
-export async function nameReportsAside(db: Db, staff: Operator): Promise<NameReport[]> {
-	const involved = sql`${involvedSql(staff.userId, staff.role)}`;
-	const [onBills, onCommentaries] = await Promise.all([
+const stillShown = (kind: NameReport['kind'], id: SQLiteColumn, reportedAt: SQLiteColumn, staff: Operator, now: number) =>
+	sql`EXISTS (SELECT 1 FROM user WHERE user.id IN (${shownIn(kind, sql`${id}`, now)}) AND user.id <> ${staff.userId} AND ${notWithdrawnUser}
+		AND user.name_key IS NOT NULL AND user.name_changed_at <= ${reportedAt}
+		AND NOT EXISTS (SELECT 1 FROM ${userVerifications} WHERE ${userVerifications.userId} = user.id AND ${activeVerification(now)}))`;
+
+const tobenKind = (kind: 'question' | 'answer') => and(eq(tobenReports.reason, 'name'), eq(tobenReports.targetKind, kind));
+
+/** 名前の通報で、対応が要るものの件数（ヘッダー。src/lib/server/staff-work.ts）。決まりは nameReports の work と同じ */
+export async function nameWorkCount(db: Db, staff: Operator, now: number): Promise<number> {
+	const rows = await Promise.all([
+		db.select({ n: countDistinct(billReports.billId) }).from(billReports).innerJoin(bills, eq(bills.id, billReports.billId)).where(and(eq(billReports.reason, 'name'), savedBill, stillShown('bill', billReports.billId, billReports.createdAt, staff, now))),
+		db.select({ n: countDistinct(commentaryReports.commentaryId) }).from(commentaryReports).innerJoin(expertCommentaries, eq(expertCommentaries.id, commentaryReports.commentaryId)).where(and(eq(commentaryReports.reason, 'name'), stillShown('commentary', commentaryReports.commentaryId, commentaryReports.createdAt, staff, now))),
+		...(['question', 'answer'] as const).map((kind) =>
+			db.select({ n: countDistinct(tobenReports.targetId) }).from(tobenReports).where(and(tobenKind(kind), stillShown(`toben_${kind}`, tobenReports.targetId, tobenReports.createdAt, staff, now)))
+		)
+	]);
+	return rows.reduce((sum, [row]) => sum + row.n, 0);
+}
+
+/**
+ * 「名前に問題がある」の通報の一覧（docs/spec/290.md の Q）。投稿の通報とは分け、件数と「名前を戻す」だけを出す。
+ * 名前を戻すことは法案の中身に関わらないので、運営が関わった法案の分も出す。種類ごとに、対応が要るものを先に100件
+ */
+export async function nameReports(db: Db, staff: Operator, now: number): Promise<NameReport[]> {
+	const workOf = (kind: NameReport['kind'], id: SQLiteColumn, at: SQLiteColumn) => sql<number>`max(CASE WHEN ${stillShown(kind, id, at, staff, now)} THEN 1 ELSE 0 END)`;
+	const billWork = workOf('bill', billReports.billId, billReports.createdAt);
+	const commentaryWork = workOf('commentary', commentaryReports.commentaryId, commentaryReports.createdAt);
+	const questionWork = workOf('toben_question', tobenReports.targetId, tobenReports.createdAt);
+	const answerWork = workOf('toben_answer', tobenReports.targetId, tobenReports.createdAt);
+	const [onBills, onCommentaries, onQuestions, onAnswers] = await Promise.all([
 		db
-			.select({ id: bills.id, billId: bills.id, title: shownBillTitle, count: count(billReports.id) })
-			.from(bills)
-			.innerJoin(billReports, and(eq(billReports.billId, bills.id), eq(billReports.reason, 'name')))
-			.where(and(savedBill, involved))
+			.select({ id: bills.id, page: bills.id, title: shownBillTitle, count: count(billReports.id), work: billWork })
+			.from(billReports)
+			.innerJoin(bills, eq(bills.id, billReports.billId))
+			.where(and(eq(billReports.reason, 'name'), savedBill))
 			.groupBy(bills.id)
-			.orderBy(desc(bills.id))
+			.orderBy(desc(billWork), desc(bills.id))
 			.limit(100),
 		db
-			.select({ id: expertCommentaries.id, billId: bills.id, title: shownBillTitle, count: count(commentaryReports.id) })
-			.from(expertCommentaries)
+			.select({ id: expertCommentaries.id, page: bills.id, title: shownBillTitle, count: count(commentaryReports.id), work: commentaryWork })
+			.from(commentaryReports)
+			.innerJoin(expertCommentaries, eq(expertCommentaries.id, commentaryReports.commentaryId))
 			.innerJoin(bills, eq(bills.id, expertCommentaries.billId))
-			.innerJoin(commentaryReports, and(eq(commentaryReports.commentaryId, expertCommentaries.id), eq(commentaryReports.reason, 'name')))
-			.where(and(ne(expertCommentaries.userId, staff.userId), involved))
+			.where(and(eq(commentaryReports.reason, 'name'), ne(expertCommentaries.userId, staff.userId)))
 			.groupBy(expertCommentaries.id)
-			.orderBy(desc(expertCommentaries.id))
+			.orderBy(desc(commentaryWork), desc(expertCommentaries.id))
+			.limit(100),
+		db
+			.select({ id: tobenQuestions.id, page: tobenEvents.id, title: tobenEvents.title, count: count(tobenReports.id), work: questionWork })
+			.from(tobenReports)
+			.innerJoin(tobenQuestions, eq(tobenQuestions.id, tobenReports.targetId))
+			.innerJoin(tobenEvents, eq(tobenEvents.id, tobenQuestions.eventId))
+			.where(and(tobenKind('question'), ne(tobenQuestions.userId, staff.userId)))
+			.groupBy(tobenQuestions.id)
+			.orderBy(desc(questionWork), desc(tobenQuestions.id))
+			.limit(100),
+		db
+			.select({ id: tobenAnswers.id, page: tobenEvents.id, title: tobenEvents.title, count: count(tobenReports.id), work: answerWork })
+			.from(tobenReports)
+			.innerJoin(tobenAnswers, eq(tobenAnswers.id, tobenReports.targetId))
+			.innerJoin(tobenQuestions, eq(tobenQuestions.id, tobenAnswers.questionId))
+			.innerJoin(tobenEvents, eq(tobenEvents.id, tobenQuestions.eventId))
+			.where(and(tobenKind('answer'), ne(tobenAnswers.userId, staff.userId)))
+			.groupBy(tobenAnswers.id)
+			.orderBy(desc(answerWork), desc(tobenAnswers.id))
 			.limit(100)
 	]);
-	return [...onBills.map((r) => ({ kind: 'bill' as const, ...r })), ...onCommentaries.map((r) => ({ kind: 'commentary' as const, ...r }))];
+	const view = (kind: NameReport['kind'], path: string, rows: { id: number; page: number; title: string; count: number; work: number }[]) =>
+		rows.map(({ page, work, ...r }): NameReport => ({ kind, ...r, href: `${path}/${page}`, work: Boolean(work) }));
+	return [...view('bill', '/houan', onBills), ...view('commentary', '/houan', onCommentaries), ...view('toben_question', '/toben', onQuestions), ...view('toben_answer', '/toben', onAnswers)];
 }
 
 export type NamedPerson = { name: string; custom: boolean; past: { name: string; at: number; reset: boolean }[] };

@@ -1,5 +1,5 @@
 // 法案の通報と非表示（設計書 docs/spec/231.md の A〜E・Q）。受け取る値の形は呼ぶ側が確かめる。記録はトリガー（bills_moderation_log）が書く
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { billRelations, billReports, bills } from '../db/schema';
 import { billAutoHideOpen } from '../domain/bills';
 import { LIMITS } from '../domain/limits';
@@ -156,14 +156,14 @@ export async function reportedBills(db: Db, staff: Staff, focus: number | null) 
 			counted: countedReports(sql`${billReports}.bill_id`),
 			attack: reasonCount('attack'),
 			spam: reasonCount('spam'),
-			name: reasonCount('name'),
 			other: reasonCount('other'),
 			none: reasonCount('none'),
 			afterRestore: sql<number>`coalesce(sum(case when ${bills.moderationStatus} = 'restored' and ${billReports.createdAt} > ${bills.moderationChangedAt} then 1 else 0 end), 0)`
 		})
 		.from(bills)
-		.leftJoin(billReports, eq(billReports.billId, bills.id))
-		.where(and(savedBill, or(sql`${bills}.id IN (SELECT bill_id FROM bill_reports)`, focus === null ? undefined : eq(bills.id, focus)), sql`NOT ${involvedSql(staff.userId, staff.role)}`))
+		// 名前の通報は、投稿の通報と分けて出す（name-staff.ts の nameReports）
+		.leftJoin(billReports, and(eq(billReports.billId, bills.id), ne(billReports.reason, 'name')))
+		.where(and(savedBill, or(sql`${bills}.id IN (SELECT bill_id FROM bill_reports WHERE reason <> 'name')`, focus === null ? undefined : eq(bills.id, focus)), sql`NOT ${involvedSql(staff.userId, staff.role)}`))
 		.groupBy(bills.id)
 		.orderBy(desc(sql`${bills.id} = ${focus ?? -1}`), desc(sql`${bills.moderationStatus} = 'auto_hidden'`), needsWorkFirst(bills.moderationStatus, bills.moderationChangedAt, billReports.createdAt), desc(sql`max(${billReports.createdAt})`), desc(bills.id))
 		.limit(100);

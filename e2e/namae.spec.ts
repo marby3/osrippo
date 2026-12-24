@@ -160,9 +160,10 @@ test('基準5〜8・11：法案の名前が新しくなり、通報でき、運�
 	}
 	const op = await s.person(at(s.month, 7), 'operator');
 	for (const bad of ['/kanri/namae', '/kanri/namae?kind=issue&id=1', '/kanri/namae?kind=bill&id=x']) expect((await op.page.request.get(bad)).status(), bad).toBe(404);
-	await op.page.goto(`/kanri?bill=${id}`);
-	const row = op.page.locator('article').filter({ has: op.page.locator(`a[href="/houan/${id}"]`) }).first();
-	await expect(row).toContainText('名前に問題がある 1');
+	await op.page.goto('/kanri');
+	const row = op.page.getByRole('region', { name: '名前の通報', exact: true }).locator('article').filter({ has: op.page.locator(`a[href="/houan/${id}"]`) });
+	await expect(row).toContainText('名前に問題がある 1件');
+	await shot(op.page, w, 'kanri-tsuho');
 	await row.getByRole('link', { name: '名前を戻す' }).click();
 	await hydrated(op.page);
 	const person = op.page.getByRole('article', { name });
@@ -172,6 +173,9 @@ test('基準5〜8・11：法案の名前が新しくなり、通報でき、運�
 	await shot(op.page, w, 'kanri-modosu');
 	await person.getByRole('button', { name: '番号の名前に戻す' }).click();
 	await expect(op.page.getByRole('status')).toHaveText('名前を戻しました');
+	// 済んだものは、対応が要るものから外れる
+	await op.page.goto('/kanri');
+	await expect(op.page.locator('details.rest').getByRole('region', { name: /^名前の通報/, includeHidden: true }).locator(`a[href="/houan/${id}"]`)).toHaveCount(1);
 
 	// 本人：知らせ → わたしの記録。ほかの人には、番号の名前だけが出る
 	await author.setNow(at(s.month, 8));

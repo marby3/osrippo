@@ -1,5 +1,5 @@
 // 専門家の解説（Issue #152。#147 の決めること19）。通報で見えなくなる条件は質疑・修正案と同じ（HIDE_THRESHOLD、countsTowardHide、関わった人を数えない）
-import { and, asc, count, desc, eq, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { billModerationLogs, bills, commentaryReports, expertCommentaries, user } from '../db/schema';
 import { LIMITS } from '../domain/limits';
 import { countsTowardHide, HIDE_THRESHOLD, isHidden, type HideReason, type IssueStatus, type NamedReportReason } from '../domain/reports';
@@ -166,14 +166,14 @@ export async function reportedCommentaries(db: Db, staff: Staff) {
 			counted: countedReports(sql`${expertCommentaries}.id`),
 			attack: reasonCount('attack'),
 			spam: reasonCount('spam'),
-			name: reasonCount('name'),
 			other: reasonCount('other'),
 			none: reasonCount('none'),
 			afterRestore: sql<number>`coalesce(sum(case when ${expertCommentaries.moderationStatus} = 'restored' and ${commentaryReports.createdAt} > ${expertCommentaries.moderationChangedAt} then 1 else 0 end), 0)`
 		})
 		.from(expertCommentaries)
 		.innerJoin(bills, eq(bills.id, expertCommentaries.billId))
-		.innerJoin(commentaryReports, eq(commentaryReports.commentaryId, expertCommentaries.id))
+		// 名前の通報は、分けて出す（name-staff.ts の nameReports）
+		.innerJoin(commentaryReports, and(eq(commentaryReports.commentaryId, expertCommentaries.id), ne(commentaryReports.reason, 'name')))
 		.where(and(sql`${expertCommentaries.userId} <> ${staff.userId}`, sql`NOT ${involvedSql(staff.userId, staff.role)}`))
 		.groupBy(expertCommentaries.id)
 		.orderBy(desc(sql`${expertCommentaries.moderationStatus} = 'auto_hidden'`), needsWorkFirst(expertCommentaries.moderationStatus, expertCommentaries.moderationChangedAt, commentaryReports.createdAt), desc(sql`max(${commentaryReports.createdAt})`), desc(expertCommentaries.id))

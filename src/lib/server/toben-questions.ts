@@ -284,7 +284,6 @@ export async function reportedToben(db: Db, staff: Staff) {
 		total: count(tobenReports.id),
 		attack: reasonCount('attack'),
 		spam: reasonCount('spam'),
-		name: reasonCount('name'),
 		other: reasonCount('other'),
 		none: reasonCount('none'),
 		last: sql<number>`max(${tobenReports.createdAt})`,
@@ -304,7 +303,7 @@ export async function reportedToben(db: Db, staff: Staff) {
 			})
 			.from(tobenQuestions)
 			.innerJoin(tobenEvents, eq(tobenEvents.id, tobenQuestions.eventId))
-			.innerJoin(tobenReports, and(eq(tobenReports.targetKind, 'question'), eq(tobenReports.targetId, tobenQuestions.id)))
+			.innerJoin(tobenReports, and(eq(tobenReports.targetKind, 'question'), eq(tobenReports.targetId, tobenQuestions.id), ne(tobenReports.reason, 'name')))
 			.where(ne(tobenQuestions.userId, staff.userId))
 			.groupBy(tobenQuestions.id)
 			.orderBy(needsWorkFirst(tobenQuestions.moderationStatus, tobenQuestions.moderationChangedAt, tobenReports.createdAt), desc(sql`max(${tobenReports.createdAt})`))
@@ -323,7 +322,7 @@ export async function reportedToben(db: Db, staff: Staff) {
 			.from(tobenAnswers)
 			.innerJoin(tobenQuestions, eq(tobenQuestions.id, tobenAnswers.questionId))
 			.innerJoin(tobenEvents, eq(tobenEvents.id, tobenQuestions.eventId))
-			.innerJoin(tobenReports, and(eq(tobenReports.targetKind, 'answer'), eq(tobenReports.targetId, tobenAnswers.id)))
+			.innerJoin(tobenReports, and(eq(tobenReports.targetKind, 'answer'), eq(tobenReports.targetId, tobenAnswers.id), ne(tobenReports.reason, 'name')))
 			.where(ne(tobenAnswers.userId, staff.userId))
 			.groupBy(tobenAnswers.id)
 			.orderBy(needsWorkFirst(tobenAnswers.moderationStatus, tobenAnswers.moderationChangedAt, tobenReports.createdAt), desc(sql`max(${tobenReports.createdAt})`))

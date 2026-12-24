@@ -16,6 +16,7 @@
 	import { ELECTION_NAME_MAX } from '#lib/domain/election.ts';
 	import { INVITE_BATCH_MAX, INVITE_USES_MAX } from '#lib/domain/invites.ts';
 	import { SUSPENSION_NOTE_MAX, type SuspensionSource } from '#lib/domain/suspensions.ts';
+	import NameResetLink from '#lib/components/NameResetLink.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -53,6 +54,9 @@
 	const reviewStays = (r: { involved: boolean; billId: number }) => !r.involved || r.billId === answered('reviewBill');
 	const reviews = $derived({ main: data.reviews.filter(reviewStays), rest: data.reviews.filter((r) => !reviewStays(r)), work: data.reviews.filter((r) => !r.involved).length });
 
+	/** 名前の通報（docs/spec/290.md の Q）。投稿の通報とは分け、運営にだけ出す */
+	const names = $derived({ main: (data.nameReports ?? []).filter((r) => r.work), rest: (data.nameReports ?? []).filter((r) => !r.work), work: (data.nameReports ?? []).filter((r) => r.work).length });
+
 	/** 種類の並び。法案の通報は、扱える人にだけ（docs/spec/231.md の B） */
 	const kinds = $derived([
 		{ key: 'issues', heading: ja.kanri.issuesHeading, list: issues },
@@ -62,7 +66,8 @@
 		{ key: 'posts', heading: ja.kanri.postsHeading, list: posts },
 		{ key: 'amendments', heading: ja.kanri.amendmentsHeading, list: amendments },
 		{ key: 'commentary', heading: ja.commentary.kanriHeading, list: commentaries },
-		{ key: 'toben-reported', heading: ja.toben.questions.kanriHeading, list: toben }
+		{ key: 'toben-reported', heading: ja.toben.questions.kanriHeading, list: toben },
+		...(data.nameReports ? [{ key: 'names', heading: ja.names.staff.reportsHeading, list: names }] : [])
 	]);
 	const work = $derived(kinds.filter((k) => k.list.work > 0));
 	const restCount = $derived(kinds.reduce((sum, k) => sum + k.list.rest.length, 0));
@@ -110,6 +115,7 @@
 		<h5>{ja.kanri.steps.stop}</h5>
 		<p class="hint">{ja.kanri.steps.stopHelp}</p>
 		<p><a href="/kanri/teishi?kind={source}&id={id}">{ja.suspension.staff.link}</a></p>
+		<NameResetLink kind={source} {id} />
 	{/if}
 {/snippet}
 
@@ -307,6 +313,15 @@
 	</article>
 {/snippet}
 
+<!-- 名前の通報。投稿の操作は出さない（運営が関わった法案の分も入るため） -->
+{#snippet nameCard(row: (typeof names.main)[number])}
+	<article>
+		<h4><a href={row.href}>{row.title}</a></h4>
+		<p>{ja.names.staff.sources[row.kind]}・{ja.names.staff.reportCount(row.count)}</p>
+		<NameResetLink kind={row.kind} id={row.id} />
+	</article>
+{/snippet}
+
 <!-- 1つの種類の並び。part は、対応が要るもの（main）か、そのほか（rest） -->
 {#snippet cards(key: string, part: 'main' | 'rest')}
 	{#if key === 'issues'}{#each issues[part] as row (row.id)}{@render issueCard(row)}{/each}
@@ -316,6 +331,7 @@
 	{:else if key === 'posts'}{#each posts[part] as row (row.id)}{@render postCard(row)}{/each}
 	{:else if key === 'amendments'}{#each amendments[part] as row (row.id)}{@render amendmentCard(row)}{/each}
 	{:else if key === 'commentary'}{#each commentaries[part] as row (row.id)}{@render commentaryCard(row)}{/each}
+	{:else if key === 'names'}{#each names[part] as row (`${row.kind}-${row.id}`)}{@render nameCard(row)}{/each}
 	{:else}{#each toben[part] as row (`${row.kind}-${row.id}`)}{@render tobenCard(row)}{/each}{/if}
 {/snippet}
 
@@ -526,6 +542,7 @@
 									{ja.verification.kinds[v.kind]}{v.field ? `（${v.field}）` : ''} ・ {ja.verification.until(v.lastDay)}
 								</p>
 								<p class="account">{ja.verification.account(v.userName)}</p>
+								{#if v.clash}<p><strong>{ja.names.staff.clash}</strong></p>{/if}
 								<div class="actions">
 									<form method="post" action="?/verifyRenew" use:enhance>
 										<input type="hidden" name="user" value={v.userId} />
