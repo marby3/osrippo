@@ -20,7 +20,7 @@ test('コードの形の説明は、入れ始めても消えない文で、欄�
 });
 
 test('欄のない失敗の理由は、開いたときにフォーカスを移せる', () => {
-	const form = { message: ja.guard.turnstileFailed, inviteError: null, agreeError: null, invite: '', agreed: false };
+	const form = { message: ja.guard.turnstileFailed, inviteError: null, agreeError: null, recordsError: null, invite: '', agreed: false, records: false };
 	const closed = { ...register, signupClosed: true, inviteRequired: false, failed: 'closed' };
 	for (const body of [html(Touroku, register, form), html(Touroku, { ...register, failed: 'other' }), html(Touroku, closed), html(Login, login, { message: form.message }), html(Login, { ...login, failed: 'other' })]) {
 		expect(body).toMatch(/<p[^>]*role="alert"[^>]*tabindex="-1"/);

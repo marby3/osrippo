@@ -3,7 +3,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '#lib/copy/ja.ts';
-import { AGREEMENT_VERSION, isCurrentAgreement } from '#lib/domain/agreement.ts';
+import { AGREEMENT_VERSION, isCurrentAgreement, readAgreement } from '#lib/domain/agreement.ts';
 import { lineLoginOpen, parseProvider, safeNext, signupClosed } from '#lib/domain/auth.ts';
 import { isInviteCode, normalizeInviteCode } from '#lib/domain/invites.ts';
 import { AGREEMENT_COOKIE, INVITE_COOKIE } from '#lib/server/auth.ts';
@@ -56,12 +56,12 @@ export const actions: Actions = {
 		const { next, provider } = startOf(url);
 		const form = await request.formData();
 		const raw = String(form.get('invite') ?? '');
-		// チェックの値は、いまの版そのものだけを同意とする
-		const agreed = isCurrentAgreement(form.get('agree'));
+		// 2つのチェックの値は、いまの版そのものだけを同意とする（docs/spec/291.md の2）
+		const { agreed, records } = readAgreement(form);
 		/** 断るときは、入れたものを画面に返し、前に入れた Cookie を残さない */
-		const refuse = (status: number, why: { message?: string; inviteError?: string | null; agreeError?: string | null }) => {
+		const refuse = (status: number, why: { message?: string; inviteError?: string | null; agreeError?: string | null; recordsError?: string | null }) => {
 			forgetSignup(cookies);
-			return fail(status, { message: null, inviteError: null, agreeError: null, ...why, invite: raw.slice(0, 100), agreed });
+			return fail(status, { message: null, inviteError: null, agreeError: null, recordsError: null, ...why, invite: raw.slice(0, 100), agreed, records });
 		};
 		if (signupClosed(env.SIGNUP_CLOSED)) return refuse(403, { message: ja.login.signupClosed });
 		const refused = await refuseSender(event, form);
@@ -70,8 +70,9 @@ export const actions: Actions = {
 		const needsInvite = await inviteRequired(drizzle(env.DB));
 		const invite = normalizeInviteCode(raw);
 		const inviteError = !needsInvite || isInviteCode(invite) ? null : invite ? ja.touroku.inviteInvalid : ja.touroku.inviteMissing;
-		const agreeError = agreed ? null : ja.touroku.agreeRequired;
-		if (inviteError || agreeError) return refuse(400, { inviteError, agreeError });
+		const agreeError = agreed ? null : ja.agreement.agreeRequired;
+		const recordsError = records ? null : ja.agreement.recordsRequired;
+		if (inviteError || agreeError || recordsError) return refuse(400, { inviteError, agreeError, recordsError });
 		forgetSignup(cookies);
 		if (needsInvite) cookies.set(INVITE_COOKIE, invite, CARRY);
 		cookies.set(AGREEMENT_COOKIE, AGREEMENT_VERSION, CARRY);

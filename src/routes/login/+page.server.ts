@@ -4,6 +4,7 @@ import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '#lib/copy/ja.ts';
 import { lineLoginOpen, openProviders, parseProvider, safeNext, signupClosed, type Provider } from '#lib/domain/auth.ts';
+import { afterLoginUrl } from '#lib/server/agreements.ts';
 import { inviteRequired } from '#lib/server/invites.ts';
 import { forgetSignup, goToProvider, refuseSender, signInPath } from '#lib/server/sign-in.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -45,7 +46,8 @@ const signIn =
 		// 前に /touroku で入れた招待コードと同意を残さない。登録のない人は、同意がないので必ず /touroku へ送られる
 		forgetSignup(event.cookies);
 		const next = safeNext(String(form.get('next') ?? ''), event.url.origin);
-		return goToProvider(event, provider, next, signInPath('/login', next, provider));
+		// 登録した人が、前の版にしか同意していなければ、入った直後に同意の画面を出す（docs/spec/291.md の3）
+		return goToProvider(event, provider, afterLoginUrl(next), signInPath('/login', next, provider));
 	};
 
 export const actions: Actions = { google: signIn('google'), line: signIn('line') };

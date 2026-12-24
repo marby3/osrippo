@@ -1,7 +1,11 @@
-// β版のお約束（Issue #200。受入基準と決めたことは Issue #198 の「β版のお約束と同意」の節）。文は copy/ja.ts の yakusoku
+// お約束・利用規約・プライバシーポリシーと、票と立場の記録への同意（Issue #200・#291。設計書 docs/spec/291.md）。
+// 文は copy/ja.ts の yakusoku、copy/kiyaku.ts、copy/privacy.ts
 
-/** いまのお約束の版（beta-2：招待コードの文を変えた。2026-12-24、Issue #275）。文を変えたら版を上げる（上げると、同意のない人として、書き込みの前にもう一度同意してもらう） */
-export const AGREEMENT_VERSION = 'beta-2';
+/** いまの版（beta-3：利用規約とプライバシーポリシーを足した。2026-12-24、Issue #291）。3つの文書で1つ。どれかの文を変えたら上げる（上げると、同意のない人として、もう一度同意してもらう） */
+export const AGREEMENT_VERSION = 'beta-3';
 
 /** 送られた版が、いまの版そのものか（前後の空白や大文字小文字の違いも断る） */
 export const isCurrentAgreement = (version: unknown): boolean => version === AGREEMENT_VERSION;
+
+/** 2つのチェックを読む。値がいまの版そのもののときだけ、入れたとみなす */
+export const readAgreement = (form: FormData) => ({ agreed: isCurrentAgreement(form.get('agree')), records: isCurrentAgreement(form.get('records')) });

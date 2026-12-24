@@ -24,7 +24,7 @@ export function forgetSignup(cookies: Cookies): void {
 	for (const name of [INVITE_COOKIE, AGREEMENT_COOKIE]) if (cookies.get(name) !== undefined) cookies.delete(name, { path: '/' });
 }
 
-/** 提供元の画面へ送る。errorPath は、登録を断ったときや、提供元の画面でやめたときに戻る所（Better Auth が error を付ける） */
+/** 提供元の画面へ送る。next はログインのあとに戻る所、errorPath は、登録を断ったときや、提供元の画面でやめたときに戻る所（Better Auth が error を付ける） */
 export async function goToProvider({ locals, request }: Pick<RequestEvent, 'locals' | 'request'>, provider: Provider, next: string, errorPath: string): Promise<never> {
 	const { url } = await locals.auth().api.signInSocial({
 		body: { provider, callbackURL: next, errorCallbackURL: errorPath, disableRedirect: true },

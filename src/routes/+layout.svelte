@@ -5,8 +5,8 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import LawCard from '#lib/components/LawCard.svelte';
+	import SiteFooter from '#lib/components/SiteFooter.svelte';
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
-	import { ja } from '#lib/copy/ja.ts';
 	import { hidesTabsOnSp } from '#lib/menu.ts';
 	import type { LayoutProps } from './$types';
 
@@ -36,15 +36,7 @@
 
 {@render children()}
 
-<footer>
-	<p>{ja.unofficial}</p>
-	<!-- β版のお約束（Issue #200） -->
-	<p><a href="/yakusoku">{ja.yakusoku.footerLink}</a></p>
-	<!-- 問い合わせの窓口（Issue #231 基準4） -->
-	<p><a href="/toiawase">{ja.contact.footerLink}</a></p>
-	<!-- プログラムの公開先（Issue #232 基準2。AGPL-3.0 の13条） -->
-	<p><a href={ja.program.url} rel="external noopener">{ja.program.footerLink}</a></p>
-</footer>
+<SiteFooter />
 <!-- 本文の「特商法9条」のリンクを押すと出る条のカード（Issue #165）。本文を出すページだけで使う -->
 {#if pageData.lawRefs}<LawCard />{/if}
 <!-- スマホ：下に固定したタブ（タブを隠す画面では、下に留めたボタンの帯）の高さの分を空け、最後の行が隠れないようにする -->
@@ -55,19 +47,6 @@
 {/if}
 
 <style>
-	footer {
-		display: grid;
-		gap: 0.25rem;
-		padding: 1.5rem 1rem;
-		color: var(--color-text-sub);
-		font-size: var(--font-size-sub);
-		text-align: center;
-	}
-
-	footer p {
-		margin: 0;
-	}
-
 	/* 下のタブの高さ（SiteHeader.svelte の nav a の 3.5rem と上の線 3px・区切り 1px）。片方を変えたらもう片方も */
 	.tab-space {
 		height: 3.75rem;

@@ -344,9 +344,9 @@ describe('Issue #275：ログインと、はじめての方の登録', () => {
 	});
 
 	test('基準3：コードの形、同意の抜け、確認の失敗は、提供元へ送らずに断り、入れたものを返す', async () => {
-		expect(await press('google', OPEN, { invite: 'abc' })).toMatchObject({ status: 400, data: { inviteError: ja.touroku.inviteInvalid, agreeError: ja.touroku.agreeRequired, invite: 'abc', agreed: false } });
+		expect(await press('google', OPEN, { invite: 'abc' })).toMatchObject({ status: 400, data: { inviteError: ja.touroku.inviteInvalid, agreeError: ja.agreement.agreeRequired, invite: 'abc', agreed: false } });
 		expect(await press('google', OPEN, { ...agree, invite: ' ' })).toMatchObject({ status: 400, data: { inviteError: ja.touroku.inviteMissing, agreeError: null, agreed: true } });
-		expect(await press('google', OPEN, { invite: CODE, agree: 'on' })).toMatchObject({ status: 400, data: { inviteError: null, agreeError: ja.touroku.agreeRequired, invite: CODE } });
+		expect(await press('google', OPEN, { invite: CODE, agree: 'on' })).toMatchObject({ status: 400, data: { inviteError: null, agreeError: ja.agreement.agreeRequired, invite: CODE } });
 		expect(await press('google', OPEN, { ...full, 'cf-turnstile-response': 'x' })).toMatchObject({ status: 400, data: { message: ja.guard.turnstileFailed, invite: CODE, agreed: true } });
 		const long = (await press('google', OPEN, { invite: 'A'.repeat(5000) })) as unknown as { data: { invite: string } };
 		expect(long.data.invite.length).toBeLessThanOrEqual(100);
