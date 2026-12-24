@@ -25,9 +25,11 @@ export const load: PageServerLoad = async ({ locals, url, cookies, setHeaders })
 	const closed = signupClosed(env.SIGNUP_CLOSED);
 	const needsInvite = !closed && (await inviteRequired(drizzle(env.DB)));
 	const reason = url.searchParams.get('error');
-	// 断られて戻ったときだけ、入れたものを欄に戻す。Cookie はどの場合も消し、次の人に使われないようにする（決めたこと4）
-	const code = reason === null ? '' : (cookies.get(INVITE_COOKIE) ?? '');
-	const agreed = reason !== null && isCurrentAgreement(cookies.get(AGREEMENT_COOKIE));
+	// 登録の hook がコードか同意で断ったときだけ、入れたものを欄に戻す。提供元の画面でやめたときなどは、次の人が戻ったのかもしれないので戻さない。
+	// Cookie はどの場合も消す（決めたこと4）
+	const restore = reason === 'invite_required' || reason === 'agreement_required';
+	const code = restore ? (cookies.get(INVITE_COOKIE) ?? '') : '';
+	const agreed = restore && isCurrentAgreement(cookies.get(AGREEMENT_COOKIE));
 	forgetSignup(cookies);
 	setHeaders({ 'cache-control': 'private, no-store' });
 	return {

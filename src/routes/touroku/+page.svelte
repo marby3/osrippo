@@ -13,10 +13,10 @@
 	const agreeError = $derived(form ? form.agreeError : data.failed === 'agreement' ? t.agreeRefused : null);
 	const message = $derived(form ? form.message : data.failed === 'closed' ? ja.login.signupRefused : data.failed === 'other' ? t.failed : null);
 	const query = $derived(data.next === '/' ? '' : `next=${encodeURIComponent(data.next)}`);
-	let box: HTMLFormElement | undefined = $state();
+	let main: HTMLElement;
 
-	// 断られて出し直したときは、はじめの誤りの欄から始める
-	onMount(() => box?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+	// 断られて出し直したときは、はじめの誤りの欄から始める。欄のない理由なら、その文へ移す（開いたときからある文は、読み上げられないことがあるため）
+	onMount(() => (main.querySelector<HTMLElement>('[aria-invalid="true"]') ?? main.querySelector<HTMLElement>('[role="alert"][tabindex]'))?.focus());
 </script>
 
 <svelte:head>
@@ -24,7 +24,7 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<main>
+<main bind:this={main}>
 	<div class="intro">
 		<h1>{t.heading}</h1>
 		{#if data.signupClosed}
@@ -36,22 +36,22 @@
 	<div class="act">
 		<!-- 登録を止めているあいだは、登録の操作を出さない（送られて断った文は、上の知らせと同じなので出さない） -->
 		{#if data.signupClosed}
-			{#if data.failed === 'closed'}<p role="alert">{ja.login.signupRefused}</p>{/if}
+			{#if data.failed === 'closed'}<p role="alert" tabindex="-1">{ja.login.signupRefused}</p>{/if}
 		{:else}
-			<form bind:this={box} method="post" action="?p={data.provider}{query && `&${query}`}">
-				{#if message}<p role="alert">{message}</p>{/if}
+			<form method="post" action="?p={data.provider}{query && `&${query}`}">
+				{#if message}<p role="alert" tabindex="-1">{message}</p>{/if}
 				{#if data.inviteRequired}
 					<div class="field">
 						<label for="invite">{t.inviteLabel}</label>
+						<p id="invite-help" class="help">{t.inviteHelp}</p>
 						<input
 							id="invite"
 							name="invite"
 							value={form?.invite ?? data.invite}
-							placeholder={t.invitePlaceholder}
 							autocomplete="off"
 							autocapitalize="characters"
 							spellcheck="false"
-							aria-describedby={inviteError ? 'invite-error' : undefined}
+							aria-describedby={inviteError ? 'invite-help invite-error' : 'invite-help'}
 							aria-invalid={inviteError ? 'true' : undefined}
 						/>
 						{#if inviteError}<p id="invite-error" role="alert">{inviteError}</p>{/if}
@@ -120,6 +120,11 @@
 
 	.field > label {
 		font-weight: bold;
+	}
+
+	.help {
+		font-size: var(--font-size-sub);
+		color: var(--color-text-sub);
 	}
 
 	#invite {

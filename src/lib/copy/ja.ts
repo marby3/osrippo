@@ -1365,7 +1365,7 @@ export const ja = {
 		notYet: (provider: 'google' | 'line') => `この${PROVIDER_NAMES[provider]}アカウントは、まだ登録されていません。`,
 		how: (invite: boolean) => (invite ? '招待コードを入れると、参加できます。' : 'β版のお約束に同意すると、参加できます。'),
 		inviteLabel: '招待コード',
-		invitePlaceholder: '12文字の英数字',
+		inviteHelp: '配られた12文字の英数字です。',
 		inviteMissing: '招待コードを入れてください。',
 		inviteInvalid: '招待コードの形が違います。12文字の英数字を確かめてください。',
 		inviteRefused: '招待コードが使えませんでした。コードを確かめてください。',

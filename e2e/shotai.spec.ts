@@ -195,6 +195,7 @@ test('基準2：使えるコードがあるときだけ登録できる。使用�
 	await expect(third.page.getByRole('alert')).toHaveText('ログインできませんでした。もう一度お試しください。');
 	await third.page.goto('/touroku?p=google&error=access_denied');
 	await expect(third.page.getByRole('alert')).toHaveText('登録できませんでした。もう一度お試しください。');
+	await expect(third.page.getByRole('alert')).toBeFocused();
 });
 
 test('基準4：アカウントのある人はコードなしで入れる。ログインしていない人も読める', async ({ browser }, info) => {

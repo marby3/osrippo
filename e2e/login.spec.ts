@@ -100,11 +100,14 @@ test('信頼の境界（Issue #25）：テスト用のログインの days が 0
 	expect((await request.get('/test-login?name=days-check&days=365')).status()).toBe(200);
 });
 
-test('#230 基準2：ログインの画面に、次回も同じボタンで入るよう書いてある', async ({ page }) => {
+test('#230 基準2：ログインの画面に、次回も同じボタンで入るよう書いてある', async ({ page }, info) => {
 	await page.goto('/login');
 	// ボタンの下に置き（Issue #275 の下書き）、読み上げではボタンの説明として読む
 	await expect(page.getByText(/^次回も同じボタンを使ってください。別のボタンで入ると、別のアカウントになります。/)).toBeVisible();
-	for (const name of ['Googleでログイン', 'LINEでログイン']) await expect(page.getByRole('button', { name })).toHaveAccessibleDescription(/^次回も同じボタンを使ってください。/);
+	const same = '次回も同じボタンを使ってください。別のボタンで入ると、別のアカウントになります。';
+	await expect(page.getByRole('button', { name: 'Googleでログイン' })).toHaveAccessibleDescription(same);
+	// QRコードの案内は、PC の LINE のボタンの説明だけに入る
+	await expect(page.getByRole('button', { name: 'LINEでログイン' })).toHaveAccessibleDescription(info.project.name === 'pc' ? /^次回も.*QRコードログインが簡単です。$/ : same);
 	await expect(page.getByText('新しい登録を止めています')).toHaveCount(0);
 });
 

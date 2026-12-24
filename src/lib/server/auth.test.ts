@@ -194,7 +194,7 @@ test('基準3：LINE_LOGIN が "1" のときだけ LINE で入れる。ほかの
 	held.env.LINE_LOGIN = '1';
 	const before = (await press('line', OPEN, agree)) as URL;
 	held.env.LINE_LOGIN = undefined;
-	expect(await comeBack('line', before, OPEN, 'abc123')).toMatch(/^\/(?:login|touroku)\?.*\berror=/);
+	expect(await comeBack('line', before, OPEN, 'abc123')).toMatch(/^\/touroku\?p=line&next=%2Fwatashi&error=/);
 	expect(people()).toEqual([]);
 });
 
@@ -207,9 +207,9 @@ test('SIGNUP_CLOSED が "1" なら新しい登録だけを断る。招待コー�
 	};
 	sqlite.exec("INSERT INTO invites (code, created_by, created_at) VALUES ('MNPQRSTUVWXY', 'op', 0)");
 	expect(await go('old', { ...agree, invite: 'MNPQRSTUVWXY' })).toBe('/watashi');
-	expect(await go('new', { ...agree, invite: CODE }, true)).toMatch(/^\/(?:login|touroku)\?.*\berror=signup_closed/);
+	expect(await go('new', { ...agree, invite: CODE }, true)).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=signup_closed/);
 	// 同意もコードもなくても、理由は「止めている」
-	expect(await go('new')).toMatch(/^\/(?:login|touroku)\?.*\berror=signup_closed/);
+	expect(await go('new')).toMatch(/^\/login\?p=google&next=%2Fwatashi&error=signup_closed/);
 	expect(usedCount()).toBe(0);
 	expect(await go('old')).toBe('/watashi');
 	expect(people()).toEqual([`google-${keyOf('google', 'old')}@users.invalid`]);
@@ -248,7 +248,7 @@ describe('Issue #274：招待コードの人数と、要る・要らないの切
 		expect(await go('a', withCode, () => jar.delete('invite'))).toMatch(/^\/touroku\?.*\berror=invite_required/);
 		expect(await go('a', withCode)).toBe('/watashi');
 		expect(await go('b', withCode)).toBe('/watashi');
-		expect(await go('c', withCode)).toMatch(/^\/(?:login|touroku)\?.*\berror=invite_required/);
+		expect(await go('c', withCode)).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=invite_required/);
 		expect(await go('a')).toBe('/watashi');
 		expect(usedCount()).toBe(2);
 		expect(rows('SELECT count(*) AS n, count(DISTINCT user_id) AS u FROM invite_uses')).toEqual([{ n: 2, u: 2 }]);
@@ -256,7 +256,7 @@ describe('Issue #274：招待コードの人数と、要る・要らないの切
 	});
 
 	test('基準3：同意がない、コードが止まった、利用者の行を作れないときは、使った人数が増えない', async () => {
-		expect(await go('a', withCode, () => jar.delete('agree'))).toMatch(/^\/(?:login|touroku)\?.*\berror=agreement_required/);
+		expect(await go('a', withCode, () => jar.delete('agree'))).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=agreement_required/);
 		expect(usedCount()).toBe(0);
 		const real = held.env.DB;
 		const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -266,11 +266,11 @@ describe('Issue #274：招待コードの人数と、要る・要らないの切
 			const s = { bind: () => s, all: no, raw: no, run: no };
 			held.env.DB = { ...d1, prepare: (sql: string) => (/insert into "user"/i.test(sql) ? s : d1.prepare(sql)) };
 		};
-		expect(await go('a', withCode, broken)).toMatch(/^\/(?:login|touroku)\?.*\berror=/);
+		expect(await go('a', withCode, broken)).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=/);
 		quiet.mockRestore();
 		held.env.DB = real;
 		expect(usedCount()).toBe(0);
-		expect(await go('a', withCode, () => sqlite.exec('UPDATE invites SET revoked_at = 1'))).toMatch(/^\/(?:login|touroku)\?.*\berror=invite_required/);
+		expect(await go('a', withCode, () => sqlite.exec('UPDATE invites SET revoked_at = 1'))).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=invite_required/);
 		sqlite.exec('UPDATE invites SET revoked_at = NULL');
 		expect(await go('a', withCode)).toBe('/watashi');
 		expect(usedCount()).toBe(1);
@@ -297,9 +297,9 @@ describe('Issue #274：招待コードの人数と、要る・要らないの切
 		expect(await go('a', { ...agree, invite: CODE })).toBe('/watashi');
 		expect(usedCount()).toBe(0);
 		// お約束への同意は、要らないあいだも要る
-		expect(await go('b')).toMatch(/^\/(?:login|touroku)\?.*\berror=agreement_required/);
+		expect(await go('b')).toMatch(/^\/login\?p=google&next=%2Fwatashi&error=agreement_required/);
 		// 要らないあいだに始めた人も、戻ったときの設定で決まる
-		expect(await go('b', agree, () => sqlite.exec("INSERT INTO invite_requirement_logs (required, actor_user_id, created_at) VALUES (1, 'op', 2)"))).toMatch(/^\/(?:login|touroku)\?.*\berror=invite_required/);
+		expect(await go('b', agree, () => sqlite.exec("INSERT INTO invite_requirement_logs (required, actor_user_id, created_at) VALUES (1, 'op', 2)"))).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=invite_required/);
 		expect(people()).toHaveLength(1);
 	});
 });
@@ -370,6 +370,21 @@ describe('Issue #275：ログインと、はじめての方の登録', () => {
 		expect(await comeBack('google', (await press('google', OPEN, full)) as URL, OPEN, 'c')).toBe('/watashi');
 		expect(jar.has('invite') || jar.has('agree')).toBe(false);
 		expect(count()).toMatchObject({ users: 1, used: 1 });
+	});
+
+	test('基準5：前の人が離れた提供元の画面で、次の人がやめて戻っても、前の人のコードと同意は出ず、消える', async () => {
+		const to = (await press('google', OPEN, full)) as URL;
+		const left = new Map(jar);
+		// 提供元の画面の「キャンセル」。提供元は、code の代わりに error を付けて戻す
+		const event = eventOf(`/api/auth/callback/google?error=access_denied&state=${to.searchParams.get('state')}`, OPEN);
+		const back = (await handle({ event: event as never, resolve: async () => new Response('ほかの経路', { status: 500 }) })).headers.get('location')!;
+		expect(back).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=access_denied/);
+		// ほかの理由、知らない理由でも同じ
+		for (const search of [back.slice('/touroku'.length), '?p=google&error=signup_closed', '?p=google&error=unable_to_create_user', '?p=google&error=', '?p=google&error=x']) {
+			jar = new Map(left);
+			expect(await registerPage(search), search).toMatchObject({ failed: 'other', invite: '', agreed: false });
+			expect(jar.has('invite') || jar.has('agree'), search).toBe(false);
+		}
 	});
 
 	test('信頼の境界：知らない提供元はログインの画面へ戻し、行き先は外へ出さず、理由の値は画面のデータに入れない', async () => {
@@ -519,7 +534,7 @@ describe('Issue #254：DB が流出しても、ログインや本人の特定に
 	test('番号の形が違う応答では、登録しない（信頼の境界）', async () => {
 		const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
 		for (const sub of ['', 5, null, undefined, { a: 1 }]) {
-			expect(await comeBack('google', (await press('google', OPEN, agree)) as URL, OPEN, sub as string), String(sub)).toMatch(/^\/(?:login|touroku)\?.*\berror=/);
+			expect(await comeBack('google', (await press('google', OPEN, agree)) as URL, OPEN, sub as string), String(sub)).toMatch(/^\/touroku\?p=google&next=%2Fwatashi&error=/);
 		}
 		quiet.mockRestore();
 		expect(people()).toEqual([]);
