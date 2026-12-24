@@ -475,17 +475,25 @@ export const ja = {
 		/** 法案の書き方「法案ができるまで」 */
 		billFlow: {
 			label: (d: { proposeUntil: number; deliberation: number; discussUntil: number; vote: number }) =>
-				`図：法案ができるまで。課題、解決策、法案の下書きはいつでも書けます。会期では、発議は毎月1日〜${d.proposeUntil}日、質疑は${d.deliberation}日〜${d.discussUntil}日、採決は${d.vote}日〜月末。可決すると、IF世界の法律になります。`,
-			anytime: 'いつでも',
+				`図：法案ができるまで。いつでも、課題と解決策をだれでも出せて、提出者が法案の下書きを書き、ほかの人が賛同します。賛同がそろったら、提出者が「発議する」を押します（毎月${d.proposeUntil}日まで。自動では発議されません）。発議のあとは、日付で自動で進みます。会期は1か月で、発議は1日〜${d.proposeUntil}日、質疑と修正案は${d.deliberation}日〜${d.discussUntil}日、採決は${d.vote}日〜月末です。可決すると、IF世界の法律になります。否決・廃案になると、提出者が「出し直す」を押して、新しい下書きを作れます。`,
+			anytime: 'いつでも（自分たちで進めます）',
 			nodes: [
-				{ icon: 'issue', title: '課題' },
-				{ icon: 'solution', title: '解決策' },
-				{ icon: 'draft', title: '下書き' }
+				{ icon: 'issue', title: '課題', caption: 'だれでも出せる' },
+				{ icon: 'solution', title: '解決策', caption: 'だれでも出せる' },
+				{ icon: 'draft', title: '下書き', caption: '提出者が書く' },
+				{ icon: 'person', title: '賛同集め', caption: 'ほかの人が賛同する' }
 			] as const,
+			ready: '賛同がそろったら',
+			propose: '提出者が「発議する」を押します',
+			proposeNote: (until: number) => `毎月${until}日まで。自動では発議されません`,
 			session: '会期（1か月）',
+			auto: '発議のあとは、日付で自動で進みます',
+			discussNote: 'と修正案',
 			passed: '可決すると',
 			ifLaw: 'IF世界の法律',
-			fictional: '架空'
+			fictional: '架空',
+			failed: '否決・廃案になると',
+			retry: '提出者が「出し直す」を押して、新しい下書きに'
 		},
 		/** 法案の書き方「法案の種類」。変わるところは、削除は取り消し線と「−」、追加は下線と「＋」 */
 		kinds: {
@@ -1122,11 +1130,11 @@ export const ja = {
 			},
 			flow: (proposeUntil: number, deliberation: number, vote: number) => [
 				'だれかが課題を出し、ほかの人が解決策を出します。',
-				'解決策から、法案の下書きを書きます。',
-				`賛同を集めて発議します（毎月${proposeUntil}日まで）。`,
-				`委員会で質疑をします（毎月${deliberation}日から）。`,
-				`採決します（毎月${vote}日から月末まで）。`,
-				'可決すると、IF世界の法律になります。'
+				'解決策から、提出者が法案の下書きを書きます。',
+				'ほかの人が、下書きに賛同します。',
+				`賛同がそろったら、提出者が「発議する」を押します（毎月${proposeUntil}日まで。自動では発議されません）。`,
+				`毎月${deliberation}日から質疑、毎月${vote}日から月末まで採決です。日付が来ると自動で進みます。質疑の週には、修正案も出せます。`,
+				'可決すると、IF世界の法律になります。否決・廃案になったら、提出者が「出し直す」を押して、新しい下書きから始められます。'
 			],
 			flowNote: '課題・解決策・法案の下書きは、いつでも書けます。会期は1か月です。月ごとに、発議から採決までの流れを繰り返します。',
 			/** launch は公開月か（Issue #228） */
