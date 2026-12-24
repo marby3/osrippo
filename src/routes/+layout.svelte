@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '#lib/styles/tokens.css';
 	import '#lib/styles/base.css';
-	import favicon from '#lib/assets/favicon.svg';
+	import logo from '#lib/assets/logo.svg';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import IfBand from '#lib/components/IfBand.svelte';
@@ -20,7 +20,9 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
+	<link rel="icon" href={logo} />
+	<!-- スマホのホーム画面のアイコン。logo.svg から node scripts/logo-icon.mjs で作る（Issue #282） -->
+	<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 </svelte:head>
 
 <!-- IF世界の帯はメニューより上（案 SpResult）。出すかはページの load が ifBand で決める -->

@@ -1,6 +1,7 @@
 <script lang="ts">
 	// 全体のメニュー（案 PcHeader・SpNav、Issue #85）。PC は上の帯にタブを並べ、スマホはタブを画面の下に固定する
 	import { page } from '$app/state';
+	import logo from '../assets/logo.svg';
 	import { ja } from '../copy/ja';
 	import { PC_ONLY_TABS, TABS, tabOf, type Tab } from '../menu';
 
@@ -38,7 +39,8 @@
 <header data-site-header>
 	<div class="bar frame">
 		<a class="brand" href="/">
-			<span class="mark" aria-hidden="true">立</span>
+			<!-- 「立」の字が国会議事堂に見える形（Issue #282）。名前は右のサイト名で読み上げる -->
+			<img class="mark" src={logo} alt="" />
 			<span class="name">{ja.siteName}</span>
 		</a>
 		{#if legislatorName}<a class="giin" href="/giin" aria-current={onDashboard ? 'page' : undefined}>{ja.giin.headerLink}</a>{/if}
@@ -121,14 +123,8 @@
 	}
 
 	.mark {
-		display: grid;
-		place-items: center;
 		width: 2.25rem;
 		height: 2.25rem;
-		border-radius: var(--radius-m);
-		background: var(--color-base);
-		color: var(--color-bg);
-		font-size: var(--font-size-heading);
 	}
 
 	/* スマホ：サイト名は見出しで、「わたしの記録」は人のアイコンで代わりにする（リンクの読み上げの名前には残す） */
