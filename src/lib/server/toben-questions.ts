@@ -3,7 +3,7 @@
 import { and, asc, count, countDistinct, desc, eq, gt, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { tobenAnswers, tobenEvents, tobenModerationLogs, tobenQuestions, tobenReports, tobenWantLogs, tobenWants, user } from '../db/schema';
 import { checkWant, DAY, LIMITS } from '../domain/limits';
-import { countsTowardHide, HIDE_THRESHOLD, isHidden, needsWork, type HideReason, type IssueStatus, type SolutionReportReason } from '../domain/reports';
+import { countsTowardHide, HIDE_THRESHOLD, isHidden, needsWork, type HideReason, type IssueStatus, type NamedReportReason } from '../domain/reports';
 import { tobenState, type TobenState } from '../domain/toben';
 import { refuse, type Actor } from './issues';
 import type { BatchDb, Db } from './law';
@@ -225,7 +225,7 @@ const NOTICE = {
 } as const;
 
 /** 通報する（質疑と同じ順）。対象がその回のもの → 自分のもの → 状態 → 2回目 → 上限 → 保存。3件で自動で非表示にする */
-export async function reportToben(db: Db, actor: Actor, target: { kind: TobenTarget; id: number; eventId: number }, value: { reason: SolutionReportReason; note: string | null }, now: number) {
+export async function reportToben(db: Db, actor: Actor, target: { kind: TobenTarget; id: number; eventId: number }, value: { reason: NamedReportReason; note: string | null }, now: number) {
 	const row = await targetRow(db, target.kind, target.id);
 	if (!row || row.eventId !== target.eventId) return { ok: false as const, reason: 'missing' as const };
 	if (row.userId === actor.userId) return { ok: false as const, reason: 'own' as const };
@@ -279,11 +279,12 @@ export async function tobenStaffAccess(db: Db, kind: TobenTarget, id: number, st
 
 /** 運営の画面の一覧：通報を受けた質問と答弁。自動で非表示が先、その中は最後の通報が新しい順に100件。自分のものは除く */
 export async function reportedToben(db: Db, staff: Staff) {
-	const reasonCount = (r: SolutionReportReason) => sql<number>`coalesce(sum(case when ${tobenReports.reason} = ${r} then 1 else 0 end), 0)`;
+	const reasonCount = (r: NamedReportReason) => sql<number>`coalesce(sum(case when ${tobenReports.reason} = ${r} then 1 else 0 end), 0)`;
 	const columns = (kind: TobenTarget) => ({
 		total: count(tobenReports.id),
 		attack: reasonCount('attack'),
 		spam: reasonCount('spam'),
+		name: reasonCount('name'),
 		other: reasonCount('other'),
 		none: reasonCount('none'),
 		last: sql<number>`max(${tobenReports.createdAt})`,

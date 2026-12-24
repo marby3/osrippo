@@ -2,7 +2,7 @@
 import { and, asc, count, desc, eq, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import { billModerationLogs, bills, commentaryReports, expertCommentaries, user } from '../db/schema';
 import { LIMITS } from '../domain/limits';
-import { countsTowardHide, HIDE_THRESHOLD, isHidden, type HideReason, type IssueStatus, type SolutionReportReason } from '../domain/reports';
+import { countsTowardHide, HIDE_THRESHOLD, isHidden, type HideReason, type IssueStatus, type NamedReportReason } from '../domain/reports';
 import { billIdShown, shownBillTitle } from './bill-visibility';
 import { refuse, type Actor } from './issues';
 import type { BatchDb, Db } from './law';
@@ -94,7 +94,7 @@ export async function commentariesOf(db: Db, billId: number, viewerId: string | 
 }
 
 /** 通報する（質疑と同じ順）。解説がその法案のものか → 自分のもの → 状態 → 2回目 → 上限 → 保存。3件で自動で非表示にする */
-export async function reportCommentary(db: Db, actor: Actor, target: { id: number; billId: number }, value: { reason: SolutionReportReason; note: string | null }, now: number) {
+export async function reportCommentary(db: Db, actor: Actor, target: { id: number; billId: number }, value: { reason: NamedReportReason; note: string | null }, now: number) {
 	const [row] = await db
 		.select({ billId: expertCommentaries.billId, userId: expertCommentaries.userId, status: expertCommentaries.moderationStatus })
 		.from(expertCommentaries)
@@ -154,7 +154,7 @@ export async function commentaryStaffAccess(db: Db, id: number, staff: Staff): P
 
 /** 運営の画面の一覧：通報を受けた解説。自動で非表示が先、その中は最後の通報が新しい順に100件。扱えないもの（自分のもの、関わった法案）は除く */
 export async function reportedCommentaries(db: Db, staff: Staff) {
-	const reasonCount = (r: SolutionReportReason) => sql<number>`coalesce(sum(case when ${commentaryReports.reason} = ${r} then 1 else 0 end), 0)`;
+	const reasonCount = (r: NamedReportReason) => sql<number>`coalesce(sum(case when ${commentaryReports.reason} = ${r} then 1 else 0 end), 0)`;
 	const rows = await db
 		.select({
 			id: expertCommentaries.id,
@@ -166,6 +166,7 @@ export async function reportedCommentaries(db: Db, staff: Staff) {
 			counted: countedReports(sql`${expertCommentaries}.id`),
 			attack: reasonCount('attack'),
 			spam: reasonCount('spam'),
+			name: reasonCount('name'),
 			other: reasonCount('other'),
 			none: reasonCount('none'),
 			afterRestore: sql<number>`coalesce(sum(case when ${expertCommentaries.moderationStatus} = 'restored' and ${commentaryReports.createdAt} > ${expertCommentaries.moderationChangedAt} then 1 else 0 end), 0)`

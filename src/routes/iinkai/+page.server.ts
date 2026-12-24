@@ -64,6 +64,7 @@ export const load: PageServerLoad = async (event) => {
 					vote: electionOpen(session, now) ? await voteBlock(db, userId, session, now) : null,
 					recall: recall?.open ? await recallBlock(db, userId, WHOLE_COMMITTEE, session, now) : null
 				};
+	const staffRole = userId === null ? null : await staffRoleOf(db, userId, now, minutes);
 	const { launch, candidacyFrom, candidacyEnd, votingFrom, endsAt } = electionOf(session, now);
 	return {
 		name,
@@ -84,7 +85,9 @@ export const load: PageServerLoad = async (event) => {
 		},
 		recall,
 		blocks,
-		manage: userId !== null && (await staffRoleOf(db, userId, now, minutes)) !== null,
+		manage: staffRole !== null,
+		// 運営にだけ「名前を戻す」を出す（Issue #290）
+		nameStaff: staffRole === 'operator' ? WHOLE_COMMITTEE : null,
 		loggedIn: userId !== null,
 		siteKey: env.TURNSTILE_SITE_KEY
 	};

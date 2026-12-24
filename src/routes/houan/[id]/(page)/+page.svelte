@@ -307,6 +307,7 @@
 				message={report.message}
 				action="reportBill"
 				field="bill"
+				named
 				criteria={ja.report.billCriteria}
 			/>
 		{/if}

@@ -104,7 +104,7 @@ test('ほかの画面：法案のページ、リプレイ、わたしの記録',
 
 	const watashi = (divided: boolean) =>
 		html(WatashiPage, {
-			name: '参加者', registeredAt: 0, unread: 0, suspension: null, committee: '消費者保護', divided, role: null, bills: { rows: [], more: false }, amendments: { rows: [], more: false },
+			name: '参加者', registeredAt: 0, unread: 0, suspension: null, nameState: { custom: false, nextAt: null, reset: null }, committee: '消費者保護', divided, role: null, bills: { rows: [], more: false }, amendments: { rows: [], more: false },
 			candidacy: { session: { key: '2027-01', voteAt: 0, endsAt: 0, startsAt: 0 }, next: { key: '2027-02', startsAt: 0 }, end: 0, staff: false, steps: [], closed: false }
 		});
 	expect(watashi(true)).toMatch(/data-membership[^>]*>すべての委員会</);

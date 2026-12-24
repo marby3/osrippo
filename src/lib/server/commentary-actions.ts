@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '../copy/ja';
 import { checkText, parseIssueId } from '../domain/issues';
-import { isHidden, validateSolutionReport } from '../domain/reports';
+import { isHidden, validateNamedReport } from '../domain/reports';
 import { billById } from './bills';
 import { checkTurnstile, nowOf, refusalMessage, writeGuard } from './client';
 import { reportCommentary, writeCommentary } from './commentaries';
@@ -55,7 +55,7 @@ export async function reportCommentaryAction(event: RequestEvent) {
 	if (id === null) error(400);
 	const guard = await writeGuard(event, db, user, now, 'report');
 	if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, reportCommentary: id });
-	const checked = validateSolutionReport({ reason: form.has('reason') ? String(form.get('reason')) : null, note: form.has('note') ? String(form.get('note')) : null });
+	const checked = validateNamedReport({ reason: form.has('reason') ? String(form.get('reason')) : null, note: form.has('note') ? String(form.get('note')) : null });
 	if (!checked.ok) return fail(400, { message: ja.kanri.invalid, reportCommentary: id });
 	const result = await reportCommentary(db, guard.actor, { id, billId: bill.id }, checked.value, now);
 	if (!result.ok) {

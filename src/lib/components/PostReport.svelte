@@ -3,7 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { onMount } from 'svelte';
 	import { ja } from '../copy/ja';
-	import { SOLUTION_REPORT_REASONS } from '../domain/reports';
+	import { NAMED_REPORT_REASONS, SOLUTION_REPORT_REASONS } from '../domain/reports';
 
 	let {
 		target,
@@ -15,6 +15,7 @@
 		message,
 		action = 'reportPost',
 		field = 'post',
+		named = false,
 		criteria = ja.report.postCriteria
 	}: {
 		/** 投稿、修正案、法案の番号 */
@@ -34,6 +35,8 @@
 		action?: string;
 		/** 番号の欄の名前（修正案は amendment、法案は bill） */
 		field?: string;
+		/** 書いた人の名前が出るものか（理由に「名前に問題がある」を足す。docs/spec/290.md の N） */
+		named?: boolean;
 		/** 非表示の基準の文 */
 		criteria?: string;
 	} = $props();
@@ -69,7 +72,7 @@
 				<input type="hidden" name={field} value={target} />
 				<fieldset>
 					<legend>{ja.report.legend}</legend>
-					{#each SOLUTION_REPORT_REASONS as value (value)}
+					{#each named ? NAMED_REPORT_REASONS : SOLUTION_REPORT_REASONS as value (value)}
 						<label class="radio">
 							<input type="radio" name="reason" {value} bind:group={reason} />
 							{ja.report.reasons[value]}
@@ -80,6 +83,7 @@
 					<label for="{field}-report-note-{target}">{ja.report.noteLabel}</label>
 					<textarea id="{field}-report-note-{target}" name="note" maxlength="200" rows="3"></textarea>
 				{/if}
+				{#if named}<p class="sub">{ja.report.nameHelp}</p>{/if}
 				<p class="sub">{criteria} <a href="/unei">{ja.report.criteriaLink}</a></p>
 				<button class="submit">{ja.report.submit}</button>
 			</form>

@@ -1,4 +1,5 @@
 // 画面の文言はすべてここに置く
+import type { NameError, NameResetReason, NameSource } from '../domain/names';
 import type { SuspensionCase, SuspensionSource } from '../domain/suspensions';
 import type { Session } from '../domain/session';
 
@@ -287,6 +288,74 @@ export const ja = {
 			],
 			columns: { session: '会期', suspended: '止めた件数', lifted: '期限の前に解除した件数' },
 			empty: '終わった会期に、停止はありません',
+			count: (n: number) => `${n}件`
+		}
+	},
+	/** 自分で決める名前（Issue #290。設計書 docs/spec/290.md） */
+	names: {
+		/** 運営が戻す理由（本人にも出す） */
+		resetReasons: {
+			role: '役や決まった表示とまぎらわしい',
+			impersonation: 'ほかの人や団体になりすましている',
+			attack: '人への攻撃・差別',
+			privacy: '本名や連絡先など、個人の情報が入っている',
+			obscene: 'わいせつな言葉',
+			ad: '宣伝や誘導'
+		} satisfies Record<NameResetReason, string>,
+		/** わたしの記録 */
+		mine: {
+			label: { first: '名前を付ける', change: '名前を変える' },
+			warning: '本名や連絡先は書かないでください。だれでも見られます。',
+			help: '2〜12文字。ひらがな、カタカナ、漢字、英数字が使えます。一度決めると、30日間は変えられません。変えると、前に書いたものの名前も変わります。',
+			submit: 'この名前にする',
+			done: '名前を変えました',
+			wait: (at: number) => `次に変えられるのは、${jaDateTimeFull(at)}からです。`,
+			reset: (reason: string) => `運営が、名前を「参加者」と番号に戻しました。理由：${reason}`,
+			resetWait: (at: number) => `${jaDateTimeFull(at)}から、また付けられます。`
+		},
+		errors: {
+			tooShort: '2文字以上で書いてください',
+			tooLong: '12文字以内で書いてください',
+			newline: '改行は使えません',
+			invisible: '見えない文字や、文字の向きを変える文字が入っています',
+			marks: '文字の上に重ねる記号は使えません',
+			space: '空白は使えません',
+			url: 'URL やドメインは使えません',
+			chars: 'ひらがな、カタカナ、漢字、英数字と、「ー」「・」「-」「_」だけが使えます',
+			letters: '数字や記号だけの名前は使えません',
+			reserved: '運営や議員、委員長などの役や、「参加者」などの決まった表示とまぎらわしい名前は使えません',
+			same: 'いまと同じ名前です',
+			/** いま使われているのか、前に使われたのかは分けない */
+			taken: 'この名前は使えません。ほかの名前にしてください'
+		} satisfies Record<NameError | 'same' | 'taken', string>,
+		/** 委員会のページの候補の下（候補は投稿ではないので、通報の欄がない） */
+		candidates: '名前に問題があるときは、お問い合わせからお知らせください',
+		/** 運営の画面 */
+		staff: {
+			pageTitle: '名前を戻す｜オープンソース立法府',
+			heading: '名前を戻す',
+			link: '名前を戻す',
+			source: '名前が出ている所',
+			sources: { bill: '法案', commentary: '専門家の解説', toben_question: '答弁イベントの質問', toben_answer: '答弁イベントの答弁', committee: '委員会' } satisfies Record<NameSource, string>,
+			rules: ['戻すと「参加者」と新しい6桁の番号になり、前に書いたものの名前も変わります。', '本人には、理由を知らせます。30日のあいだ、付け直せません。', '意見や立場は、戻す理由にしません。', 'だれのどの名前かは公開しません。会期が終わったあとに、件数だけを出します。'],
+			empty: 'ここに、戻せる名前はありません',
+			past: '前の名前（90日で消えます）',
+			pastRow: (name: string, at: string, reset: boolean) => `${name}（${at}まで${reset ? '。運営が戻した名前' : ''}）`,
+			alreadyNumber: '番号の名前なので、戻す必要はありません',
+			reason: '理由（本人に見せます）',
+			choose: '選んでください',
+			submit: '番号の名前に戻す',
+			done: '名前を戻しました',
+			back: '運営の画面に戻る',
+			invalid: '理由を選んでください',
+			changed: '名前がすでに変わっています。もう一度確かめてください'
+		},
+		/** 運営の記録（公開） */
+		log: {
+			heading: '名前を戻した件数',
+			lead: '役とまぎらわしい名前、なりすまし、人への攻撃、個人の情報、わいせつな言葉、宣伝の名前は、運営が「参加者」と番号に戻します。だれのどの名前かは公開しません。会期が終わったあとに、件数だけを出します。',
+			columns: { session: '会期', count: '戻した件数' },
+			empty: '終わった会期に、戻した名前はありません',
 			count: (n: number) => `${n}件`
 		}
 	},
@@ -1620,9 +1689,12 @@ export const ja = {
 			attack: '人への攻撃・差別',
 			spam: '宣伝・荒らし',
 			duplicate: '同じ課題がほかにある',
+			name: '名前に問題がある',
 			other: 'その他',
 			none: '理由なし'
 		},
+		/** 名前が出る投稿（法案、解説、答弁イベント）だけ */
+		nameHelp: '「名前に問題がある」は、投稿が見えなくなる数には入れず、運営が名前を確かめます。',
 		noteLabel: 'その他の説明（200字まで）',
 		criteria: '登録から24時間たった別々の3人から通報があると、運営か委員長が確認するまで一時的に見えなくなります。',
 		/** 質疑・答弁・補足の通報の欄 */
@@ -1773,6 +1845,7 @@ export const ja = {
 			merge_proposed: (t: string) => `統合案「${t}」が発議されました。`,
 			account_suspended: () => '運営があなたのアカウントを止めました。理由と期限は「わたしの記録」で読めます。',
 			account_restored: () => 'アカウントの停止が解除されました。',
+			account_name_reset: () => '運営があなたの名前を「参加者」と番号に戻しました。理由は「わたしの記録」で読めます。',
 			bill_hidden: () => 'あなたの法案が非表示になりました。理由は法案のページで読めます。',
 			bill_restored: (t: string) => `あなたの法案「${t}」が表示に戻りました。`,
 			bill_edited: (t: string) => `賛同や同意をした法案「${t}」が直されました。賛同や同意はもう一度必要です。`,

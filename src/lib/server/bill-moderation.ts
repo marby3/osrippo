@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql, type SQ
 import { billRelations, billReports, bills } from '../db/schema';
 import { billAutoHideOpen } from '../domain/bills';
 import { LIMITS } from '../domain/limits';
-import { countsTowardHide, HIDE_THRESHOLD, isHidden, type HideReason, type IssueStatus, type SolutionReportReason } from '../domain/reports';
+import { countsTowardHide, HIDE_THRESHOLD, isHidden, type HideReason, type IssueStatus, type NamedReportReason } from '../domain/reports';
 import { sessionAt } from '../domain/session';
 import { shownBillTitle } from './bill-visibility';
 import { savedBill } from './bills';
@@ -50,7 +50,7 @@ export async function hasReportedBill(db: Db, billId: number, userId: string | n
  * 自動で隠すのは、発議の前の下書きだけで、発議の締切の直前は隠さない。隠す文に状態と数を入れる（発議と重なっても、発議された法案を隠さない）。
  * 時期は、now が1回の要求の中で変わらないので、文の前に確かめる
  */
-export async function reportBill(db: Db, actor: Actor, billId: number, value: { reason: SolutionReportReason; note: string | null }, now: number, minutes: number | null) {
+export async function reportBill(db: Db, actor: Actor, billId: number, value: { reason: NamedReportReason; note: string | null }, now: number, minutes: number | null) {
 	const row = await meta(db, billId);
 	if (!row) return { ok: false as const, reason: 'missing' as const };
 	if (row.userId === actor.userId) return { ok: false as const, reason: 'own' as const };
@@ -144,7 +144,7 @@ async function copiedBills(db: Db, ids: string) {
  */
 export async function reportedBills(db: Db, staff: Staff, focus: number | null) {
 	if (!canModerateBills(staff.role)) return [];
-	const reasonCount = (r: SolutionReportReason) => sql<number>`coalesce(sum(case when ${billReports.reason} = ${r} then 1 else 0 end), 0)`;
+	const reasonCount = (r: NamedReportReason) => sql<number>`coalesce(sum(case when ${billReports.reason} = ${r} then 1 else 0 end), 0)`;
 	const rows = await db
 		.select({
 			id: bills.id,
@@ -156,6 +156,7 @@ export async function reportedBills(db: Db, staff: Staff, focus: number | null) 
 			counted: countedReports(sql`${billReports}.bill_id`),
 			attack: reasonCount('attack'),
 			spam: reasonCount('spam'),
+			name: reasonCount('name'),
 			other: reasonCount('other'),
 			none: reasonCount('none'),
 			afterRestore: sql<number>`coalesce(sum(case when ${bills.moderationStatus} = 'restored' and ${billReports.createdAt} > ${bills.moderationChangedAt} then 1 else 0 end), 0)`

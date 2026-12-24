@@ -5,6 +5,7 @@
 	import { tokyoDate } from '../domain/law/display';
 	import type { TobenState } from '../domain/toben';
 	import type { TobenQuestionView } from '../server/toben-questions';
+	import { NAMED_REPORT_REASONS } from '../domain/reports';
 	import PersonName from './PersonName.svelte';
 	import Turnstile from './Turnstile.svelte';
 
@@ -34,7 +35,6 @@
 		siteKey: string;
 	} = $props();
 
-	const REASONS = ['attack', 'spam', 'other'] as const;
 	const t = ja.toben.questions;
 	let token = $state('');
 	let turnstile: ReturnType<typeof Turnstile> | undefined = $state();
@@ -68,7 +68,7 @@
 			<input type="hidden" name="target" value={id} />
 			<fieldset>
 				<legend>{t.reportLegend}</legend>
-				{#each REASONS as r (r)}
+				{#each NAMED_REPORT_REASONS as r (r)}
 					<label><input type="radio" name="reason" value={r} bind:group={reason} />{ja.report.reasons[r]}</label>
 				{/each}
 			</fieldset>
@@ -76,6 +76,7 @@
 				<label for="toben-report-note-{kind}-{id}">{t.reportNote}</label>
 				<textarea id="toben-report-note-{kind}-{id}" name="note" maxlength="200" rows="2"></textarea>
 			{/if}
+			<p class="note">{ja.report.nameHelp}</p>
 			{#if reportFailure(kind, id)}<p role="alert">{reportFailure(kind, id)}</p>{/if}
 			<button>{t.reportSend}</button>
 		</form>

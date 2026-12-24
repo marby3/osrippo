@@ -9,6 +9,7 @@ import { reviewLogPage } from '#lib/server/results.ts';
 import { tokyoDate } from '#lib/domain/law/display.ts';
 import { nowOf, sessionsAt } from '#lib/server/client.ts';
 import { inviteRequirementLog } from '#lib/server/invites.ts';
+import { nameResetCounts } from '#lib/server/name-staff.ts';
 import { suspensionCounts } from '#lib/server/suspension-staff.ts';
 import { verificationLogPage } from '#lib/server/verifications.ts';
 import { hirottaLogPage } from '#lib/server/hirotta.ts';
@@ -44,6 +45,8 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		// アカウントの停止は、終わった会期ごとの件数だけ（Issue #231 基準3）
 		suspensions: await suspensionCounts(db, now, sessionsAt(now).minutes),
+		// 名前を戻した件数も、終わった会期ごとの件数だけ（Issue #290）
+		nameResets: await nameResetCounts(db, now, sessionsAt(now).minutes),
 		// 新しい登録に招待コードが要るかの切り替え（Issue #274）。だれが切り替えたかは出さない
 		inviteLogs: await inviteRequirementLog(db),
 		page,
