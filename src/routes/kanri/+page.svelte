@@ -30,7 +30,8 @@
 		post: answered('postId', 'donePost'),
 		amendment: answered('amendmentId', 'doneAmendment'),
 		commentary: answered('commentaryId', 'doneCommentary'),
-		toben: answered('tobenId', 'doneToben')
+		toben: answered('tobenId', 'doneToben'),
+		name: answered('nameId', 'doneName')
 	});
 	/** その項目の操作を断った理由 */
 	const alertOf = (key: string, id: number | string) => {
@@ -38,7 +39,7 @@
 		return answer && 'message' in answer && answer[key] === id ? (answer.message as string) : undefined;
 	};
 	/** 通報を受けたものを、対応が要るもの（main）と、済んだか自分では対応できないもの（rest）に分ける。work は対応が要る数 */
-	type Row = { status: IssueStatus; total: number; afterRestore: number; mine?: boolean };
+	type Row = { status: IssueStatus; total: number; afterRestore: number; fresh: number; lastSeen: number | null; checkedAt: number | null; mine?: boolean };
 	function split<T extends Row>(rows: readonly T[], keep: (row: T) => boolean) {
 		const mustDo = (r: T) => !r.mine && needsWork(r);
 		return { main: rows.filter((r) => mustDo(r) || keep(r)), rest: rows.filter((r) => !mustDo(r) && !keep(r)), work: rows.filter(mustDo).length };
@@ -55,7 +56,8 @@
 	const reviews = $derived({ main: data.reviews.filter(reviewStays), rest: data.reviews.filter((r) => !reviewStays(r)), work: data.reviews.filter((r) => !r.involved).length });
 
 	/** 名前の通報（docs/spec/290.md の Q）。投稿の通報とは分け、運営にだけ出す */
-	const names = $derived({ main: (data.nameReports ?? []).filter((r) => r.work), rest: (data.nameReports ?? []).filter((r) => !r.work), work: (data.nameReports ?? []).filter((r) => r.work).length });
+	const nameStays = (r: { kind: string; id: number; work: boolean }) => r.work || `${r.kind}-${r.id}` === touched.name;
+	const names = $derived({ main: (data.nameReports ?? []).filter(nameStays), rest: (data.nameReports ?? []).filter((r) => !nameStays(r)), work: (data.nameReports ?? []).filter((r) => r.work).length });
 
 	/** 種類の並び。法案の通報は、扱える人にだけ（docs/spec/231.md の B） */
 	const kinds = $derived([
@@ -83,7 +85,22 @@
 <!-- 投稿への対応の欄。順番は、1 投稿を隠す → 2 くり返すなら書いた人のアカウントを止める。
      送り先に query（?issue= など）を入れるのは、JS がなくても、送ったあとに同じものを開いたままにするため。
      止める画面へのリンク（Issue #231 基準3）は運営だけに出し、だれかは出さない -->
-{#snippet moderation(prefix: string, query: string, suffix: string, fields: Record<string, string | number>, status: IssueStatus, source: SuspensionSource, id: number)}
+{#snippet moderation(prefix: string, query: string, suffix: string, fields: Record<string, string | number>, row: Row, source: SuspensionSource, id: number)}
+	{@const status = row.status}
+	<!-- 見えていて、まだ確かめていない通報があるときだけ（Issue #297）。自動で隠れたものは「表示に戻す」を使う -->
+	{#if LISTED.includes(status) && row.fresh > 0 && row.lastSeen !== null}
+		<h5>{ja.kanri.steps.dismiss}</h5>
+		<p class="hint">{ja.kanri.steps.dismissHelp}</p>
+		<form method="post" action="?{query}/dismiss" use:enhance>
+			<input type="hidden" name="kind" value={source} />
+			<input type="hidden" name="target" value={id} />
+			<!-- いま見えている最後の通報まで。押すまでに来た通報は、確かめたことにならない -->
+			<input type="hidden" name="seen" value={row.lastSeen} />
+			<label for="{prefix}-dismiss-note-{id}">{ja.kanri.dismissNote}</label>
+			<textarea id="{prefix}-dismiss-note-{id}" name="note" maxlength="200" rows="2"></textarea>
+			<button>{ja.kanri.dismiss}</button>
+		</form>
+	{/if}
 	<h5>{ja.kanri.steps.hide(data.suspensions != null, status === 'hidden')}</h5>
 	<p class="hint">{ja.kanri.steps.hideHelp}</p>
 	{#if HIDEABLE.includes(status)}
@@ -128,6 +145,7 @@
 		{/each}
 	</ul>
 	{#if row.status === 'restored'}<p>{ja.kanri.afterRestore(row.afterRestore)}</p>{/if}
+	{#if row.checkedAt !== null}<p>{ja.kanri.checked(jaDateTimeFull(row.checkedAt), row.fresh)}</p>{/if}
 	{#if row.notes.length}
 		<h5>{ja.kanri.notes}</h5>
 		<ul class="notes">
@@ -149,7 +167,7 @@
 		{#if data.merge && !data.merge.ok && data.focus === row.id}<p role="alert">{data.merge.error}</p>{/if}
 		<!-- 自分の課題と、統合した課題には操作の欄を出さない -->
 		{#if !row.mine && row.status !== 'merged'}
-			{@render moderation('issue', `issue=${row.id}&`, '', { issue: row.id }, row.status, 'issue', row.id)}
+			{@render moderation('issue', `issue=${row.id}&`, '', { issue: row.id }, row, 'issue', row.id)}
 			{#if LISTED.includes(row.status)}
 				<!-- 統合は取り消せないので、まず確認の欄を開く（GET） -->
 				<h5>{ja.kanri.steps.merge}</h5>
@@ -223,7 +241,7 @@
 				</ul>
 			{/if}
 		{/each}
-		{@render moderation('bill', `bill=${row.id}&`, 'Bill', { bill: row.id }, row.status, 'bill', row.id)}
+		{@render moderation('bill', `bill=${row.id}&`, 'Bill', { bill: row.id }, row, 'bill', row.id)}
 	</article>
 {/snippet}
 
@@ -235,7 +253,7 @@
 		{#if alertOf('solutionId', row.id)}<p role="alert">{alertOf('solutionId', row.id)}</p>{/if}
 		{@render reported(row)}
 		<!-- 自分の解決策には操作の欄を出さない -->
-		{#if !row.mine}{@render moderation('sol', `solution=${row.id}&`, 'Solution', { solution: row.id }, row.status, 'solution', row.id)}{/if}
+		{#if !row.mine}{@render moderation('sol', `solution=${row.id}&`, 'Solution', { solution: row.id }, row, 'solution', row.id)}{/if}
 	</article>
 {/snippet}
 
@@ -247,7 +265,7 @@
 		{#if row.parentHidden}<p>{ja.post.parentHidden}</p>{/if}
 		{#if alertOf('postId', row.id)}<p role="alert">{alertOf('postId', row.id)}</p>{/if}
 		{@render reported(row)}
-		{@render moderation('post', `post=${row.id}&`, 'Post', { post: row.id }, row.status, 'post', row.id)}
+		{@render moderation('post', `post=${row.id}&`, 'Post', { post: row.id }, row, 'post', row.id)}
 		<!-- 似た質疑をまとめる（?post= で指した質疑に、候補があるときだけ。docs/spec/104.md の決定V） -->
 		{#if data.justMerged && data.focusPost === row.id}<p role="status">{ja.kanri.mergeDone}</p>{/if}
 		{#if data.focusPost === row.id && row.kind === 'question' && LISTED.includes(row.status) && data.mergeCandidates.length === 0}
@@ -284,7 +302,7 @@
 		{#if row.updatedAfterReport}<p>{ja.kanri.updatedAfterReport}</p>{/if}
 		{#if alertOf('amendmentId', row.id)}<p role="alert">{alertOf('amendmentId', row.id)}</p>{/if}
 		{@render reported(row)}
-		{@render moderation('amendment', `amendment=${row.id}&`, 'Amendment', { amendment: row.id }, row.status, 'amendment', row.id)}
+		{@render moderation('amendment', `amendment=${row.id}&`, 'Amendment', { amendment: row.id }, row, 'amendment', row.id)}
 	</article>
 {/snippet}
 
@@ -296,7 +314,7 @@
 		<p class="body">{row.body}</p>
 		{#if alertOf('commentaryId', row.id)}<p role="alert">{alertOf('commentaryId', row.id)}</p>{/if}
 		{@render reported(row)}
-		{@render moderation('commentary', '', 'Commentary', { commentary: row.id }, row.status, 'commentary', row.id)}
+		{@render moderation('commentary', '', 'Commentary', { commentary: row.id }, row, 'commentary', row.id)}
 	</article>
 {/snippet}
 
@@ -309,7 +327,7 @@
 		<p class="body">{row.body}</p>
 		{#if alertOf('tobenId', key)}<p role="alert">{alertOf('tobenId', key)}</p>{/if}
 		{@render reported(row)}
-		{@render moderation(`toben-${row.kind}`, '', 'Toben', { kind: row.kind, target: row.id }, row.status, `toben_${row.kind}`, row.id)}
+		{@render moderation(`toben-${row.kind}`, '', 'Toben', { kind: row.kind, target: row.id }, row, `toben_${row.kind}`, row.id)}
 	</article>
 {/snippet}
 
@@ -318,6 +336,21 @@
 	<article>
 		<h4><a href={row.href}>{row.title}</a></h4>
 		<p>{ja.names.staff.sources[row.kind]}・{ja.names.staff.reportCount(row.count)}</p>
+		{#if alertOf('nameId', `${row.kind}-${row.id}`)}<p role="alert">{alertOf('nameId', `${row.kind}-${row.id}`)}</p>{/if}
+		<!-- 投稿の「問題なし」と同じ形（Issue #297）。自分の名前も出ている所は、ほかの運営が確かめる -->
+		{#if row.work && row.mine}
+			<p class="hint">{ja.names.staff.own}</p>
+		{:else if row.work}
+			<h5>{ja.kanri.steps.dismiss}</h5>
+			<p class="hint">{ja.names.staff.dismissHelp}</p>
+			<form method="post" action="?/dismissName" use:enhance>
+				<input type="hidden" name="kind" value={row.kind} />
+				<input type="hidden" name="target" value={row.id} />
+				<input type="hidden" name="seen" value={row.lastSeen} />
+				<button>{ja.kanri.dismiss}</button>
+			</form>
+		{/if}
+		{#if row.checkedAt !== null}<p>{ja.names.staff.checked(jaDateTimeFull(row.checkedAt), row.work)}</p>{/if}
 		<NameResetLink kind={row.kind} id={row.id} />
 	</article>
 {/snippet}

@@ -10,7 +10,10 @@ import { notify } from './notifications';
 import { reportsInDay, type Role } from './reports';
 import { involvedSql } from './results';
 import { personOf, verifiedColumns, verifiedJoin, verifiedTable } from './verifications';
-import { needsWorkFirst } from './needs-work';
+import { checkColumns, needsWorkFirst, neverChecked, type ReportedColumns } from './needs-work';
+
+/** 通報の一覧で見る列（needs-work.ts） */
+const REPORTED: ReportedColumns = { kind: 'commentary', id: expertCommentaries.id, status: expertCommentaries.moderationStatus, changedAt: expertCommentaries.moderationChangedAt, reportId: commentaryReports.id, reportedAt: commentaryReports.createdAt };
 
 type Staff = { userId: string; role: Role };
 type Status = (typeof expertCommentaries.moderationStatus.enumValues)[number];
@@ -116,7 +119,7 @@ export async function reportCommentary(db: Db, actor: Actor, target: { id: numbe
 		db
 			.update(expertCommentaries)
 			.set({ moderationStatus: 'auto_hidden', moderationChangedAt: now })
-			.where(and(eq(expertCommentaries.id, target.id), eq(expertCommentaries.moderationStatus, 'visible'), sql`${countedReports(target.id)} >= ${HIDE_THRESHOLD}`))
+			.where(and(eq(expertCommentaries.id, target.id), eq(expertCommentaries.moderationStatus, 'visible'), neverChecked('commentary', target.id), sql`${countedReports(target.id)} >= ${HIDE_THRESHOLD}`))
 			.returning({ id: expertCommentaries.id }),
 		logFrom(db, target.id, sql`'auto_hide'`, sql`'auto'`, null, sql`'reports'`, null, now, 'auto_hidden')
 	] as never)) as unknown[][];
@@ -168,6 +171,7 @@ export async function reportedCommentaries(db: Db, staff: Staff) {
 			spam: reasonCount('spam'),
 			other: reasonCount('other'),
 			none: reasonCount('none'),
+			...checkColumns(REPORTED),
 			afterRestore: sql<number>`coalesce(sum(case when ${expertCommentaries.moderationStatus} = 'restored' and ${commentaryReports.createdAt} > ${expertCommentaries.moderationChangedAt} then 1 else 0 end), 0)`
 		})
 		.from(expertCommentaries)
@@ -176,7 +180,7 @@ export async function reportedCommentaries(db: Db, staff: Staff) {
 		.innerJoin(commentaryReports, and(eq(commentaryReports.commentaryId, expertCommentaries.id), ne(commentaryReports.reason, 'name')))
 		.where(and(sql`${expertCommentaries.userId} <> ${staff.userId}`, sql`NOT ${involvedSql(staff.userId, staff.role)}`))
 		.groupBy(expertCommentaries.id)
-		.orderBy(desc(sql`${expertCommentaries.moderationStatus} = 'auto_hidden'`), needsWorkFirst(expertCommentaries.moderationStatus, expertCommentaries.moderationChangedAt, commentaryReports.createdAt), desc(sql`max(${commentaryReports.createdAt})`), desc(expertCommentaries.id))
+		.orderBy(desc(sql`${expertCommentaries.moderationStatus} = 'auto_hidden'`), needsWorkFirst(REPORTED), desc(sql`max(${commentaryReports.createdAt})`), desc(expertCommentaries.id))
 		.limit(100);
 	const notes = rows.length
 		? await db

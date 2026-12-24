@@ -93,11 +93,11 @@ export const HIDEABLE: IssueStatus[] = ['visible', 'auto_hidden', 'restored'];
 export const RESTORABLE: IssueStatus[] = ['auto_hidden', 'hidden'];
 
 /**
- * 運営の対応が要るか（Issue #289。設計書 docs/spec/289.md）：自動で非表示になって確かめを待っている、通報があってまだ見えている、
- * 表示に戻したあとでまた通報された、のどれか。同じ決まりを SQL でも書いている（src/lib/server/staff-work.ts）
+ * 運営の対応が要るか（Issue #289・#297。設計書 docs/spec/297.md）：自動で非表示になって確かめを待っているか、見えていて、まだ確かめていない
+ * 通報（fresh）があるか。fresh は、「問題なし」にしたあと、または表示に戻したあとの通報の数。
+ * 同じ決まりを SQL でも書いている（src/lib/server/needs-work.ts）
  */
-export const needsWork = (row: { status: IssueStatus; total: number; afterRestore: number }) =>
-	row.status === 'auto_hidden' || (row.status === 'visible' && row.total > 0) || (row.status === 'restored' && row.afterRestore > 0);
+export const needsWork = (row: { status: IssueStatus; fresh: number }) => row.status === 'auto_hidden' || (LISTED.includes(row.status) && row.fresh > 0);
 /** 一覧に出る状態。統合の元と統合先になれるのもこの状態だけ（設計書 docs/spec/30.md 決めたこと5） */
 export const LISTED: IssueStatus[] = ['visible', 'restored'];
 /** 表示中の解決策の状態（解決策には merged がない） */

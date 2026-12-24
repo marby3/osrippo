@@ -5,17 +5,19 @@ import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '#lib/copy/ja.ts';
 import { checkText, parseIssueId } from '#lib/domain/issues.ts';
 import { REVIEW_NOTE_MAX } from '#lib/domain/anomalies.ts';
-import { HIDEABLE, LISTED, RESTORABLE, validateAmendmentAction, validateBillAction, validatePostAction, validateSolutionAction, validateStaffAction } from '#lib/domain/reports.ts';
+import { HIDEABLE, LISTED, NOTE_MAX, RESTORABLE, validateAmendmentAction, validateBillAction, validatePostAction, validateSolutionAction, validateStaffAction } from '#lib/domain/reports.ts';
 import { amendmentStaffAccess, changeAmendmentModeration, reportedAmendments } from '#lib/server/amendment-moderation.ts';
 import { billStaffAccess, canModerateBills, changeBillModeration, reportedBills } from '#lib/server/bill-moderation.ts';
 import { staffRoleOf } from '#lib/server/chairs.ts';
 import { allowedCountry, clientOf, nowOf, sessionsAt } from '#lib/server/client.ts';
 import type { BatchDb, Db } from '#lib/server/law.ts';
-import { nameReports } from '#lib/server/name-staff.ts';
+import { dismissNameReports, nameReports } from '#lib/server/name-staff.ts';
+import { parseNameSource } from '#lib/domain/names.ts';
 import { clashesWithVerified } from '#lib/server/names.ts';
 import { decideReview, involvedInBill, pendingReviews } from '#lib/server/results.ts';
 import { issueMeta } from '#lib/server/issues.ts';
 import { changePostStatus, checkMerge as checkQuestionMerge, mergeCandidates, mergeQuestion, mergeWindowOpen, postStaffAccess, reportedPosts } from '#lib/server/post-moderation.ts';
+import { dismissReports } from '#lib/server/report-checks.ts';
 import { changeStatus, mergeIssue, mergePreview, reportedIssues, staffRows } from '#lib/server/reports.ts';
 import { changeSolutionStatus, reportedSolutions, solutionMeta } from '#lib/server/solutions.ts';
 import { canVerify, parseVerification, verificationLastDay } from '#lib/domain/verification.ts';
@@ -26,7 +28,7 @@ import { parseElection } from '#lib/domain/election.ts';
 import { addElection, electionList, markCandidate, removeElection } from '#lib/server/elections.ts';
 import { changeCommentaryModeration, commentaryStaffAccess, reportedCommentaries } from '#lib/server/commentaries.ts';
 import { changeTobenModeration, reportedToben, tobenStaffAccess } from '#lib/server/toben-questions.ts';
-import { SUSPENSION_NOTE_MAX } from '#lib/domain/suspensions.ts';
+import { parseSuspensionSource, SUSPENSION_NOTE_MAX } from '#lib/domain/suspensions.ts';
 import { activeSuspensionList, liftSuspension } from '#lib/server/suspension-staff.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -443,6 +445,59 @@ const actOnToben = (action: 'hide' | 'restore') => async (event: RequestEvent) =
 	return { doneToben: tobenId };
 };
 
+/** 名前の通報を「問題なし」にする（docs/spec/297.md の10）。名前を戻せる運営だけ。法案に関わった運営でもできる（名前を戻すのと同じ） */
+const dismissName = async (event: RequestEvent) => {
+	const { db, staff } = await staffOf(event);
+	if (staff.role !== 'operator') error(404);
+	const form = await event.request.formData();
+	const field = (name: string) => String(form.get(name) ?? '');
+	if (!allowedCountry(clientOf(event).country)) return fail(403, { message: ja.guard.outsideJapan });
+	const source = parseNameSource(field('kind'));
+	const [id, seen] = [parseIssueId(field('target')), parseIssueId(field('seen'))];
+	if (source === null || source === 'committee' || source === 'verification' || id === null || seen === null) return fail(400, { message: ja.kanri.invalid });
+	const key = `${source}-${id}`;
+	const result = await dismissNameReports(db, { userId: staff.userId, role: 'operator' }, source, id, seen, nowOf(event));
+	if (result === 'own') return fail(403, { message: ja.names.staff.own, nameId: key });
+	if (result === 'stale') return fail(409, { message: ja.names.staff.dismissStale, nameId: key });
+	return { doneName: key };
+};
+
+/**
+ * 通報を確かめて「問題なし」にする（Issue #297。設計書 docs/spec/297.md）。どの種類も1つの操作で受ける。
+ * 確かめる順は、非表示にするときと同じ：役職（法案は、委員長と理事にも 404）→ 国 → 入力 → 存在 → 自分のもの → 関わり → 状態
+ */
+const dismiss = async (event: RequestEvent) => {
+	const { db, staff } = await staffOf(event);
+	const form = await event.request.formData();
+	const field = (name: string) => (form.has(name) ? String(form.get(name)) : null);
+	const source = parseSuspensionSource(field('kind'));
+	if (source === 'bill' && !canModerateBills(staff.role)) error(404);
+	if (!allowedCountry(clientOf(event).country)) return fail(403, { message: ja.guard.outsideJapan });
+	const [id, seen] = [parseIssueId(field('target') ?? ''), parseIssueId(field('seen') ?? '')];
+	// メモはなくてもよい。書くなら、ほかの操作と同じ決まり
+	const [note, noteError] = checkText(field('note'), NOTE_MAX, true);
+	if (source === null || id === null || seen === null || (noteError !== null && noteError !== 'required')) return fail(400, { message: ja.kanri.invalid });
+
+	const authored = (meta: { userId: string } | null | undefined) => (!meta ? ('missing' as const) : meta.userId === staff.userId ? ('own' as const) : ('ok' as const));
+	const toben = (kind: 'question' | 'answer') => ({ key: { tobenId: `${kind}-${id}` }, done: { doneToben: `${kind}-${id}` }, access: () => tobenStaffAccess(db, kind, id, staff), own: ja.toben.questions.own, involved: ja.kanri.invalid });
+	const target = {
+		issue: { key: { issueId: id }, done: { done: id }, access: async () => authored(await issueMeta(db, id)), own: ja.kanri.ownIssue, involved: ja.kanri.invalid },
+		solution: { key: { solutionId: id }, done: { doneSolution: id }, access: async () => authored(await solutionMeta(db, id)), own: ja.kanri.ownSolution, involved: ja.kanri.invalid },
+		post: { key: { postId: id }, done: { donePost: id }, access: () => postStaffAccess(db, id, staff), own: ja.kanri.ownPost, involved: ja.kanri.involvedPost },
+		bill: { key: { billId: id }, done: { doneBill: id }, access: () => billStaffAccess(db, id, staff), own: ja.kanri.ownBill, involved: ja.kanri.involvedBill },
+		amendment: { key: { amendmentId: id }, done: { doneAmendment: id }, access: () => amendmentStaffAccess(db, id, staff), own: ja.kanri.ownAmendment, involved: ja.kanri.involvedAmendment },
+		commentary: { key: { commentaryId: id }, done: { doneCommentary: id }, access: () => commentaryStaffAccess(db, id, staff), own: ja.commentary.ownCommentary, involved: ja.commentary.involvedCommentary },
+		toben_question: toben('question'),
+		toben_answer: toben('answer')
+	}[source];
+	const access = await target.access();
+	if (access === 'missing') return fail(404, { message: ja.kanri.invalid });
+	if (access !== 'ok') return fail(403, { message: access === 'own' ? target.own : target.involved, ...target.key });
+	// 確かめたあとに、ほかの人が隠したか、先に確かめていたら、何も書かない
+	if ((await dismissReports(db as unknown as BatchDb, source, id, seen, staff, note || null, nowOf(event))) === 'stale') return fail(409, { message: ja.kanri.dismissStale, ...target.key });
+	return target.done;
+};
+
 /** 結果の確認（docs/spec/73.md 決めたこと7）。確かめの順：役職 → 国 → 入力 → 自分の関わり → 状態 */
 const decide = (decision: 'confirm' | 'void') => async (event: RequestEvent) => {
 	const { db, staff } = await staffOf(event);
@@ -460,6 +515,8 @@ const decide = (decision: 'confirm' | 'void') => async (event: RequestEvent) => 
 };
 
 export const actions: Actions = {
+	dismiss,
+	dismissName,
 	confirmReview: decide('confirm'),
 	voidReview: decide('void'),
 	hide: act('hide'),

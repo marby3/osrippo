@@ -16,7 +16,10 @@ import { notify } from './notifications';
 import { POST_HIDDEN_SQL, POST_SHOWN_SQL } from './post-status';
 import { reportsInDay, type Role } from './reports';
 import { involvedInBill, involvedSql, partyToBill } from './results';
-import { needsWorkFirst } from './needs-work';
+import { checkColumns, needsWorkFirst, neverChecked, type ReportedColumns } from './needs-work';
+
+/** 通報の一覧で見る列（needs-work.ts） */
+const REPORTED: ReportedColumns = { kind: 'post', id: posts.id, status: posts.status, changedAt: posts.statusChangedAt, reportId: postReports.id, reportedAt: postReports.createdAt };
 
 type Staff = { userId: string; role: Role };
 type PostStatus = (typeof posts.status.enumValues)[number];
@@ -61,7 +64,7 @@ export async function reportPost(db: Db, actor: Actor, target: { id: number; bil
 	const hidden = await db
 		.update(posts)
 		.set({ status: 'auto_hidden', statusActor: 'auto', statusActorUserId: null, statusReason: 'reports', statusNote: null, statusChangedAt: now })
-		.where(and(eq(posts.id, target.id), eq(posts.status, 'visible'), sql`(SELECT count(*) FROM ${postReports} WHERE ${postReports.postId} = ${target.id} AND ${postReports.counted} = 1) >= ${HIDE_THRESHOLD}`))
+		.where(and(eq(posts.id, target.id), eq(posts.status, 'visible'), neverChecked('post', target.id), sql`(SELECT count(*) FROM ${postReports} WHERE ${postReports.postId} = ${target.id} AND ${postReports.counted} = 1) >= ${HIDE_THRESHOLD}`))
 		.returning({ id: posts.id });
 	if (hidden.length) await notify(db, postAuthor(target.id), 'post_hidden', target.id, now, now);
 	return { ok: true as const, already: false };
@@ -89,7 +92,7 @@ export async function postStaffAccess(db: Db, postId: number, staff: Staff): Pro
 
 const shownPost = (status: PostStatus) => (POST_SHOWN as readonly string[]).includes(status);
 /** visible で通報を受けている質疑は統合先にできない（まだだれも確認していないので）。t は統合先の別名 */
-const notUnderReport = (t: ReturnType<typeof sql>) => sql`(${t}.status <> 'visible' OR NOT EXISTS (SELECT 1 FROM post_reports r WHERE r.post_id = ${t}.id))`;
+const notUnderReport = (t: ReturnType<typeof sql>) => sql`(${t}.status <> 'visible' OR NOT EXISTS (SELECT 1 FROM post_reports r WHERE r.post_id = ${t}.id AND r.id > coalesce((SELECT k.last_report_id FROM report_checks k WHERE k.kind = 'post' AND k.target_id = ${t}.id), 0)))`;
 
 /** 法案の3週目と4週目で、元の質疑がいまの会期のものか（docs/spec/104.md の決定R） */
 async function mergeWindowOf(db: Db, source: { billId: number; sessionKey: string }, now: number, minutes: number | null) {
@@ -226,6 +229,7 @@ export async function reportedPosts(db: Db, staff: Staff, focus: number | null) 
 			spam: reasonCount('spam'),
 			other: reasonCount('other'),
 			none: reasonCount('none'),
+			...checkColumns(REPORTED),
 			afterRestore: sql<number>`coalesce(sum(case when ${posts.status} = 'restored' and ${postReports.createdAt} > ${posts.statusChangedAt} then 1 else 0 end), 0)`,
 			parentHidden: sql<number | null>`(SELECT q.status FROM posts q WHERE q.id = ${posts}.parent_id) IN (${POST_HIDDEN_SQL})`
 		})
@@ -242,7 +246,7 @@ export async function reportedPosts(db: Db, staff: Staff, focus: number | null) 
 			)
 		)
 		.groupBy(posts.id)
-		.orderBy(desc(sql`${posts.id} = ${focus ?? -1}`), desc(sql`${posts.status} = 'auto_hidden'`), needsWorkFirst(posts.status, posts.statusChangedAt, postReports.createdAt), desc(sql`max(${postReports.createdAt})`), desc(posts.id))
+		.orderBy(desc(sql`${posts.id} = ${focus ?? -1}`), desc(sql`${posts.status} = 'auto_hidden'`), needsWorkFirst(REPORTED), desc(sql`max(${postReports.createdAt})`), desc(posts.id))
 		.limit(100);
 	// 番号は JSON の1つの値で渡す（D1 は1文に100個までしか値を結び付けられない）
 	const notes = rows.length

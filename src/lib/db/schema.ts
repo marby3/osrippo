@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { CHANGES } from '../domain/law/history';
 import type { NameResetReason, NameSource } from '../domain/names';
-import type { SuspensionCase, SuspensionSource } from '../domain/suspensions';
+import { SUSPENSION_SOURCES, type SuspensionCase, type SuspensionSource } from '../domain/suspensions';
 import type { Heading, Paragraph } from '../domain/law/parse';
 import { REACTIONS } from '../domain/solutions';
 import { BILL_KINDS, CHANGE_OPS } from '../domain/bills';
@@ -347,7 +347,7 @@ export const moderationLogs = sqliteTable(
 		issueId: integer('issue_id')
 			.notNull()
 			.references(() => issues.id),
-		action: text('action', { enum: ['auto_hide', 'hide', 'restore', 'merge'] }).notNull(),
+		action: text('action', { enum: ['auto_hide', 'hide', 'restore', 'merge', 'dismiss'] }).notNull(),
 		actor: text('actor', { enum: MODERATION_ACTORS }).notNull(),
 		actorUserId: text('actor_user_id'),
 		reason: text('reason', { enum: HIDE_LOG_REASONS }),
@@ -867,7 +867,7 @@ export const billModerationLogs = sqliteTable(
 			.references(() => bills.id),
 		postId: integer('post_id').references(() => posts.id),
 		/** point_open・point_close は論点を立てた・閉じた（Issue #168）。そのときは note に論点の見出しを入れ、post_id は NULL */
-		action: text('action', { enum: ['auto_hide', 'hide', 'restore', 'merge', 'point_open', 'point_close'] }).notNull(),
+		action: text('action', { enum: ['auto_hide', 'hide', 'restore', 'merge', 'dismiss', 'point_open', 'point_close'] }).notNull(),
 		actor: text('actor', { enum: MODERATION_ACTORS }).notNull(),
 		actorUserId: text('actor_user_id'),
 		reason: text('reason', { enum: HIDE_LOG_REASONS }),
@@ -1716,7 +1716,7 @@ export const tobenModerationLogs = sqliteTable(
 			.references(() => tobenEvents.id),
 		targetKind: text('target_kind', { enum: ['question', 'answer'] }).notNull(),
 		targetId: integer('target_id').notNull(),
-		action: text('action', { enum: ['auto_hide', 'hide', 'restore'] }).notNull(),
+		action: text('action', { enum: ['auto_hide', 'hide', 'restore', 'dismiss'] }).notNull(),
 		actor: text('actor', { enum: MODERATION_ACTORS }).notNull(),
 		actorUserId: text('actor_user_id'),
 		reason: text('reason'),
@@ -2016,4 +2016,40 @@ export const agreements = sqliteTable(
 		agreedAt: integer('agreed_at').notNull()
 	},
 	(t) => [primaryKey({ columns: [t.userId, t.version] })]
+);
+
+/**
+ * 通報を確かめて「問題なし」にした所（Issue #297。設計書 docs/spec/297.md）。投稿ごとに1行で、last_report_id は確かめた最後の通報の番号
+ * （種類ごとの通報の表の id）。これより後の通報があると、また対応が要る。だれが確かめたかは、対応の記録の表に残す。
+ * kind で指す表が変わるので、外部キーは付けない
+ */
+export const reportChecks = sqliteTable(
+	'report_checks',
+	{
+		kind: text('kind', { enum: SUSPENSION_SOURCES }).notNull(),
+		targetId: integer('target_id').notNull(),
+		lastReportId: integer('last_report_id').notNull(),
+		checkedAt: integer('checked_at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.kind, t.targetId] })]
+);
+
+/**
+ * 名前の通報を確かめて「問題なし」にした記録（Issue #297。設計書 docs/spec/297.md の10）。投稿の中身の通報（report_checks）とは別に持つ。
+ * last_report_id は確かめた最後の名前の通報の番号で、これより後の通報があると、また対応が要る。公開の記録には出さない
+ */
+export const nameReportChecks = sqliteTable(
+	'name_report_checks',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		sourceKind: text('source_kind').$type<NameSource>().notNull(),
+		sourceId: integer('source_id').notNull(),
+		lastReportId: integer('last_report_id').notNull(),
+		/** 確かめた運営。どの画面にも出さない */
+		actorUserId: text('actor_user_id')
+			.notNull()
+			.references(() => user.id),
+		createdAt: integer('created_at').notNull()
+	},
+	(t) => [index('name_report_checks_source').on(t.sourceKind, t.sourceId, t.lastReportId)]
 );

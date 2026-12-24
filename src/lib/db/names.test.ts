@@ -15,7 +15,7 @@ import { reportToben } from '../server/toben-questions';
 import { LAUNCH_ELECTION } from '../domain/launch-chair';
 import { electionPage } from '../server/chairs';
 import { changeName, clashesWithVerified, dropName, nameStateOf, nameTaken, purgeOldNames } from '../server/names';
-import { nameReports, nameResetCounts, namesAt, resetName, verifiedAt } from '../server/name-staff';
+import { dismissNameReports, nameReports, nameResetCounts, namesAt, resetName, verifiedAt } from '../server/name-staff';
 import type { NameSource } from '../domain/names';
 import { notificationPage } from '../server/notification-page';
 import { activeVerificationList, changeVerification, grantVerification } from '../server/verifications';
@@ -391,11 +391,11 @@ describe('通報（基準8）', () => {
 		const list = await nameReports(db, OP, at);
 		expect(list).toHaveLength(4);
 		expect(list).toEqual(expect.arrayContaining([
-			{ kind: 'bill', id: named, href: `/houan/${named}`, title: '法案', count: 2, work: true },
-			{ kind: 'commentary', id: commentary, href: `/houan/${named}`, title: '法案', count: 1, work: true },
-			{ kind: 'toben_question', id: question, href: `/toben/${event}`, title: '回', count: 1, work: true },
+			{ kind: 'bill', id: named, href: `/houan/${named}`, title: '法案', count: 2, work: true, mine: false, lastSeen: expect.any(Number), checkedAt: null },
+			{ kind: 'commentary', id: commentary, href: `/houan/${named}`, title: '法案', count: 1, work: true, mine: false, lastSeen: expect.any(Number), checkedAt: null },
+			{ kind: 'toben_question', id: question, href: `/toben/${event}`, title: '回', count: 1, work: true, mine: false, lastSeen: expect.any(Number), checkedAt: null },
 			// 自分の名前は戻せないので、対応が要るものに数えない
-			{ kind: 'bill', id: own, href: `/houan/${own}`, title: '法案', count: 1, work: false }
+			{ kind: 'bill', id: own, href: `/houan/${own}`, title: '法案', count: 1, work: false, mine: false, lastSeen: expect.any(Number), checkedAt: null }
 		]));
 		expect(await staffWorkCount(db, OP, at)).toBe(3);
 		// 名前を戻せない役職には数えない
@@ -430,6 +430,70 @@ describe('通報（基準8）', () => {
 		await resetName(db, OP, 'bill', bill, 'わるい名前', 'role', NOW + 2);
 		expect((await nameReports(db, OP, NOW + 3)).map((r) => r.work)).toEqual([false]);
 		expect(await staffWorkCount(db, OP, NOW + 3)).toBe(0);
+	});
+
+	test.each(['bill', 'commentary', 'toben_question', 'toben_answer'] as const)('Issue #297：名前は見えたまま「問題なし」にでき、あとの通報でまた出る。だれがいつ確かめたかが残る（%s）', async (kind) => {
+		for (const [id, name] of [['c', '参加者100003'], ['d', '参加者100004']]) addUser(id, name);
+		const bill = addBill('a');
+		const event = run("INSERT INTO toben_events (user_id, target_kind, target_id, title, starts_at, ends_at, created_at) VALUES ('b', 'bill', ?, '回', 1, 2, 1)", bill);
+		const question = run("INSERT INTO toben_questions (event_id, user_id, body, created_at) VALUES (?, 'a', 'q', 1)", event);
+		const id = {
+			bill,
+			commentary: run("INSERT INTO expert_commentaries (bill_id, user_id, body, created_at) VALUES (?, 'a', 'x', 1)", bill),
+			toben_question: question,
+			toben_answer: run("INSERT INTO toben_answers (question_id, user_id, body, created_at) VALUES (?, 'a', 'x', 1)", question)
+		}[kind];
+		await changeName(db, 'a', 'ふつうの名前', NOW);
+		const report = (userId: string, reason: 'name' | 'spam', at: number) => {
+			const actor = { userId, registeredAt: 0, ipHash: 'x' };
+			if (kind === 'bill') return reportBill(db, actor, id, { reason, note: null }, at, null);
+			if (kind === 'commentary') return reportCommentary(db, actor, { id, billId: bill }, { reason, note: null }, at);
+			return reportToben(db, actor, { kind: kind === 'toben_question' ? 'question' : 'answer', id, eventId: event }, { reason, note: null }, at);
+		};
+		const row = async (at: number) => (await nameReports(db, OP, at)).find((r) => r.kind === kind)!;
+		await report('b', 'name', NOW + 1);
+		const first = await row(NOW + 2);
+		expect(first).toMatchObject({ work: true, checkedAt: null });
+		// 投稿の中身の通報の番号や、ない番号では、確かめたことにならない
+		await report('c', 'spam', NOW + 2);
+		for (const seen of [first.lastSeen + 1, 999]) expect(await dismissNameReports(db, OP, kind, id, seen, NOW + 3)).toBe('stale');
+		expect(await staffWorkCount(db, OP, NOW + 3)).toBe(2);
+		// 同時に2回押しても、記録は1つ
+		expect((await Promise.all([1, 2].map(() => dismissNameReports(db, OP, kind, id, first.lastSeen, NOW + 3)))).sort()).toEqual(['ok', 'stale']);
+		expect(all('SELECT source_kind AS k, source_id AS i, last_report_id AS seen, actor_user_id AS who, created_at AS at FROM name_report_checks')).toEqual([{ k: kind, i: id, seen: first.lastSeen, who: 'op', at: NOW + 3 }]);
+		expect(await row(NOW + 4)).toMatchObject({ work: false, checkedAt: NOW + 3 });
+		// 名前は変わらず、投稿の中身の通報は残る。公開の記録には書かない
+		expect(nameOf('a')).toBe('ふつうの名前');
+		expect(await staffWorkCount(db, OP, NOW + 4)).toBe(1);
+		expect(all("SELECT (SELECT count(*) FROM bill_moderation_logs) + (SELECT count(*) FROM toben_moderation_logs) AS n")).toEqual([{ n: 0 }]);
+		// 確かめた時刻より前の時刻でも、あとに書かれた通報なら、また出る
+		await report('d', 'name', NOW + 2);
+		expect(await row(NOW + 5)).toMatchObject({ work: true, count: 2 });
+	});
+
+	test('Issue #297：開いたあとで名前が戻されていたら、古い画面からは確かめた記録を書かない', async () => {
+		const bill = addBill('a');
+		await changeName(db, 'a', 'わるい名前', NOW);
+		await reportBill(db, { userId: 'b', registeredAt: 0, ipHash: 'x' }, bill, { reason: 'name', note: null }, NOW + 1, null);
+		const [{ lastSeen }] = await nameReports(db, OP, NOW + 2);
+		await resetName(db, OP, 'bill', bill, 'わるい名前', 'role', NOW + 2);
+		expect(await dismissNameReports(db, OP, 'bill', bill, lastSeen, NOW + 3)).toBe('stale');
+		expect(all('SELECT * FROM name_report_checks')).toEqual([]);
+	});
+
+	test('Issue #297：自分で決めた名前が自分にも出ている所は、「問題なし」にできない。ほかの運営はできる', async () => {
+		addUser('op2', '参加者900001', 'operator');
+		const bill = addBill('op');
+		run("INSERT INTO bill_cosponsors (bill_id, user_id, status, created_at, accepted_at) VALUES (?, 'a', 'accepted', 1, 1)", bill);
+		await changeName(db, 'op', '自分の名前', NOW);
+		await changeName(db, 'a', 'ふつうの名前', NOW);
+		await reportBill(db, { userId: 'b', registeredAt: 0, ipHash: 'x' }, bill, { reason: 'name', note: null }, NOW + 1, null);
+		const [mine] = await nameReports(db, OP, NOW + 2);
+		expect(mine).toMatchObject({ work: true, mine: true });
+		expect(await dismissNameReports(db, OP, 'bill', bill, mine.lastSeen, NOW + 2)).toBe('own');
+		const other = { userId: 'op2', role: 'operator' as const };
+		expect((await nameReports(db, other, NOW + 2))[0]).toMatchObject({ work: true, mine: false });
+		expect(await dismissNameReports(db, other, 'bill', bill, mine.lastSeen, NOW + 2)).toBe('ok');
 	});
 
 	test('名前の通報は、戻すか、本人が変えるか、認証した名前になれば、済む。変えたあとの名前がまた通報されれば、また出る', async () => {

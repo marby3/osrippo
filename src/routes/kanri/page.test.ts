@@ -23,7 +23,7 @@ test.each([
 // Issue #289 基準3〜5（設計書 docs/spec/289.md）。並びと件数。文言は運営の画面のものなので、そのまま確かめる
 const bodyOf = (data: object, form: object | null = null) => render(Page, { props: { data: { ...empty, bills: [], ...data }, form, params: {} } as never }).body;
 const text = (html: string) => html.replace(/<!--.*?-->/gs, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-const issue = (id: number, over: object) => ({ id, title: `課題${id}`, status: 'visible', mergedInto: null, mine: false, total: 1, counted: 1, attack: 0, spam: 1, duplicate: 0, other: 0, none: 0, afterRestore: 0, notes: [], ...over });
+const issue = (id: number, over: object) => ({ id, title: `課題${id}`, status: 'visible', mergedInto: null, mine: false, total: 1, counted: 1, attack: 0, spam: 1, duplicate: 0, other: 0, none: 0, afterRestore: 0, fresh: 1, lastSeen: 70 + id, checkedAt: null, notes: [], ...over });
 
 test('基準3・4：何もないときは「いま対応が要るものはありません」とだけ出し、種類の見出しを並べない', () => {
 	const seen = text(bodyOf({}));
@@ -32,7 +32,7 @@ test('基準3・4：何もないときは「いま対応が要るものはあり
 });
 
 test('基準3・4：件数は対応が要るものだけを数え、済んだものと自分のものは折りたたむ。押すと移る先がある', () => {
-	const html = bodyOf({ rows: [issue(1, { status: 'auto_hidden' }), issue(2, {}), issue(3, { status: 'hidden' }), issue(4, { mine: true }), issue(5, { status: 'restored' }), issue(6, { status: 'restored', afterRestore: 1 })] });
+	const html = bodyOf({ rows: [issue(1, { status: 'auto_hidden' }), issue(2, {}), issue(3, { status: 'hidden' }), issue(4, { mine: true }), issue(5, { status: 'restored', fresh: 0 }), issue(6, { status: 'restored', afterRestore: 1 })] });
 	const [, summary] = /<section class="summary[^>]*>(.*?)<\/section>/s.exec(html)!;
 	expect(text(summary)).toMatch(/通報を受けた課題 3件/);
 	expect(text(summary)).toContain('対応が要るものがない種類：結果を確認している法案、通報を受けた法案、通報を受けた解決策');
@@ -91,7 +91,7 @@ test('非表示の理由は「選んでください」から始まり、選ぶ�
 
 // Issue #290：名前の通報（設計書 docs/spec/290.md の Q）
 test('名前の通報は、1つの種類として数え、行と「名前を戻す」だけを出す。済んだものは折りたたむ', () => {
-	const report = (id: number, work: boolean) => ({ kind: 'bill', id, href: `/houan/${id}`, title: `法案${id}`, count: 2, work });
+	const report = (id: number, work: boolean) => ({ kind: 'bill', id, href: `/houan/${id}`, title: `法案${id}`, count: 2, work, mine: id === 9, lastSeen: 31, checkedAt: work ? null : Date.parse('2050-05-10T09:00:00+09:00') });
 	const html = bodyOf({ nameReports: [report(7, true), report(8, false)] });
 	const [, summary] = /<section class="summary[^>]*>(.*?)<\/section>/s.exec(html)!;
 	expect(text(summary)).toMatch(/名前の通報 1件/);
@@ -101,6 +101,11 @@ test('名前の通報は、1つの種類として数え、行と「名前を戻�
 	expect(main).toContain('/kanri/namae?kind=bill&amp;id=7');
 	expect(html).not.toMatch(/hideBill|restoreBill|kanri\/teishi/);
 	expect(text(bodyOf({ rows: [issue(1, {})] }))).not.toContain('名前の通報');
+	// Issue #297：対応が要るものにだけ「問題なしにする」を出す。自分の名前も出ている所には出さない
+	expect(html.match(/dismissName/g)).toHaveLength(1);
+	expect(main).toMatch(/name="seen" value="31"/);
+	expect(text(rest)).toContain('2050年5月10日 9時00分に「問題なし」と確かめました');
+	expect(bodyOf({ nameReports: [report(9, true)] })).not.toContain('dismissName');
 });
 
 test('名前が出る投稿にだけ、運営に「名前を戻す」を出す', () => {
@@ -117,4 +122,31 @@ test('認証した名前と同じ名前を、先に付けていた人がいる�
 	const seen = text(html);
 	expect(html.match(/kanri\/namae\?[^"]*/g)).toEqual(['kanri/namae?kind=verification&amp;id=12']);
 	expect(seen.split('先に付けています').length - 1).toBe(1);
+});
+
+test('Issue #297：「問題なし」は、見えていて確かめていない通報があるものにだけ出し、隠す欄より前に置く。見えていた最後の通報の番号を送る', () => {
+	const buttons = (over: object) => {
+		const html = bodyOf({ rows: [issue(1, over)], focus: 1, suspensions: [] });
+		return { html, dismiss: html.includes('/dismiss"'), restore: html.includes('/restore"') };
+	};
+	const shown = buttons({});
+	expect([shown.dismiss, shown.restore]).toEqual([true, false]);
+	expect(shown.html).toMatch(/action="\?issue=1&(amp;)?\/dismiss"/);
+	expect(shown.html).toMatch(/name="seen" value="71"/);
+	expect(text(shown.html).indexOf('問題なしにする')).toBeLessThan(text(shown.html).indexOf('1. この投稿を隠す'));
+	expect(buttons({ status: 'restored', afterRestore: 1 })).toMatchObject({ dismiss: true, restore: false });
+	// 自動で隠れたもの、隠したものは「表示に戻す」だけ
+	for (const status of ['auto_hidden', 'hidden']) expect(buttons({ status }), status).toMatchObject({ dismiss: false, restore: true });
+	// 確かめたあと、通報が来ていないものと、自分のもの
+	expect(buttons({ fresh: 0, checkedAt: 5 }).dismiss).toBe(false);
+	expect(buttons({ mine: true }).dismiss).toBe(false);
+});
+
+test('Issue #297：確かめた時刻と、そのあとの通報の数が出る。確かめたものは折りたたみに入る', () => {
+	const at = Date.parse('2050-05-10T09:00:00+09:00');
+	const html = bodyOf({ rows: [issue(1, { total: 3, fresh: 2, checkedAt: at }), issue(2, { total: 1, fresh: 0, checkedAt: at })] });
+	const [main, rest] = html.split('<details');
+	expect(text(main)).toContain('2050年5月10日 9時00分に「問題なし」と確かめました。そのあとの通報 2件');
+	expect(text(main)).toContain('通報を受けた課題 1件');
+	expect(text(rest)).toContain('2050年5月10日 9時00分に「問題なし」と確かめました。そのあとの通報はありません');
 });

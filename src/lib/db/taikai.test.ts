@@ -56,6 +56,7 @@ function world(kind: Kind): World {
 	insert('user_name_logs', { user_id: U, name: '参加者123456', name_key: '参加者123456', reset: 0, created_at: early });
 	insert('user_name_logs', { user_id: U, name: 'まえのなまえ', name_key: 'まえのなまえ', reset: 1, created_at: early });
 	insert('name_resets', { user_id: U, reason: 'role', source_kind: 'bill', source_id: 1, actor_user_id: U, created_at: early });
+	insert('name_report_checks', { source_kind: 'bill', source_id: 1, last_report_id: 1, actor_user_id: U, created_at: early });
 	insert('session', { id: 's1', expires_at: 1, token: 't1', user_agent: 'UA', user_id: U, created_at: 1, updated_at: 1 });
 	insert('account', { id: 'a1', account_id: 'google-12345', provider_id: 'google', user_id: U, created_at: 1, updated_at: 1 });
 	// 課題と解決策
