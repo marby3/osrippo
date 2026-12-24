@@ -24,9 +24,14 @@ export const load: PageServerLoad = async (event) => {
 	// 前の会期の委員長選挙を確定する（委員会のページと同じ。確定の印があれば1回読むだけ）。失敗してもページは出し、次に読まれたときか次の Cron でやり直す
 	try {
 		await settleElection(db as unknown as BatchDb, WHOLE_COMMITTEE, previous, now, Math.random, minutes);
-		await settleLaunchElection(db as unknown as BatchDb, WHOLE_COMMITTEE, session, now, Math.random);
 	} catch (e) {
 		logFailure('委員長選挙を確定できませんでした', e);
+	}
+	// 1月の選挙（docs/spec/278.md）。前の会期の確定が失敗しても走らせる
+	try {
+		await settleLaunchElection(db as unknown as BatchDb, WHOLE_COMMITTEE, session, now, Math.random);
+	} catch (e) {
+		logFailure('1月の委員長選挙を確定できませんでした', e);
 	}
 	// 自分の法案に、前の会期が終わって結果の行がない法案（集計中）があるときだけ、前の会期の結果を確定して読み直す
 	const myBills = async () => {
@@ -40,7 +45,7 @@ export const load: PageServerLoad = async (event) => {
 		unreadCount(db, user.id, now, minutes),
 		isMember(db, user.id, session),
 		committeeNameOf(db, WHOLE_COMMITTEE),
-		chairRoleOf(db, user.id, WHOLE_COMMITTEE, session),
+		chairRoleOf(db, user.id, WHOLE_COMMITTEE, session, now),
 		myBills(),
 		adoptedAmendments(db, user.id),
 		candidacyChecks(db, user.id, WHOLE_COMMITTEE, session, previous, now)

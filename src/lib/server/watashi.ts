@@ -4,6 +4,7 @@ import { and, desc, eq, gt, gte, inArray, lt, sql } from 'drizzle-orm';
 import { actions, amendments, billCosponsors, billLaws, bills, chairTerms, laws } from '../db/schema';
 import { billProgress, PARTICIPANT_KINDS, referralSession } from '../domain/bills';
 import { AMENDMENT_SHOWN } from '../domain/amendments';
+import { chairStartsAt } from '../domain/launch-chair';
 import { isHidden } from '../domain/reports';
 import { articleLabel } from '../domain/law/parse';
 import type { Session } from '../domain/session';
@@ -28,7 +29,9 @@ export async function isMember(db: Db, userId: string, session: Session): Promis
 }
 
 /** その会期の役。順位と得票は読まない */
-export async function chairRoleOf(db: Db, userId: string, committeeId: number, session: Session): Promise<{ role: 'chair' | 'director'; recalled: boolean } | null> {
+export async function chairRoleOf(db: Db, userId: string, committeeId: number, session: Session, now: number): Promise<{ role: 'chair' | 'director'; recalled: boolean } | null> {
+	// 1月は15日から（docs/spec/278.md）
+	if (now < chairStartsAt(session)) return null;
 	const [row] = await db
 		.select({ role: chairTerms.role, recalledAt: chairTerms.recalledAt })
 		.from(chairTerms)

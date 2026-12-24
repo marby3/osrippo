@@ -37,12 +37,17 @@ export const load: PageServerLoad = async (event) => {
 	const db = drizzle(env.DB);
 	const now = nowOf(event);
 	const { session, previous, minutes } = sessionsAt(now);
-	// 前の会期の選挙と、1月の選挙（docs/spec/278.md）を確定する。失敗してもページは出し、次に読まれたときか次の Cron でやり直す
+	// 前の会期の選挙を確定する。失敗してもページは出し、次に読まれたときか次の Cron でやり直す
 	try {
 		await settleElection(db as unknown as BatchDb, WHOLE_COMMITTEE, previous, now, Math.random, minutes);
-		await settleLaunchElection(db as unknown as BatchDb, WHOLE_COMMITTEE, session, now, Math.random);
 	} catch (e) {
 		logFailure('委員長選挙を確定できませんでした', e);
+	}
+	// 1月の選挙（docs/spec/278.md）。前の会期の確定が失敗しても走らせる
+	try {
+		await settleLaunchElection(db as unknown as BatchDb, WHOLE_COMMITTEE, session, now, Math.random);
+	} catch (e) {
+		logFailure('1月の委員長選挙を確定できませんでした', e);
 	}
 	const userId = event.locals.user?.id ?? null;
 	const panel = await chairPanelOf(db, WHOLE_COMMITTEE, session, now);
@@ -57,7 +62,7 @@ export const load: PageServerLoad = async (event) => {
 			: {
 					stand: candidacyOpen(session, now) ? await standBlock(db, userId, WHOLE_COMMITTEE, session, previous, now) : null,
 					vote: electionOpen(session, now) ? await voteBlock(db, userId, session, now) : null,
-					recall: recall?.open ? await recallBlock(db, userId, WHOLE_COMMITTEE, session) : null
+					recall: recall?.open ? await recallBlock(db, userId, WHOLE_COMMITTEE, session, now) : null
 				};
 	const { launch, candidacyFrom, candidacyEnd, votingFrom, endsAt } = electionOf(session, now);
 	return {

@@ -93,6 +93,7 @@ test('1月の選挙：立候補 → 投票 → 15日に委員長が決まる。�
 	const data = await (await voters[9].page.request.get('/iinkai/__data.json')).text();
 	for (const word of ['"votes"', '"rank"', 'totalVotes', 'ipHash', 'userId', voters[5].name]) expect(data, word).not.toContain(word);
 	await idle.page.goto('/iinkai');
+	await expect(idle.page.getByText('投票できるのは、1月7日までに登録し', { exact: false })).toBeVisible();
 	await expect(idle.page.getByText('1月7日までに登録し、それまでに投稿や「わかる」などをした人が投票できます', { exact: false })).toBeVisible();
 
 	// 15日より前は、いちばん票の多い人にも運営の画面が開かない

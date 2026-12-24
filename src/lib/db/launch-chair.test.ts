@@ -7,6 +7,7 @@ import { sessionAt, type Session } from '../domain/session';
 import { candidacyChecks, castChairVote, chairPanelOf, chairPowerOf, electionPage, recallBlock, settleElection, settleLaunchElection, signRecall, standForChair, withdrawCandidacy } from '../server/chairs';
 import { timedNotices } from '../server/notification-page';
 import { runSessionEnd } from '../server/results';
+import { chairRoleOf } from '../server/watashi';
 import { openMemoryDb, type MemoryDb } from './memory';
 
 const jst = (s: string) => Date.parse(`${s}+09:00`);
@@ -261,6 +262,15 @@ test('基準6：1月の委員長の行が先に入っていても、15日の0時
 	w.sqlite.prepare("INSERT INTO chair_terms (committee_id, session_key, user_id, role, rank, votes, created_at) VALUES (1, '2027-01', ?, 'chair', 0, 1, 0)").run(a);
 	expect(await chairPowerOf(w.db, a, JAN15 - 1, null)).toBeNull();
 	expect(await chairPowerOf(w.db, a, JAN15, null)).toBe('chair');
+	// 委員長の表示、わたしの記録の役、解任の署名も、15日から
+	expect(await chairPanelOf(w.db, COMMITTEE, january, JAN15 - 1)).toMatchObject({ chair: null, directors: [], settling: false, vacancy: 'waiting' });
+	expect(await chairPanelOf(w.db, COMMITTEE, january, JAN15)).toMatchObject({ chair: { name: '名前1' }, vacancy: null });
+	expect(await chairRoleOf(w.db, a, COMMITTEE, january, JAN15 - 1)).toBeNull();
+	expect(await chairRoleOf(w.db, a, COMMITTEE, january, JAN15)).toEqual({ role: 'chair', recalled: false });
+	const signer = w.actorOf(w.person(JAN1));
+	expect(await signRecall(w.db, signer, COMMITTEE, january, december, JAN15 - 1)).toEqual(closed);
+	expect(w.all('SELECT * FROM recall_signatures')).toEqual([]);
+	expect(await signRecall(w.db, signer, COMMITTEE, january, december, JAN15)).toEqual({ ok: true, recalled: false });
 });
 
 test('基準7：2月の委員長の選挙は、1月の選挙と候補も票も混ざらず、いつもどおり動く。1月の任期を1回に数える', async () => {
@@ -325,7 +335,7 @@ test('解任の署名は、委員長が決まる前はできず、決まった�
 	const a = await w.candidate();
 	await w.votes(a, 10);
 	const signer = w.person(JAN1);
-	expect(await recallBlock(w.db, signer, COMMITTEE, january)).toBe('closed');
+	expect(await recallBlock(w.db, signer, COMMITTEE, january, JAN15 - 1)).toBe('closed');
 	await w.settle();
 	for (let i = 0; i < 9; i++) expect(await signRecall(w.db, w.actorOf(w.person(JAN1)), COMMITTEE, january, december, SETTLE)).toEqual({ ok: true, recalled: false });
 	expect(await signRecall(w.db, w.actorOf(signer), COMMITTEE, january, december, SETTLE)).toEqual({ ok: true, recalled: true });

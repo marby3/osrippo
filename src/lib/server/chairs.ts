@@ -265,7 +265,9 @@ export async function staffRoleOf(db: Db, userId: string, now: number, minutes: 
 
 /** 委員長と理事の区画。名前だけで、順位と得票は渡さない。締め出しのあいだの代行は出さない（締め出しを推測させないため） */
 export async function chairPanelOf(db: Db, committeeId: number, session: Session, now: number) {
-	const rows = await db
+	// 1月は、行が先に入っていても15日より前は出さない（docs/spec/278.md）
+	const started = now >= chairStartsAt(session);
+	const rows = !started ? [] : await db
 		.select({ name: user.name, userId: chairTerms.userId, role: chairTerms.role, recalledAt: chairTerms.recalledAt, ...verifiedColumns(now) })
 		.from(chairTerms)
 		.innerJoin(user, eq(user.id, chairTerms.userId))
@@ -296,7 +298,9 @@ export const committeeNameOf = async (db: Db, committeeId: number) => (await db.
 export type RecallBlock = 'closed' | 'forbidden' | 'staff' | 'ineligible';
 
 /** 署名できない理由。委員長がいない・解任のあとは closed。委員長本人と理事は forbidden */
-export async function recallBlock(db: Db, userId: string, committeeId: number, session: Session): Promise<RecallBlock | null> {
+export async function recallBlock(db: Db, userId: string, committeeId: number, session: Session, now: number): Promise<RecallBlock | null> {
+	// 1月は15日から（docs/spec/278.md）
+	if (now < chairStartsAt(session)) return 'closed';
 	const rows = await db
 		.select({ userId: chairTerms.userId, role: chairTerms.role, recalledAt: chairTerms.recalledAt })
 		.from(chairTerms)
@@ -317,7 +321,7 @@ const chairInOffice = (committeeId: number, session: Session) =>
  * 必要な人数は今月の参加者から求める（会期ごとに固定）。押し直しでも確定の文が走る
  */
 export async function signRecall(db: BatchDb, actor: Actor, committeeId: number, session: Session, previous: Session, now: number) {
-	const block = await recallBlock(db, actor.userId, committeeId, session);
+	const block = await recallBlock(db, actor.userId, committeeId, session, now);
 	if (block) return { ok: false as const, reason: block };
 	const here = and(eq(recallSignatures.committeeId, committeeId), eq(recallSignatures.sessionKey, session.key));
 	const signed = await db.select({ userId: recallSignatures.userId }).from(recallSignatures).where(and(here, eq(recallSignatures.userId, actor.userId)));
@@ -336,7 +340,7 @@ export async function signRecall(db: BatchDb, actor: Actor, committeeId: number,
 				AND (SELECT count(*) FROM recall_signatures r WHERE r.committee_id = ${committeeId} AND r.session_key = ${session.key}) >= ${required}`
 			)
 	] as never);
-	const recalled = (await recallBlock(db, actor.userId, committeeId, session)) === 'closed';
+	const recalled = (await recallBlock(db, actor.userId, committeeId, session, now)) === 'closed';
 	if (recalled) await notify(db, sql`SELECT user_id FROM chair_terms WHERE committee_id = ${committeeId} AND session_key = ${session.key}`, 'chair_recalled', committeeId, session.startsAt, now);
 	return { ok: true as const, recalled };
 }

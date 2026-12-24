@@ -99,7 +99,6 @@
 			<p>{ja.chair.launch.december}</p>
 		{:else if election.launch && election.candidacyOpen}
 			<p>{ja.chair.launch.period(election.candidacyEnd, election.votingFrom, election.endsAt)}</p>
-			<p class="sub">{ja.chair.launch.voters}</p>
 		{:else if !election.open}
 			<p>{ja.chair.election.before(election.candidacyFrom)}</p>
 		{:else if election.candidacyOpen}
@@ -107,6 +106,7 @@
 		{:else}
 			<p>{ja.chair.election.votingOnly(election.endsAt)}</p>
 		{/if}
+		{#if election.launch}<p class="sub">{ja.chair.launch.voters}</p>{/if}
 		<p class="sub">{ja.chair.election.rule}</p>
 		{#if election.launch || election.skipped}<p class="sub">{ja.chair.launch.rule}</p>{/if}
 

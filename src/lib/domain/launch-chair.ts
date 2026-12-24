@@ -2,8 +2,15 @@
 //
 // 消し方（2027年2月の会期が終わったら。1月の委員長の記録と、選挙の記録は、DB にそのまま残してよい）：
 //   1. このファイルと launch-chair.test.ts（domain と db）、e2e/iinkai-1gatsu.spec.ts を消す
-//   2. 型チェックで落ちた所から、LAUNCH_ELECTION・launchElectionOn・electionSkipped・chairStartsAt（→ session.startsAt）・settleLaunchElection を除く
-//   3. `noJoin`・`lateJoin`・`vacancy`・`launch_candidacy_open`・`launch_voting_open`・`ja.chair.launch`・`ja.watashi.candidacy.launch` を消す
+//   2. 型チェックで落ちた所を直す
+//      - chairs.ts（domain）：electionOf の1月の分岐と、electionSkipped の条件
+//      - chairs.ts（server）：settleLaunchElection、launchVacancy と `vacancy`、LAUNCH_MIN_VOTES、electionSkipped、15日より前を断る chairStartsAt の比べ（代行の7日は session.startsAt に戻す）
+//      - results.ts・notification-page.ts・watashi.ts（server）と、iinkai・watashi の画面
+//   3. 型チェックでは落ちないので、名前で探して消す
+//      - Election の `launch` と、それで分かれる所（candidacyChecks の参加の条件、standBlock、voteBlock、画面）
+//      - settleElection の `Infinity`（12月の結果を使わない分岐）と `minVotes`
+//      - 断る理由の `noJoin`・`lateJoin`、TimedKind の `launch_candidacy_open`・`launch_voting_open`（hrefOf も）、画面のデータの `skipped`
+//      - 文言：ja.chair.launch、ja.chair.blocks の noJoin・lateJoin・launchRecallIneligible、ja.watashi.candidacy.launch、お知らせの launch_* の2つ
 import type { Election } from './chairs';
 import { isLaunchSession, LAUNCH_START } from './launch';
 import { DAY } from './limits';
