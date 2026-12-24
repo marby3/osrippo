@@ -13,6 +13,13 @@
 
 	let { data, children }: LayoutProps = $props();
 
+	/**
+	 * エラーの画面では、道の名前とページのデータで枠を変えない（Issue #287）。
+	 * 変えると、見る権限のないページと、ないページを、タブや帯の有無で見分けられる
+	 */
+	const routeId = $derived(page.error ? null : page.route.id);
+	const pageData = $derived(page.error ? {} : page.data);
+
 	// ハイドレーションが済んだ印（画面のテストが待つ）
 	onMount(() => {
 		document.body.dataset.hydrated = '';
@@ -26,8 +33,8 @@
 </svelte:head>
 
 <!-- IF世界の帯はメニューより上（案 SpResult）。出すかはページの load が ifBand で決める -->
-{#if page.data.ifBand}<IfBand />{/if}
-<SiteHeader unread={data.menu.unread} hideTabsOnSp={hidesTabsOnSp(page.route.id)} legislatorName={data.legislatorName} />
+{#if pageData.ifBand}<IfBand />{/if}
+<SiteHeader unread={data.menu.unread} hideTabsOnSp={hidesTabsOnSp(routeId)} legislatorName={data.legislatorName} />
 
 {@render children()}
 
@@ -41,11 +48,11 @@
 	<p><a href={ja.program.url} rel="external noopener">{ja.program.footerLink}</a></p>
 </footer>
 <!-- 本文の「特商法9条」のリンクを押すと出る条のカード（Issue #165）。本文を出すページだけで使う -->
-{#if page.data.lawRefs}<LawCard />{/if}
+{#if pageData.lawRefs}<LawCard />{/if}
 <!-- スマホ：下に固定したタブ（タブを隠す画面では、下に留めたボタンの帯）の高さの分を空け、最後の行が隠れないようにする -->
-{#if !hidesTabsOnSp(page.route.id)}
-	<div class="tab-space" class:bar={page.data.spBottomBar} aria-hidden="true"></div>
-{:else if page.data.spBottomBar}
+{#if !hidesTabsOnSp(routeId)}
+	<div class="tab-space" class:bar={pageData.spBottomBar} aria-hidden="true"></div>
+{:else if pageData.spBottomBar}
 	<div class="tab-space input-bar" aria-hidden="true"></div>
 {/if}
 

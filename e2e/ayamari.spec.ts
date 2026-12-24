@@ -3,9 +3,9 @@ import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import { loginAs, postIssue, stubTurnstile, supportRequest } from './helpers';
 
 const ENGLISH = /Error|Not Found|Internal|himitsu|\b[45]\d\d\b/;
-/** 応答ごと・道ごとに変わる所を除いた中身 */
-const same = (html: string, path: string) => html.replaceAll(path, '〔道〕').replaceAll(encodeURIComponent(path), '〔道〕');
-const headersOf = (res: APIResponse) => Object.fromEntries(Object.entries(res.headers()).filter(([name]) => !['date', 'content-length', 'cf-ray'].includes(name)));
+/** 道の段の数だけで変わる所（../ の数）をそろえる。道の名前は、中身のどこにも出ないので、そろえない */
+const same = (text: string) => text.replace(/(?:\.\.?\/)+(?=_app\/)/g, './').replace(/(new URL\(")[./]+(", location\))/g, '$1.$2');
+const headersOf = (res: APIResponse) => Object.fromEntries(Object.entries(res.headers()).filter(([name]) => !['date', 'content-length', 'etag'].includes(name)).map(([name, value]) => [name, same(value)]));
 
 /** 見出しと行き先が、ほかの画面と同じ枠の中に出る */
 async function expectScreen(page: Page, heading: string) {
@@ -22,21 +22,52 @@ async function expectScreen(page: Page, heading: string) {
 }
 
 test('基準5：ないページと、見る権限のないページは、同じ画面で、応答も見分けられない', async ({ page }, info) => {
-	const compare = async () => {
-		const [none, kanri] = [await page.request.get('/nai-page'), await page.request.get('/kanri')];
-		expect([none.status(), kanri.status()]).toEqual([404, 404]);
-		expect(headersOf(kanri)).toEqual(headersOf(none));
-		expect(same(await kanri.text(), '/kanri')).toBe(same(await none.text(), '/nai-page'));
-		expect(await kanri.text()).not.toMatch(/Not Found|Error: 404/);
+	/**
+	 * 見る権限がないか、もとの記録がない道と、道そのものがない所の組。全体の枠は、道の名前（書く画面と投票でタブを隠す）、
+	 * URL（いまのタブ）、ページのデータ（IF世界の帯、下の帯）で変わるので、変わりうる所を選ぶ。どれも、同じタブの下どうしで比べる
+	 */
+	const pairs = [
+		['/kanri', '/nai-page'],
+		['/kanri/teishi', '/kanri/nai/nai'],
+		['/giin', '/nai-page'],
+		['/toben/kaku', '/toben/nai/nai'],
+		['/houan/999999999', '/houan/nai/nai/nai/nai'],
+		['/houan/999999999/kaku', '/houan/nai/nai/nai/nai'],
+		['/houan/999999999/hihyoji', '/houan/nai/nai/nai/nai'],
+		['/houan/999999999/shitsugi/kaku', '/houan/nai/nai/nai/nai'],
+		['/houan/999999999/shusei/kaku', '/houan/nai/nai/nai/nai'],
+		['/kadai/999999999/kaiketsu/kaku', '/kadai/nai/nai/nai/nai'],
+		['/kadai?page=999999', '/kadai/nai/nai/nai/nai'],
+		['/saiketsu/999999999', '/saiketsu/nai/nai/nai/nai'],
+		['/saiketsu/999999999/kekka', '/saiketsu/nai/nai/nai/nai'],
+		['/if/hourei/999AC0000000999', '/if/hourei/nai/nai/nai/nai'],
+		['/if/hourei/999AC0000000999/torikomi', '/if/hourei/nai/nai/nai/nai'],
+		['/kaiki/2020-01', '/kaiki/nai/nai/nai'],
+		['/tsuchi?page=999999', '/nai-page']
+	];
+	const compare = async (loggedIn: boolean) => {
+		for (const [refused, missing] of pairs) {
+			const [a, b] = [await page.request.get(refused, { maxRedirects: 0 }), await page.request.get(missing, { maxRedirects: 0 })];
+			expect(b.status(), missing).toBe(404);
+			// ログインの要るページは、ログインしていなければログインへ送る
+			if (!loggedIn && a.status() === 303) continue;
+			expect(a.status(), refused).toBe(404);
+			expect(headersOf(a), refused).toEqual(headersOf(b));
+			expect(same(await a.text()), refused).toBe(same(await b.text()));
+			expect(await a.text(), refused).not.toMatch(/Not Found|Error: 404/);
+		}
 	};
-	await compare();
+	await compare(false);
 	await loginAs(page, `ayamari-${info.project.name}`);
-	await compare();
+	await compare(true);
 
-	for (const path of ['/nai-page', '/kanri', '/kadai/999999999', '/api/auth/error?error=state_mismatch']) {
+	for (const path of ['/nai-page', '/kanri', '/toben/kaku', '/saiketsu/999999999', '/kadai/999999999', '/api/auth/error?error=state_mismatch']) {
 		const res = await page.goto(path);
 		expect(res?.status(), path).toBe(404);
 		await expectScreen(page, 'ページが見つかりません');
+		// スマホの下のタブも、いつも出る（スクリプトが動いたあとも）
+		await page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
+		await expect(page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: '法律', exact: true })).toBeVisible();
 		await expect(page.getByRole('main')).toContainText('アドレスが違うか、ページがなくなったか、見る権限がないページです。');
 	}
 	// ログインの画面と、文の左の端と幅がそろう

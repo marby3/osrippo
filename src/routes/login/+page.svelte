@@ -28,7 +28,7 @@
 	<h1>{ja.login.heading}</h1>
 	<p><Sentences text={ja.login.lead} /></p>
 	<!-- 登録を止めているあいだは、押す前に知らせる（Issue #230） -->
-	{#if data.signupClosed}<p class="help">{ja.login.signupClosed}</p>{/if}
+	{#if data.signupClosed}<p class="help"><Sentences text={ja.login.signupClosed} /></p>{/if}
 	<form method="post">
 		{#if form?.message}
 			<p role="alert" tabindex="-1">{form.message}</p>
@@ -81,14 +81,18 @@
 	}
 
 	.notes {
-		display: grid;
-		gap: 0.5rem;
 		padding-top: 1rem;
 		border-top: 1px solid var(--color-divider);
 	}
 
+	.notes p + p:not(#line-qr) {
+		margin-top: 0.5rem;
+	}
+
+	/* 隠しても、読み上げの説明（aria-describedby）に入らないように、段落ではなく中の文を隠す。すき間も中の文に付ける */
 	.qr {
 		display: none;
+		margin-top: 0.5rem;
 	}
 
 	[role='alert'] {
@@ -98,7 +102,7 @@
 	/* QRコードの案内は、PC の幅のときだけ */
 	@media (min-width: 64rem) {
 		.qr {
-			display: inline;
+			display: block;
 		}
 	}
 </style>

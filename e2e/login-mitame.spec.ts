@@ -129,6 +129,10 @@ test('#275 基準1・6・7：最初の画面にコードと同意の欄がなく
 		expect(b.height).toBeGreaterThanOrEqual(44);
 	}
 	await expect(main.getByText('パソコンのLINEは、QRコードログインが簡単です。')).toBeVisible({ visible: info.project.name === 'pc' });
+	// スマホでは、出さない案内の分のすき間も残さない
+	const notes = main.locator('.notes');
+	const rest = await notes.evaluate((el) => el.getBoundingClientRect().bottom - Math.max(...[...el.querySelectorAll('span')].filter((s) => s.getClientRects().length).map((s) => s.closest('p')!.getBoundingClientRect().bottom)));
+	expect(rest).toBeLessThanOrEqual(1);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 	// キーボードだけで、順に着く
 	await google(page).focus();

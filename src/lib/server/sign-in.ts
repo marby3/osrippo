@@ -5,9 +5,9 @@ import type { Provider } from '../domain/auth';
 import { AGREEMENT_COOKIE, INVITE_COOKIE } from './auth';
 import { allowedCountry, checkTurnstile, clientOf } from './client';
 
-/** 画面のパスに、提供元と行き先を付ける。next には safeNext を通した値を渡す */
-export function signInPath(page: '/login' | '/touroku', next: string, provider?: Provider): string {
-	const query = new URLSearchParams({ ...(provider && { p: provider }), ...(next !== '/' && { next }) }).toString();
+/** 画面のパスに、提供元と行き先を付ける。next には safeNext を通した値を渡す。failed は、断られて戻った人を送り直すとき（届いた理由は引き継がず、決まった語にする） */
+export function signInPath(page: '/login' | '/touroku', next: string, provider?: Provider, failed = false): string {
+	const query = new URLSearchParams({ ...(provider && { p: provider }), ...(next !== '/' && { next }), ...(failed && { error: 'failed' }) }).toString();
 	return query ? `${page}?${query}` : page;
 }
 

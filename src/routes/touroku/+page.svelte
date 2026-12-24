@@ -29,7 +29,7 @@
 	<div class="intro">
 		<h1>{t.heading}</h1>
 		{#if data.signupClosed}
-			<p>{ja.login.signupClosed}</p>
+			<p><Sentences text={ja.login.signupClosed} /></p>
 		{:else}
 			<p><Sentences text={t.notYet(data.provider) + t.how(data.inviteRequired)} /></p>
 		{/if}

@@ -11,11 +11,11 @@ import { inviteRequired } from '#lib/server/invites.ts';
 import { forgetSignup, goToProvider, refuseSender, signInPath } from '#lib/server/sign-in.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-/** URL の提供元と行き先。提供元が分からなければ、ログインの画面へ */
+/** URL の提供元と行き先。提供元が分からなければ（LINE を隠したときも）、ログインの画面へ。失敗して戻ったことは伝える */
 function startOf(url: URL) {
 	const next = safeNext(url.searchParams.get('next'), url.origin);
 	const provider = parseProvider(url.searchParams.get('p'), lineLoginOpen(env.LINE_LOGIN));
-	if (!provider) redirect(303, signInPath('/login', next));
+	if (!provider) redirect(303, signInPath('/login', next, undefined, url.searchParams.has('error')));
 	return { next, provider };
 }
 

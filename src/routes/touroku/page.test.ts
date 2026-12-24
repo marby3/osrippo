@@ -58,7 +58,14 @@ test('#287 基準1：説明 → ボタン → 補足の順。登録を止めて�
 	expect(open.every((i) => i >= 0)).toBe(true);
 	expect([...open].sort((a, b) => a - b)).toEqual(open);
 	const closed = html(Login, { ...login, signupClosed: true, inviteRequired: false });
-	expect(closed.indexOf(ja.login.signupClosed)).toBeLessThan(closed.indexOf('Googleでログイン'));
+	expect(closed.indexOf('いま、新しい登録を止めています。')).toBeGreaterThan(0);
+	expect(closed.indexOf('いま、新しい登録を止めています。')).toBeLessThan(closed.indexOf('Googleでログイン'));
 	expect(closed).not.toContain('はじめての方も');
 	expect(html(Login, { ...login, inviteRequired: false })).not.toContain('招待コード');
+});
+
+test('#287 基準1：登録を止めている知らせも、文の切れ目で改行できる', () => {
+	const sentences = ja.login.signupClosed.match(/[^。]+。/g)!;
+	expect(sentences.length).toBeGreaterThan(1);
+	for (const body of [html(Login, { ...login, signupClosed: true }), html(Touroku, { ...register, signupClosed: true })]) for (const s of sentences) expect(body).toMatch(new RegExp(`<span[^>]*>${s}</span>`));
 });

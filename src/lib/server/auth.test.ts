@@ -436,7 +436,9 @@ describe('Issue #275：ログインと、はじめての方の登録', () => {
 				at = await sentTo(at);
 			}
 			log.mockRestore();
-			expect(last).toMatch(/^\/login/);
+			// 理由も失わない
+			expect(last).toBe(`/login?error=failed`);
+			expect((await page(OPEN, last.slice('/login'.length))).failed).toBe('other');
 			expect(jar.has('invite') || jar.has('agree')).toBe(false);
 		});
 
@@ -451,6 +453,8 @@ describe('Issue #275：ログインと、はじめての方の登録', () => {
 		for (const p of ['', 'GOOGLE', 'yahoo', 'google ', '__proto__', '<b>x</b>']) {
 			expect(await sentTo(`/touroku?p=${encodeURIComponent(p)}&next=%2Fkadai`), p).toBe('/login?next=%2Fkadai');
 			expect(await sentTo(`/login?p=${encodeURIComponent(p)}&error=agreement_required`), p).toBeNull();
+			// 送り直すときの理由は決まった語にし、届いた値を引き継がない
+			expect(await sentTo(`/touroku?p=${encodeURIComponent(p)}&error=%3Cb%3Exx&next=%2Fkadai`), p).toBe('/login?next=%2Fkadai&error=failed');
 		}
 		for (const next of ['https://evil.example/', '//evil.example', '/\\evil.example', '/.//evil.example', 'javascript:alert(1)']) {
 			expect(await sentTo(`/login?p=google&error=agreement_required&next=${encodeURIComponent(next)}`), next).toBe('/touroku?p=google');
