@@ -48,7 +48,7 @@ const FIELD = '招待コード';
 async function loginPost(page: Page, invite?: string, origin = ORIGIN): Promise<APIResponse> {
 	await page.goto(REGISTER);
 	return page.request.post(REGISTER, {
-		form: { 'cf-turnstile-response': 'test-pass', agree: 'beta-2', ...(invite === undefined ? {} : { invite }) },
+		form: { 'cf-turnstile-response': 'test-pass', agree: 'beta-3', records: 'beta-3', ...(invite === undefined ? {} : { invite }) },
 		headers: { origin, accept: 'text/html' },
 		maxRedirects: 0
 	});
@@ -243,7 +243,7 @@ test('信頼の境界：形の違うコードは Cookie に入れず、400 で�
 	await guest.page.goto(`${REGISTER}&next=%2Fkadai`);
 	await hydrated(guest.page);
 	await guest.page.getByLabel(FIELD, { exact: true }).fill('ABCDEFGHJKLMN');
-	await guest.page.getByLabel('β版のお約束に同意します').check();
+	await guest.page.getByLabel('β版のお約束と利用規約、プライバシーポリシーに同意します').check();
 	await guest.page.getByRole('button', { name: 'Googleで登録する' }).click();
 	const reason = guest.page.getByRole('alert').filter({ hasText: REASON });
 	await expect(reason).toBeVisible();
@@ -272,7 +272,7 @@ test('#274 基準4：1月1日 0:00 を過ぎても、招待コードがなけれ
 	await expect(fresh.page).toHaveURL('/touroku?p=google&error=invite_required');
 	await expect(fresh.page.getByRole('alert')).toHaveText(REFUSED);
 	await fresh.page.goto('/yakusoku');
-	await expect(fresh.page.getByRole('main')).toContainText('配られた招待コードを、SNSなどで広めないでください。運営が公開したコードは除きます。');
+	await expect(fresh.page.getByRole('main')).toContainText('招待コードを使って、1人で複数のアカウントを作らないでください。');
 
 	const before = await person(browser, p, 'janold');
 	await loginAs(before.page, before.name);
@@ -295,7 +295,7 @@ test('#274 基準5・6：運営は、確かめてから招待コードを要ら�
 		const main = guest.page.getByRole('main');
 		for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
 			await guest.page.setViewportSize(viewport);
-			for (const [path, there] of [['/login', 'ログイン'], ['/yakusoku', '1人1アカウントです。'], [REGISTER, 'β版のお約束に同意します'], [`${REGISTER}&error=invite_required`, 'はじめての方の登録']]) {
+			for (const [path, there] of [['/login', 'ログイン'], ['/yakusoku', '1人1アカウントです。'], [REGISTER, 'β版のお約束と利用規約、プライバシーポリシーに同意します'], [`${REGISTER}&error=invite_required`, 'はじめての方の登録']]) {
 				await guest.page.goto(path);
 				await expect(main.getByText(there).first()).toBeVisible();
 				expect((await main.innerHTML()).includes('招待'), `${path} ${viewport.width}`).toBe(shown);

@@ -28,6 +28,7 @@ const { handle } = await import('../../hooks.server');
 showOriginals(false);
 const { actions, load } = await import('../../routes/login/+page.server');
 const touroku = await import('../../routes/touroku/+page.server');
+const yakusoku = await import('../../routes/yakusoku/+page.server');
 
 const ORIGIN = 'http://localhost:4173';
 const CODE = 'ABCDEFGHJKLM';
@@ -117,6 +118,20 @@ async function press(provider: 'google' | 'line', now: string, form: Record<stri
 		return new URL(to, ORIGIN);
 	}
 }
+/** /login から入った人は、お約束の画面を通る（Issue #291）。いまの版に同意していれば、その先へ送られる */
+async function throughConsent(to: string, now: string): Promise<string> {
+	if (!to.startsWith('/yakusoku?')) return to;
+	const event = eventOf(to, now);
+	event.locals.user = { id: rows('SELECT user_id AS id FROM session ORDER BY rowid DESC LIMIT 1')[0].id };
+	try {
+		await yakusoku.load(event as never);
+		return to;
+	} catch (e) {
+		const next = (e as { location?: string }).location;
+		if (!next) throw e;
+		return next;
+	}
+}
 /** 提供元から戻る。トークンの応答には、頼んだ権限で返るもの（sub だけ）を入れる。戻り先を返す */
 async function comeBack(provider: 'google' | 'line', authorize: URL, now: string, sub: string): Promise<string> {
 	const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -136,14 +151,14 @@ async function comeBack(provider: 'google' | 'line', authorize: URL, now: string
 		}
 		// トークンを受け取るほかに、提供元へ聞きに行かない
 		expect(asked.length).toBeLessThanOrEqual(1);
-		return res.headers.get('location') ?? `status ${res.status}`;
+		return await throughConsent(res.headers.get('location') ?? `status ${res.status}`, now);
 	} finally {
 		vi.unstubAllGlobals();
 	}
 }
 const rows = (sql: string) => JSON.parse(JSON.stringify(sqlite.prepare(sql).all()));
 const people = () => rows("SELECT email FROM user WHERE id <> 'op' ORDER BY email").map((r: { email: string }) => r.email);
-const agree = { agree: AGREEMENT_VERSION };
+const agree = { agree: AGREEMENT_VERSION, records: AGREEMENT_VERSION };
 const registerPage = async (search: string) => (await touroku.load(eventOf(`/touroku${search}`, OPEN) as never)) as Record<string, unknown>;
 /** 画面を開いて送られる先（送られなければ null） */
 const sentTo = async (path: string) => {
@@ -615,5 +630,34 @@ describe('Issue #254：DB が流出しても、ログインや本人の特定に
 		}
 		quiet.mockRestore();
 		expect(people()).toEqual([]);
+	});
+});
+
+// Issue #291：お約束・利用規約・プライバシーポリシーへの同意（設計書 docs/spec/291.md）
+describe('Issue #291：3つの文書と、票と立場の記録への同意', () => {
+	test('基準4：2つのチェックがそろわないと、登録へ進めない。足りないほうに理由を出し、招待コードは使わない', async () => {
+		const all = { ...agree, invite: CODE };
+		const cases: [Record<string, string>, object][] = [
+			[{ agree: AGREEMENT_VERSION, invite: CODE }, { agreeError: null, recordsError: ja.agreement.recordsRequired, agreed: true, records: false }],
+			[{ records: AGREEMENT_VERSION, invite: CODE }, { agreeError: ja.agreement.agreeRequired, recordsError: null, agreed: false, records: true }],
+			[{ ...all, records: 'on' }, { recordsError: ja.agreement.recordsRequired }],
+			[{ ...all, records: 'beta-2' }, { recordsError: ja.agreement.recordsRequired }]
+		];
+		for (const [form, data] of cases) {
+			expect(await press('google', OPEN, form)).toMatchObject({ status: 400, data });
+			expect(jar.has('agree')).toBe(false);
+		}
+		expect(usedCount()).toBe(0);
+		expect(await comeBack('google', (await press('google', OPEN, all)) as URL, OPEN, 'a')).toBe('/watashi');
+		expect(usedCount()).toBe(1);
+		expect(rows("SELECT version FROM agreements WHERE user_id <> 'op'")).toEqual([{ version: AGREEMENT_VERSION }]);
+	});
+
+	test('基準5：前の版に同意した人は、ログインのあとに同意の画面へ。いまの版に同意した人は、行き先へ直に', async () => {
+		await comeBack('google', (await press('google', OPEN, { ...agree, invite: CODE })) as URL, OPEN, 'a');
+		const login = async () => comeBack('google', (await press('google', OPEN)) as URL, OPEN, 'a');
+		expect(await login()).toBe('/watashi');
+		sqlite.exec("UPDATE agreements SET version = 'beta-2'");
+		expect(await login()).toBe('/yakusoku?next=%2Fwatashi&login=1');
 	});
 });
