@@ -82,7 +82,13 @@ for (const board of canvas.order) {
 		},
 		{ files, name }
 	);
-	await page.evaluate(() => document.fonts.ready);
+	// 書体を読み込み終えてから撮る。スタイルシートより先に fonts.ready を見ると、代わりの書体のまま撮れてしまう
+	await page.evaluate(async () => {
+		const sheets = [...document.querySelectorAll('link[rel="stylesheet"]')].filter((l) => !l.sheet);
+		await Promise.all(sheets.map((l) => new Promise((ok, ng) => ((l.onload = ok), (l.onerror = () => ng(new Error(`読み込めません：${l.href}`)))))));
+		document.body.getBoundingClientRect(); // 並べて、使う書体の読み込みを始めさせる
+		await document.fonts.ready;
+	});
 	await page.screenshot({ path: join(out, `${name}.png`), fullPage: true });
 	await page.close();
 	console.log(name);
