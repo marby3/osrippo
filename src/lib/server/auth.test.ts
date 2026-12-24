@@ -574,6 +574,19 @@ describe('Issue #254：DB が流出しても、ログインや本人の特定に
 		expect(await whoIs(`${NAME}=${encodeURIComponent(`${token}.${sign(String(held.env.BETTER_AUTH_SECRET))}`)}`)).not.toBeNull();
 	});
 
+	test('Issue #289：役職はセッションと一緒に読めるが、本人は書けない', async () => {
+		expect(await comeBack('google', (await press('google', OPEN, agree)) as URL, OPEN, 'SUB777')).toBe('/watashi');
+		const cookie = `${NAME}=${encodeURIComponent(jar.get(NAME)!)}`;
+		const auth = createAuth(held.env as never);
+		const roleNow = async () => (await auth.api.getSession({ headers: new Headers({ cookie }) }))?.user.role ?? null;
+		expect(await roleNow()).toBeNull();
+		await expect(auth.api.updateUser({ body: { role: 'operator' } as never, headers: new Headers({ cookie }) })).rejects.toThrow();
+		expect(rows("SELECT role FROM user WHERE id <> 'op'")).toEqual([{ role: null }]);
+		// 付け外しは、次の要求からすぐ効く
+		sqlite.exec("UPDATE user SET role = 'moderator' WHERE id <> 'op'");
+		expect(await roleNow()).toBe('moderator');
+	});
+
 	test.each(['google', 'line'] as const)('提供元の番号、ブラウザの情報、IP アドレスは、どの表にも残らない（%s）', async (p) => {
 		for (let i = 0; i < 2; i++) expect(await comeBack(p, (await press(p, OPEN, agree)) as URL, OPEN, 'SUB777')).toBe('/watashi');
 		const all = everyText().join('\n').toLowerCase();

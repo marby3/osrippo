@@ -8,9 +8,10 @@
 	/**
 	 * unread：未読の数。ログインしていなければ null（ベルを出さない）。
 	 * hideTabsOnSp：スマホで下のタブを隠す（入力・投票中。Issue #118）
+	 * kanri：運営の画面を開ける人だけ。対応が要るものの件数（Issue #289）
 	 * legislatorName：議員でログインしているときの氏名（「議員用」と「認証済み・氏名」。Issue #149）
 	 */
-	let { unread, hideTabsOnSp = false, legislatorName = null }: { unread: number | null; hideTabsOnSp?: boolean; legislatorName?: string | null } = $props();
+	let { unread, hideTabsOnSp = false, legislatorName = null, kanri = undefined }: { unread: number | null; hideTabsOnSp?: boolean; legislatorName?: string | null; kanri?: { count: number } } = $props();
 	const onDashboard = $derived(page.url.pathname === '/giin');
 
 	const current = $derived(tabOf(page.url.pathname));
@@ -62,6 +63,13 @@
 					><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5.2 3.4 9.4 8 11 4.6-1.6 8-5.8 8-11V5z" /><path d="m8.5 12 2.5 2.5 4.5-5" /></svg
 					>{ja.giin.verifiedPc(legislatorName)}</span
 				>
+			{/if}
+			{#if kanri}
+				<a class="kanri" href="/kanri" aria-label={ja.kanri.menuLabel(kanri.count)} aria-current={page.url.pathname === '/kanri' ? 'page' : undefined}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v16h14V5h-4" /><path d="M9 3h6v4H9zM9 14l2 2 4-4" /></svg>
+					<span class="kanri-label">{ja.kanri.heading}</span>
+					{#if kanri.count > 0}<span class="count" aria-hidden="true">{kanri.count}</span>{/if}
+				</a>
 			{/if}
 			{#if unread !== null}
 				<!-- 先読みすると通知を開いたことになり、既読になってしまう -->
@@ -129,6 +137,7 @@
 
 	/* スマホ：サイト名は見出しで、「わたしの記録」は人のアイコンで代わりにする（リンクの読み上げの名前には残す） */
 	.name,
+	.kanri-label,
 	.mine-label {
 		position: absolute;
 		width: 1px;
@@ -183,6 +192,7 @@
 	}
 
 	.bell,
+	.kanri,
 	.mine {
 		display: inline-flex;
 		position: relative;
@@ -321,6 +331,27 @@
 			height: 1.25rem;
 		}
 
+	}
+
+	/* 運営の画面の名前は、上の帯に入る幅のときだけ出す（それより狭いときは印だけ。Issue #289） */
+	@media (min-width: 75rem) {
+		.kanri {
+			gap: 0.375rem;
+			white-space: nowrap;
+		}
+
+		/* 件数は、名前に重ねずに右へ並べる */
+		.kanri .count {
+			position: static;
+		}
+
+		.kanri-label {
+			position: static;
+			width: auto;
+			height: auto;
+			overflow: visible;
+			clip-path: none;
+		}
 	}
 
 	/* 印刷：下に固定したタブは、どのページでも本文に重なるので出さない（Issue #277） */

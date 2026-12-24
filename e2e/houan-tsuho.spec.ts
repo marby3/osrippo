@@ -165,7 +165,7 @@ test('基準1・3：法案のページから通報でき、3人で下書きが�
 
 	// 扱えない人：関わった運営（賛同した）と、参加者
 	await involved.page.goto('/kanri');
-	await expect(involved.page.getByRole('region', { name: '通報を受けた法案' })).toBeVisible();
+	await expect(involved.page.getByRole('region', { name: 'いま対応が要るもの' })).toBeVisible();
 	await expect(involved.page.getByText(title)).toHaveCount(0);
 	expect((await involved.page.request.get(`/kanri?bill=${id}`)).status()).toBe(404);
 	const refused = await staffRequest(involved, 'restoreBill', { bill: id, note: 'x' });

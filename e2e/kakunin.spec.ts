@@ -217,6 +217,8 @@ test('基準7：運営と運営協力者のほかは確認できない。提出�
 	for (const involved of [a, backer]) {
 		await involved.setNow(next);
 		await open(involved.page, '/kanri');
+		// 自分では対応できないものは、折りたたんだ中にある（Issue #289）
+		await involved.page.getByText(/^対応が済んだもの、自分では対応できないもの/).click();
 		const card = staffCard(involved.page, title);
 		await expect(card).toContainText('自分が関わった法案は確認できません');
 		await expect(card.getByRole('button', { name: '結果を確定する' })).toHaveCount(0);

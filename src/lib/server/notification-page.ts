@@ -16,7 +16,10 @@ import { inVote } from './votes';
 export type TimedNotice = { kind: TimedKind; at: number; billId?: number; title?: string };
 
 /** 時刻から求める項目。いまの会期の分だけ。全員向け、法案の番号の順、代行の順に返す */
-export async function timedNotices(db: Db, userId: string, now: number, minutes: number | null): Promise<TimedNotice[]> {
+export const timedNotices = async (db: Db, userId: string, now: number, minutes: number | null): Promise<TimedNotice[]> => (await timedState(db, userId, now, minutes)).items;
+
+/** 時刻から求める項目と、いまの会期の委員長か理事の行があるか（ヘッダーの「運営の画面」。docs/spec/289.md） */
+async function timedState(db: Db, userId: string, now: number, minutes: number | null): Promise<{ items: TimedNotice[]; term: boolean }> {
 	const session = sessionAt(now, minutes);
 	const previous = sessionAt(session.startsAt - 1, minutes);
 	const items: TimedNotice[] = [];
@@ -57,10 +60,11 @@ export async function timedNotices(db: Db, userId: string, now: number, minutes:
 		.orderBy(bills.id);
 	for (const bill of expired) items.push({ kind: 'my_bill_expired', at: bill.dueAt, billId: bill.id, title: bill.title });
 	// 代行：委員長の7日の不在だけ。締め出しと停止による代行は知らせない（推測させないため）。解任は行で届く
-	const directing = await db
-		.select({ committeeId: chairTerms.committeeId })
+	const terms = await db
+		.select({ committeeId: chairTerms.committeeId, role: chairTerms.role })
 		.from(chairTerms)
-		.where(and(eq(chairTerms.userId, userId), eq(chairTerms.sessionKey, session.key), eq(chairTerms.role, 'director')));
+		.where(and(eq(chairTerms.userId, userId), eq(chairTerms.sessionKey, session.key)));
+	const directing = terms.filter((t) => t.role === 'director');
 	if (directing.length && !(await lockedOut(db, userId, now))) {
 		const [chair] = await db
 			.select({ userId: chairTerms.userId, recalledAt: chairTerms.recalledAt })
@@ -71,7 +75,7 @@ export async function timedNotices(db: Db, userId: string, now: number, minutes:
 			if (at <= now) items.push({ kind: 'acting', at });
 		}
 	}
-	return items;
+	return { items, term: terms.length > 0 };
 }
 
 const readStateOf = async (db: Db, userId: string) => {
@@ -80,16 +84,19 @@ const readStateOf = async (db: Db, userId: string) => {
 };
 
 /** 未読の数：行は read_id、時刻から求める項目は read_at より後のもの */
-export async function unreadCount(db: Db, userId: string, now: number, minutes: number | null): Promise<number> {
+export const unreadCount = async (db: Db, userId: string, now: number, minutes: number | null): Promise<number> => (await menuState(db, userId, now, minutes)).unread;
+
+/** ヘッダーに要るもの：未読の数と、委員長か理事の行があるか */
+export async function menuState(db: Db, userId: string, now: number, minutes: number | null): Promise<{ unread: number; term: boolean }> {
 	const { readAt, readId } = await readStateOf(db, userId);
 	const [[rows], timed] = await Promise.all([
 		db
 			.select({ n: count() })
 			.from(notifications)
 			.where(and(eq(notifications.userId, userId), gt(notifications.id, readId))),
-		timedNotices(db, userId, now, minutes)
+		timedState(db, userId, now, minutes)
 	]);
-	return rows.n + timed.filter((t) => t.at > readAt).length;
+	return { unread: rows.n + timed.items.filter((t) => t.at > readAt).length, term: timed.term };
 }
 
 export type NoticeItem = { kind: NoticeKind; at: number; title: string | null; href: string; unread: boolean };
@@ -152,8 +159,8 @@ export async function notificationPage(db: Db, userId: string, now: number, minu
 	const { readAt, readId } = await readStateOf(db, userId);
 	const [{ latest }] = await db.select({ latest: max(notifications.id) }).from(notifications).where(eq(notifications.userId, userId));
 	const end = page * PAGE_SIZE;
-	const [timed, rows] = await Promise.all([
-		timedNotices(db, userId, now, minutes),
+	const [{ items: timed, term }, rows] = await Promise.all([
+		timedState(db, userId, now, minutes),
 		db
 			.select({ id: notifications.id, kind: notifications.kind, targetId: notifications.targetId, createdAt: notifications.createdAt })
 			.from(notifications)
@@ -183,5 +190,5 @@ export async function notificationPage(db: Db, userId: string, now: number, minu
 			.values({ userId, readAt: now, readId: latest ?? 0 })
 			.onConflictDoUpdate({ target: notificationReads.userId, set: { readAt: sql`max(read_at, excluded.read_at)`, readId: sql`max(read_id, excluded.read_id)` } });
 	}
-	return { items, hasNext: merged.length > end };
+	return { items, hasNext: merged.length > end, term };
 }

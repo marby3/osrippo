@@ -283,7 +283,8 @@ export async function expectNoOverlap(page: Page, state: string) {
 	for (const [width, height] of [[390, 844], [1280, 800]]) {
 		await page.setViewportSize({ width, height });
 		const found = await page.locator('main').evaluate((main) => {
-			const boxes = [...main.querySelectorAll('h1, section, nav')];
+			// 閉じた折りたたみの中は、画面にないのに座標を持つので除く
+			const boxes = [...main.querySelectorAll('h1, section, nav')].filter((e) => !e.closest('details:not([open])'));
 			const name = (e: Element) => (e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 20);
 			const overlaps = boxes.flatMap((a, i) =>
 				boxes.slice(i + 1).flatMap((b) => {

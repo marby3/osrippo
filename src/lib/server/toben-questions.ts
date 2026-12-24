@@ -297,6 +297,7 @@ export async function reportedToben(db: Db, staff: Staff) {
 				eventId: tobenQuestions.eventId,
 				eventTitle: tobenEvents.title,
 				counted: countedReports('question', sql`${tobenQuestions}.id`),
+				afterRestore: sql<number>`coalesce(sum(case when ${tobenQuestions.moderationStatus} = 'restored' and ${tobenReports.createdAt} > ${tobenQuestions.moderationChangedAt} then 1 else 0 end), 0)`,
 				...columns('question')
 			})
 			.from(tobenQuestions)
@@ -314,6 +315,7 @@ export async function reportedToben(db: Db, staff: Staff) {
 				eventId: tobenQuestions.eventId,
 				eventTitle: tobenEvents.title,
 				counted: countedReports('answer', sql`${tobenAnswers}.id`),
+				afterRestore: sql<number>`coalesce(sum(case when ${tobenAnswers.moderationStatus} = 'restored' and ${tobenReports.createdAt} > ${tobenAnswers.moderationChangedAt} then 1 else 0 end), 0)`,
 				...columns('answer')
 			})
 			.from(tobenAnswers)

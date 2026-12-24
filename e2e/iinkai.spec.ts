@@ -170,7 +170,17 @@ test('基準8：委員会のページに委員長と理事、選挙、解任動�
 	await candidate.page.goto('/iinkai');
 	await candidate.page.getByRole('link', { name: '通報と確認の対応の画面へ' }).click();
 	await expect(candidate.page).toHaveURL(/\/kanri$/);
-	await expect(candidate.page.getByRole('heading', { name: '通報を受けた課題' })).toBeVisible();
+	await expect(candidate.page.getByRole('heading', { level: 1, name: '運営の画面' })).toBeVisible();
+	// ヘッダーからも行ける（通知の1ページ目でも）。ほかの人と、代行できない理事には出ない（Issue #289）
+	const menuLink = (page: Page) => page.getByRole('banner').getByRole('link', { name: /^運営の画面/ });
+	for (const url of ['/', '/tsuchi', '/kadai']) {
+		await candidate.page.goto(url);
+		await expect(menuLink(candidate.page), url).toHaveAttribute('href', '/kanri');
+		for (const u of [v1, second]) {
+			await u.page.goto(url);
+			await expect(menuLink(u.page), url).toHaveCount(0);
+		}
+	}
 	for (const u of [v1, second]) expect((await u.page.goto('/kanri'))?.status(), u.name).toBe(404);
 
 	// ほかの人の課題は対応でき、記録に委員長と出る。自分の課題は扱えず、通報の文面も読めない

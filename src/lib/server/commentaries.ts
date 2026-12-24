@@ -166,7 +166,8 @@ export async function reportedCommentaries(db: Db, staff: Staff) {
 			attack: reasonCount('attack'),
 			spam: reasonCount('spam'),
 			other: reasonCount('other'),
-			none: reasonCount('none')
+			none: reasonCount('none'),
+			afterRestore: sql<number>`coalesce(sum(case when ${expertCommentaries.moderationStatus} = 'restored' and ${commentaryReports.createdAt} > ${expertCommentaries.moderationChangedAt} then 1 else 0 end), 0)`
 		})
 		.from(expertCommentaries)
 		.innerJoin(bills, eq(bills.id, expertCommentaries.billId))

@@ -165,7 +165,7 @@ test('基準4：/kanri は運営と運営協力者だけ。通報を受けた課
 		expect((await mod.request.get(`/kanri?issue=${q}`)).status(), q).toBe(404);
 	}
 	await mod.goto('/kanri');
-	await expect(mod.getByRole('heading', { level: 1, name: '通報を受けた課題' })).toBeVisible();
+	await expect(mod.getByRole('heading', { level: 1, name: '運営の画面' })).toBeVisible();
 	await expect(mod.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
 	const block = (title: string) => mod.locator('article').filter({ has: mod.getByRole('link', { name: title }) });
 	await expect(block(hiddenTitle)).toContainText('自動で非表示');
@@ -175,7 +175,7 @@ test('基準4：/kanri は運営と運営協力者だけ。通報を受けた課
 	await expect(block(shownTitle)).toContainText('その他 1');
 	await expect(block(shownTitle)).toContainText('説明の文 ' + s);
 	// 自動で非表示のものが先
-	const titles = await mod.locator('article h2').allInnerTexts();
+	const titles = await mod.locator('article h4').allInnerTexts();
 	expect(titles.findIndex((t) => t.includes(hiddenTitle))).toBeLessThan(titles.findIndex((t) => t.includes(shownTitle)));
 	// 通報した人は出さない
 	expect(await mod.content()).not.toContain(reporterName);

@@ -2,8 +2,10 @@
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { nowOf, sessionsAt } from '#lib/server/client.ts';
-import { unreadCount } from '#lib/server/notification-page.ts';
+import { menuState } from '#lib/server/notification-page.ts';
+import { staffMenuOf } from '#lib/server/staff-work.ts';
 import { legislatorNameAt } from '#lib/server/verifications.ts';
+import type { ROLES } from '#lib/db/schema.ts';
 import { isLaunchAt } from '#lib/domain/launch.ts';
 import { electionActive } from '#lib/server/elections.ts';
 import type { LayoutServerLoad } from './$types';
@@ -24,7 +26,17 @@ export const load: LayoutServerLoad = async (event) => {
 	const legislator = legislatorName !== null;
 	// 選挙期間中の議員（Issue #151）。議員だけの書き込みと質疑のボタンの代わりに文言を出す
 	const electionStopped = legislator && (await electionActive(db, now));
-	// 通知の1ページ目（page なし。?page=1 は 404）は開くと既読になる。ページの load と並んで走るので、ここでは 0 として出す
-	if (pathname === '/tsuchi' && searchParams.get('page') === null) return { launch, display, legislator, legislatorName, electionStopped, menu: { unread: 0 } };
-	return { launch, display, legislator, legislatorName, electionStopped, menu: { unread: await unreadCount(db, user.id, now, sessionsAt(now).minutes) } };
+	const { minutes } = sessionsAt(now);
+	const base = { launch, display, legislator, legislatorName, electionStopped };
+	const staffUser = { id: user.id, role: (user.role ?? null) as (typeof ROLES)[number] | null };
+	// 運営の画面へのリンクと件数（Issue #289）。出さない人には、名前もデータに入れない
+	const kanri = async (term: boolean) => {
+		const menu = await staffMenuOf(db, staffUser, term, now, minutes);
+		return menu ? { kanri: menu } : {};
+	};
+	// 通知の1ページ目（page なし。?page=1 は 404）は開くと既読になる。ページの load と並んで走るので、ここでは 0 として出す。
+	// 委員長と理事の行はここでは読まないので、そのときのリンクはページの load が返す（src/routes/tsuchi/+page.server.ts）
+	if (pathname === '/tsuchi' && searchParams.get('page') === null) return { ...base, menu: { unread: 0 }, ...(await kanri(false)) };
+	const { unread, term } = await menuState(db, user.id, now, minutes);
+	return { ...base, menu: { unread }, ...(await kanri(term)) };
 };
