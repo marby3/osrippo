@@ -118,11 +118,11 @@ test('#294 基準3・4：図の中で横に並ぶ箱は、幅も高さも上の�
 				for (const group of groups) {
 					const boxes = [...group.querySelectorAll('[data-box]')].map((el) => el.getBoundingClientRect());
 					if (boxes.length < 2) out.push('箱がない');
-					// 縦に並べたとき（スマホ）は、幅だけをそろえる
+					// 縦に並べたとき（スマホ）も、幅と高さをそろえる
 					const row = boxes[1].left >= boxes[0].right;
 					for (const b of boxes) {
 						if (Math.abs(b.width - boxes[0].width) > 1) out.push(`幅 ${b.width} と ${boxes[0].width}`);
-						if (row && (Math.abs(b.height - boxes[0].height) > 1 || Math.abs(b.top - boxes[0].top) > 1)) out.push(`高さ ${b.height} と ${boxes[0].height}、上の端 ${b.top} と ${boxes[0].top}`);
+						if (Math.abs(b.height - boxes[0].height) > 1 || (row && Math.abs(b.top - boxes[0].top) > 1)) out.push(`高さ ${b.height} と ${boxes[0].height}、上の端 ${b.top} と ${boxes[0].top}`);
 					}
 				}
 				if (!groups.length) out.push('図がない');

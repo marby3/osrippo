@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 遊び方 1 / 3 の図（Issue #225）：課題 →「わかる」→ 解決策
+	// 遊び方 2 / 5 の図（Issue #225）：課題 →「わかる」→ 解決策
 	import { ja } from '#lib/copy/ja.ts';
 	import Figure from './Figure.svelte';
 	import NodeRow from './NodeRow.svelte';

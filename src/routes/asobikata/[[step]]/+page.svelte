@@ -28,7 +28,7 @@
 	</ol>
 
 	<h1>{step.title}</h1>
-	<p class="when">{step.when}</p>
+	{#if step.when}<p class="when">{step.when}</p>{/if}
 	<!-- ステップごとの図（Issue #225）。見出しと文のあいだ -->
 	{#if data.step === 1}<GameFigure />
 	{:else if data.step === 2}<IssueFigure />
@@ -36,9 +36,11 @@
 	{:else}<SessionFigure days={data} step={data.step} />{/if}
 	{#each step.body as line}<p>{line}</p>{/each}
 
-	<ul class="links">
-		{#each step.links as l (l.href)}<li><a href={l.href}>{l.label}</a></li>{/each}
-	</ul>
+	{#if step.links.length > 0}
+		<ul class="links">
+			{#each step.links as l (l.href)}<li><a href={l.href}>{l.label}</a></li>{/each}
+		</ul>
+	{/if}
 
 	<nav class="pager" aria-label={t.pager}>
 		{#if data.step > 1}<a class="prev" href={href(data.step - 1)}>{t.prev}</a>{/if}
