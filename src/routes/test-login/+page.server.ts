@@ -15,6 +15,10 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ url, cookies, locals }) => {
 	// 動く条件は2つとも：TEST_LOGIN が "1"、要求のホストが localhost か 127.0.0.1
 	if (env.TEST_LOGIN !== '1' || !['localhost', '127.0.0.1'].includes(url.hostname)) error(404);
+	// 失敗したときの画面を見るためのもの（docs/spec/287.md）
+	const fails = url.searchParams.get('shippai');
+	if (fails === '403') error(403);
+	if (fails === '500') throw new Error('himitsu: failed query');
 	const name = url.searchParams.get('name') ?? '';
 	if (!/^[A-Za-z0-9-]{1,32}$/.test(name)) error(400);
 	// 登録した日を何日前にするか（0〜365。新しいアカウントの制限を避ける。docs/spec/25.md 決めたこと15）

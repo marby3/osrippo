@@ -92,6 +92,25 @@ const PROVIDER_NAMES = { google: 'Google', line: 'LINE' } as const;
 
 export const ja = {
 	siteName: 'オープンソース立法府',
+	/** 見つからないページと、失敗したときの画面（Issue #287、設計書 docs/spec/287.md）。番号だけで決め、失敗の中身は出さない */
+	errors: {
+		pageTitle: (heading: string) => `${heading}｜オープンソース立法府`,
+		of: (status: number): { heading: string; body: string } =>
+			status === 404
+				? { heading: 'ページが見つかりません', body: 'アドレスが違うか、ページがなくなったか、見る権限がないページです。' }
+				: status === 403
+					? { heading: 'この操作はできません', body: '権限がないか、いまはできない操作です。ログインしているかを確かめて、前の画面からやり直してください。' }
+					: status < 500
+						? { heading: '送られた内容を受け付けられませんでした', body: '前の画面に戻り、読み直してから、もう一度お試しください。' }
+						: { heading: 'ページを表示できませんでした', body: 'こちらの不具合か、混み合っています。少し待ってから、読み直してください。続くときは、お問い合わせから知らせてください。' },
+		home: 'ホームへ戻る',
+		laws: '法律を探す',
+		issues: '課題を見る',
+		contact: 'お問い合わせ',
+		reload: '読み直す',
+		/** src/error.html と同じ文（全体の枠から失敗したとき。404 でも 500 でも合う文にする） */
+		plain: { heading: 'ページを表示できませんでした', body: 'アドレスが違うか、一時的に応えられなくなっています。少し待ってから、読み直してください。' }
+	},
 	unofficial: '国会・政府とは無関係の非公式サービスです',
 	/** フッターのリンク。サイトを動かしているプログラムを誰でも受け取れるようにする（Issue #232。AGPL-3.0 の13条） */
 	program: { footerLink: 'このサイトのプログラム（GitHub）', url: 'https://github.com/marby3/osrippo' },
@@ -1429,12 +1448,11 @@ export const ja = {
 		pageTitle: 'ログイン｜オープンソース立法府',
 		heading: 'ログイン',
 		lead: 'お使いのアカウントで入れます。パスワードはいりません。読むだけなら、ログインもいりません。',
-		/** 登録していない人へ。次の画面は ja.touroku */
-		newcomer: 'はじめての方も、このボタンから始めてください。次の画面で登録します。',
-		/** 招待コードが要るあいだだけ（Issue #274） */
-		inviteNeeded: 'はじめての方の登録には、招待コードが要ります。',
-		google: 'Googleでログイン',
-		line: 'LINEでログイン',
+		/** 登録していない人へ。次の画面は ja.touroku。invite は、招待コードが要るあいだか（Issue #274） */
+		newcomer: (invite: boolean) => `はじめての方も、このボタンから始めてください。${invite ? '登録には招待コードが要ります。' : '次の画面で登録します。'}`,
+		providers: PROVIDER_NAMES,
+		/** 提供元のボタン（3つ以上のときは、読み上げの名前だけに使う。Issue #287） */
+		with: (name: string) => `${name}でログイン`,
 		/** LINE を隠しているときに送られた（Issue #230、設計書 docs/spec/230.md） */
 		lineClosed: 'いま、LINEではログインできません。',
 		sameButton: '次回も同じボタンを使ってください。別のボタンで入ると、別のアカウントになります。',

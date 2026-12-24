@@ -22,6 +22,9 @@ export type Provider = 'google' | 'line';
  */
 export const lineLoginOpen = (value: string | undefined): boolean => value === '1';
 
+/** いま使える提供元。ログインのボタンは、この順に、この数で形を決めて出す（Issue #287） */
+export const openProviders = (line: boolean): Provider[] => ['google', ...(line ? (['line'] as const) : [])];
+
 /** URL の値から提供元を決める（Issue #275）。使える提供元の名前そのものだけを通し、ほかは null */
 export const parseProvider = (value: string | null, line: boolean): Provider | null => (value === 'google' || (value === 'line' && line) ? value : null);
 

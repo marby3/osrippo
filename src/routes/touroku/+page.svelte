@@ -1,6 +1,7 @@
 <script lang="ts">
 	// はじめての方の登録（Issue #275、設計書 docs/spec/275.md）
 	import { onMount } from 'svelte';
+	import Sentences from '#lib/components/Sentences.svelte';
 	import Turnstile from '#lib/components/Turnstile.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import type { PageProps } from './$types';
@@ -24,13 +25,13 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<main bind:this={main}>
+<main class="narrow" bind:this={main}>
 	<div class="intro">
 		<h1>{t.heading}</h1>
 		{#if data.signupClosed}
 			<p>{ja.login.signupClosed}</p>
 		{:else}
-			<p>{t.notYet(data.provider)}{t.how(data.inviteRequired)}</p>
+			<p><Sentences text={t.notYet(data.provider) + t.how(data.inviteRequired)} /></p>
 		{/if}
 	</div>
 	<div class="act">
@@ -90,9 +91,6 @@
 	main {
 		display: grid;
 		gap: 1rem;
-		max-width: 28rem;
-		margin: 0 auto;
-		padding: 1rem;
 	}
 
 	h1 {
@@ -196,26 +194,5 @@
 	.read p {
 		font-size: var(--font-size-sub);
 		color: var(--color-text-sub);
-	}
-
-	/* PC は、説明を左、操作を右の2列。「登録せずに読む」は左の説明の下 */
-	@media (min-width: 64rem) {
-		main {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-			grid-template-rows: auto 1fr;
-			gap: 1rem 3.5rem;
-			max-width: 54rem;
-			padding-top: 3.5rem;
-		}
-
-		.act {
-			grid-column: 2;
-			grid-row: 1 / span 2;
-		}
-
-		.read {
-			grid-column: 1;
-			align-self: start;
-		}
 	}
 </style>

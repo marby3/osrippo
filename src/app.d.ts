@@ -6,7 +6,10 @@ type Auth = ReturnType<typeof createAuth>;
 
 declare global {
 	namespace App {
-		// interface Error {}
+		interface Error {
+			/** コードが error() に日本語で付けた文。番号ごとの説明の代わりに出す（src/hooks.server.ts の handleError が入れる。Issue #287） */
+			detail?: string;
+		}
 		interface Locals {
 			/** 使うときに初めて作る（ログインの設定がなくても閲覧は動く） */
 			auth: () => Auth;

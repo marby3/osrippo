@@ -178,12 +178,12 @@ test.each(['google', 'line'] as const)('メールも名前も返らなくても�
 
 test('基準3：LINE_LOGIN が "1" のときだけ LINE で入れる。ほかの値と書き忘れでは、ボタンを出さず、送信も、戻ってきた人も断る', async () => {
 	await requireInvite(false);
-	expect((await page(OPEN)).line).toBe(true);
+	expect((await page(OPEN)).providers).toEqual(['google', 'line']);
 	const started = (await press('line', OPEN, agree)) as URL;
 	expect(started.host).toBe('access.line.me');
 	for (const value of [undefined, '', '0', 'true', ' 1']) {
 		held.env.LINE_LOGIN = value;
-		expect((await page(OPEN)).line, String(value)).toBe(false);
+		expect((await page(OPEN)).providers, String(value)).toEqual(['google']);
 		expect(await press('line', OPEN), String(value)).toMatchObject({ status: 403, data: { message: ja.login.lineClosed } });
 		// 登録の画面は、ログインの画面へ戻す
 		expect(((await press('line', OPEN, agree)) as URL).pathname, String(value)).toBe('/login');

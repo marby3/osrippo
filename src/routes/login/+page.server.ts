@@ -3,7 +3,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '#lib/copy/ja.ts';
-import { lineLoginOpen, parseProvider, safeNext, signupClosed, type Provider } from '#lib/domain/auth.ts';
+import { lineLoginOpen, openProviders, parseProvider, safeNext, signupClosed, type Provider } from '#lib/domain/auth.ts';
 import { inviteRequired } from '#lib/server/invites.ts';
 import { forgetSignup, goToProvider, refuseSender, signInPath } from '#lib/server/sign-in.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -26,8 +26,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		signupClosed: closed,
 		/** 登録に招待コードが要ることを、前もって出すか（運営が切り替える。Issue #274）。止めているあいだは、止めている知らせだけ */
 		inviteRequired: !closed && (await inviteRequired(drizzle(env.DB))),
-		/** LINE のボタンを出すか（docs/spec/230.md の2） */
-		line,
+		/** ボタンを出す提供元（LINE は隠すことがある。docs/spec/230.md の2） */
+		providers: openProviders(line),
 		siteKey: env.TURNSTILE_SITE_KEY
 	};
 };

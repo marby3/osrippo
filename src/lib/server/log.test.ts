@@ -91,12 +91,12 @@ test('SvelteKit の思わぬ失敗の記録も、値を落とす', async () => {
 	showOriginals(false);
 	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 	const event = { request: new Request('https://example.com/houan/1?himitsu=1', { method: 'POST' }), route: { id: '/houan/[id]' }, url: new URL('https://example.com/houan/1?himitsu=1') };
-	expect(handleError({ kind: 'unknown', error: failed('himitsu'), event } as never)).toBeUndefined();
+	expect(JSON.stringify(handleError({ kind: 'unknown', error: failed('himitsu'), event } as never))).not.toContain('himitsu');
 	expect(log).toHaveBeenCalledTimes(1);
 	const shown = log.mock.calls.flat().map(String).join('\n');
 	expect(shown).toContain('POST /houan/[id]');
 	expect(shown).not.toContain('himitsu');
 	// 404 などは記録しない
-	handleError({ kind: 'http', error: { status: 404, message: 'x' }, event } as never);
+	handleError({ kind: 'app', error: { status: 404, message: 'x' }, event } as never);
 	expect(log).toHaveBeenCalledTimes(1);
 }, 30_000);

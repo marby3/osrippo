@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ja">
+	<!-- 全体の枠を描く前に失敗したときの1枚（Issue #287、設計書 docs/spec/287.md の5）。外の部品、フォント、スクリプトに頼らない。
+	     文は src/lib/copy/ja.ts の errors、色は src/lib/styles/tokens.css と同じにする（src/routes/error.test.ts が見張る） -->
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<title>ページを表示できませんでした｜オープンソース立法府</title>
+		<style>
+			:root {
+				--color-base: #26324a;
+				--color-text: #1a1a1c;
+				--color-link: #1a56c7;
+				--color-divider: #949499;
+				--color-bg: #ffffff;
+			}
+			body {
+				margin: 0;
+				background: var(--color-bg);
+				color: var(--color-text);
+				font-family: sans-serif;
+				line-height: 1.7;
+			}
+			header {
+				padding: 0.875rem 1rem;
+				border-bottom: 1px solid var(--color-divider);
+				font-weight: bold;
+			}
+			main {
+				max-width: 42.5rem;
+				margin: 0 auto;
+				padding: 1rem;
+			}
+			h1 {
+				margin: 0 0 0.5rem;
+				font-size: 1.375rem;
+			}
+			p {
+				margin: 0 0 1.25rem;
+			}
+			a {
+				display: inline-flex;
+				align-items: center;
+				min-height: 2.75rem;
+				margin-right: 1.25rem;
+				color: var(--color-link);
+			}
+			a.main {
+				min-height: 3.25rem;
+				padding: 0 1.5rem;
+				border-radius: 12px;
+				background: var(--color-base);
+				color: var(--color-bg);
+				font-weight: bold;
+				text-decoration: none;
+			}
+			@media (min-width: 64rem) {
+				main {
+					padding-top: 3.5rem;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<header>オープンソース立法府</header>
+		<main>
+			<h1>ページを表示できませんでした</h1>
+			<p>アドレスが違うか、一時的に応えられなくなっています。少し待ってから、読み直してください。</p>
+			<p><a class="main" href="">読み直す</a></p>
+			<a href="/">ホームへ戻る</a>
+			<a href="/toiawase">お問い合わせ</a>
+		</main>
+	</body>
+</html>
