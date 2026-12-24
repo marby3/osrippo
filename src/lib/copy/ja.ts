@@ -57,8 +57,8 @@ const sessionPoint = (s: Session, ms: number, withDay: boolean) =>
 /** 期間の最後の日。at は次の期間の始まり（0時）なので、その前の日。開発用の分の会期は時刻のまま */
 const lastDay = (s: Session, at: number) => sessionPoint(s, s.month === null ? at : at - 1, false);
 
-/** 期間の名前（Issue #295） */
-const PERIOD_NAMES = { proposal: '発議', deliberation: '質疑と修正', vote: '採決' } as const;
+/** 会期の段の名前 */
+const STAGE_NAMES = { proposal: '発議', deliberation: '質疑と修正', vote: '採決' } as const;
 
 /** "2027-05" → "2027年5月の会期"（開発用の短い会期の番号は、そのまま） */
 const sessionOfKey = (key: string) => (/^\d{4}-\d{2}$/.test(key) ? `${jaMonth(key)}の会期` : key);
@@ -379,7 +379,7 @@ export const ja = {
 	/** 会期（Issue #44。画面の案 SpHome・PcHome） */
 	session: {
 		name: (s: Session) => (s.month === null ? `${jaTime(s.startsAt)}からの会期` : `${s.month}月の会期`),
-		stages: { proposal: '発議', deliberation: '質疑と修正', vote: '採決' },
+		stages: STAGE_NAMES,
 		now: 'いまは',
 		week: (week: number) => `（${week}週目）`,
 		progress: '会期の進み具合',
@@ -398,25 +398,35 @@ export const ja = {
 	/** いまの期間と、いまできること（Issue #295）。日付は会期の決まりの値から作る */
 	period: {
 		label: 'いまできること',
-		now: (s: Session) => `いまは${PERIOD_NAMES[s.stage]}の期間です（${lastDay(s, s.stage === 'proposal' ? s.deliberationAt : s.stage === 'deliberation' ? s.voteAt : s.endsAt)}まで）`,
+		now: (s: Session) => {
+			const end = { proposal: s.deliberationAt, deliberation: s.voteAt, vote: s.endsAt }[s.stage];
+			return `いまは${STAGE_NAMES[s.stage]}の期間です（${lastDay(s, end)}まで）`;
+		},
+		/** 期間ごとにできること。「課題を書く」「課題に解決策を書く」は、どの期間でもできる */
 		todo: {
 			proposal: [
-				{ href: '/kadai/kaku', label: '課題を書く' },
-				{ href: '/kadai', label: '課題を読んで「わかる」を押す' },
 				{ href: '/houan/kaku', label: '法案を書く' },
-				{ href: '/houan?tab=shitagaki', label: 'よいと思う法案に賛同する' }
+				{ href: '/houan?tab=shitagaki', label: 'よいと思う法案に賛同する' },
+				{ href: '/kadai/kaku', label: '課題を書く' },
+				{ href: '/kadai', label: '課題に「わかる」を押す・解決策を書く' }
 			],
 			deliberation: [
 				{ href: '/houan', label: '審議中の法案に質問する・修正案を出す' },
-				{ href: '/kadai/kaku', label: '課題を書く' }
+				{ href: '/kadai/kaku', label: '課題を書く' },
+				{ href: '/kadai', label: '課題に「わかる」を押す・解決策を書く' },
+				{ href: '/houan?tab=shitagaki', label: '法案の下書きに賛同する' }
 			],
 			vote: [
 				{ href: '/saiketsu', label: '割り当て法案に投票する' },
-				{ href: '/kadai/kaku', label: '課題を書く' }
+				{ href: '/kadai/kaku', label: '課題を書く' },
+				{ href: '/kadai', label: '課題に「わかる」を押す・解決策を書く' },
+				{ href: '/houan?tab=shitagaki', label: '法案の下書きに賛同する' }
 			]
 		},
+		/** 議員にできるのは、質疑の期間の質問だけ（docs/spec/158.md の 3） */
+		legislatorTodo: { proposal: [], deliberation: [{ href: '/houan', label: '審議中の法案に質問する' }], vote: [] },
 		/** 発議の期間のほかで出す */
-		drafts: '法案の下書きと賛同は、いまもできます。いま発議した法案は、次の会期で審議します。',
+		drafts: 'いま発議した法案は、次の会期で審議します。',
 		/** 質疑・修正案のタブ。s はその法案を審議する会期 */
 		window: (kind: 'question' | 'amendment', s: Session, ended: boolean) =>
 			ended

@@ -90,6 +90,8 @@ test('基準9：ホームと3つの一覧に、同じ言葉で、いまの期間
 		for (const path of ['/', '/kadai', '/houan']) {
 			await page.goto(path);
 			await expect(guide(page), `${day} ${path}`).toContainText(line);
+			// 課題と解決策は、どの期間でも書ける（/kadai では、いまのページなのでリンクにしない）
+			for (const always of ['課題を書く', '課題に「わかる」を押す・解決策を書く']) await expect(guide(page).getByText(always, { exact: true })).toBeVisible();
 			await expect(guide(page).getByRole('link', { name: link, exact: true })).toHaveAttribute('href', href);
 		}
 	}
