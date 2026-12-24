@@ -51,7 +51,7 @@ test('基準1・2：タイトルを打つと似た課題を出し、いちばん
 	await writer.getByLabel('何に困っていますか？').fill(query);
 	await expect(writer.getByText('似た課題があります')).toBeVisible();
 	await expect(writer.getByRole('button', { name: 'どれとも違うので、次へ' })).toBeVisible();
-	const cards = writer.getByRole('listitem').filter({ has: writer.getByRole('link') });
+	const cards = writer.getByRole('main').getByRole('listitem').filter({ has: writer.getByRole('link') });
 	await expect(cards.first().getByRole('link')).toHaveText(near);
 	await expect(cards.first()).toContainText('わかる 0');
 	expect(await cards.count()).toBeLessThanOrEqual(3);
