@@ -339,6 +339,14 @@ export const ja = {
 			sources: { bill: '法案', commentary: '専門家の解説', toben_question: '答弁イベントの質問', toben_answer: '答弁イベントの答弁', committee: '委員会' } satisfies Record<NameSource, string>,
 			rules: ['戻すと「参加者」と新しい6桁の番号になり、前に書いたものの名前も変わります。', '本人には、理由を知らせます。30日のあいだ、付け直せません。', '意見や立場は、戻す理由にしません。', 'だれのどの名前かは公開しません。会期が終わったあとに、件数だけを出します。'],
 			empty: 'ここに、戻せる名前はありません',
+			verified: (name: string) => `${name}：認証した名前です。認証の画面で扱います。`,
+			toVerifications: '認証の画面へ',
+			/** 運営が関わった法案の、名前の通報（法案の操作は出さない） */
+			asideHeading: '関わった法案の、名前の通報',
+			asideLead: 'あなたが関わった法案なので、名前のことだけを扱えます。',
+			asideCount: (n: number) => `名前に問題がある ${n}件`,
+			/** 認証の一覧の行 */
+			clash: 'この名前と同じか、見分けのつかない名前を、ほかの参加者が先に付けています。名前が出ているページから戻せます。',
 			past: '前の名前（90日で消えます）',
 			pastRow: (name: string, at: string, reset: boolean) => `${name}（${at}まで${reset ? '。運営が戻した名前' : ''}）`,
 			alreadyNumber: '番号の名前なので、戻す必要はありません',

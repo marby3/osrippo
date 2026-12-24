@@ -1,10 +1,11 @@
 // 自分で決める名前（Issue #290。設計書 docs/spec/290.md の H〜K）。運営が戻すのは name-staff.ts。
 // Cron の入口からも読むので、cloudflare:workers と import.meta.env に頼らない
-import { and, desc, eq, gt, lte, sql } from 'drizzle-orm';
-import { nameResets, user, userNameLogs } from '../db/schema';
+import { and, desc, eq, gt, lte, ne, sql } from 'drizzle-orm';
+import { nameResets, user, userNameLogs, userVerifications } from '../db/schema';
 import { WITHDRAWN_EMAIL } from '../domain/auth';
 import { NAME_CHANGE_INTERVAL, NAME_LOG_KEEP, nameKey, nextNameChangeAt, type NameResetReason } from '../domain/names';
 import type { BatchDb, Db } from './law';
+import { activeVerification } from './verifications';
 
 /** 退会していない（退会の1回目のあとに届いた要求で、名前を付け直させない） */
 export const notWithdrawnUser = sql`user.email NOT LIKE ${`${WITHDRAWN_EMAIL}%`}`;
@@ -19,6 +20,26 @@ export async function nameTaken(db: Db, name: string): Promise<boolean> {
 	return Boolean(row.taken);
 }
 
+/** 認証の表示する名前の、比べるための形。空白を入れて書くことがある（自分で決める名前では使えない） */
+const verifiedKey = (displayName: string) => nameKey(displayName.replace(/\s/g, ''));
+
+/** ほかの人の、いま有効な認証の表示する名前と重なるか。認証は人数が少ないので、読んで比べる */
+async function usedByVerified(db: Db, userId: string, key: string, now: number): Promise<boolean> {
+	const rows = await db.select({ name: userVerifications.displayName }).from(userVerifications).where(and(ne(userVerifications.userId, userId), activeVerification(now)));
+	return rows.some((r) => verifiedKey(r.name) === key);
+}
+
+/** 運営の認証の一覧のうち、ほかの人が先に同じ名前を付けていたもの（認証は断らず、名前も自動では変えない。docs/spec/290.md の K2） */
+export async function clashesWithVerified(db: Db, verified: { userId: string; name: string }[]): Promise<Set<string>> {
+	if (!verified.length) return new Set();
+	const keys = verified.map((v) => ({ userId: v.userId, key: verifiedKey(v.name) }));
+	const named = await db
+		.select({ id: user.id, key: user.nameKey })
+		.from(user)
+		.where(sql`${user.nameKey} IN (SELECT value FROM json_each(${JSON.stringify(keys.map((k) => k.key))}))`);
+	return new Set(keys.filter((k) => named.some((n) => n.key === k.key && n.id !== k.userId)).map((k) => k.userId));
+}
+
 export type ChangeNameResult = { ok: true } | { ok: false; reason: 'same' | 'taken' } | { ok: false; reason: 'wait'; nextAt: number };
 
 /** 本人が名前を変える。name は checkName を通した形。同時に送られても、変わるのは1回だけ */
@@ -28,10 +49,11 @@ export async function changeName(db: BatchDb, userId: string, name: string, now:
 		AND (user.name_changed_at IS NULL OR user.name_changed_at <= ${now - NAME_CHANGE_INTERVAL})
 		AND NOT EXISTS (SELECT 1 FROM user o WHERE o.id <> user.id AND (o.name_key = ${key} OR o.name = ${name}))
 		AND NOT EXISTS (SELECT 1 FROM user_name_logs l WHERE l.name_key = ${key} AND l.created_at > ${now - NAME_LOG_KEEP} AND (l.user_id <> user.id OR l.reset = 1))`;
-	const results = (await db.batch([
+	const clash = await usedByVerified(db, userId, key, now);
+	const results = clash ? [] : ((await db.batch([
 		keepOldName(db, condition, false, now),
 		db.update(user).set({ name, nameKey: key, nameChangedAt: now }).where(condition).returning({ id: user.id })
-	] as never)) as unknown[][];
+	] as never)) as unknown[][]);
 	if ((results[1] ?? []).length) return { ok: true };
 	const [row] = await db.select({ name: user.name, changedAt: user.nameChangedAt }).from(user).where(eq(user.id, userId));
 	const nextAt = nextNameChangeAt(row?.changedAt ?? null, now);

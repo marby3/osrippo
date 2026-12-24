@@ -7,7 +7,7 @@ import { parseIssueId } from '#lib/domain/issues.ts';
 import { parseNameResetReason, parseNameSource } from '#lib/domain/names.ts';
 import { allowedCountry, clientOf, nowOf } from '#lib/server/client.ts';
 import type { BatchDb } from '#lib/server/law.ts';
-import { namesAt, resetName } from '#lib/server/name-staff.ts';
+import { namesAt, resetName, verifiedAt } from '#lib/server/name-staff.ts';
 import { roleOf } from '#lib/server/reports.ts';
 import type { Operator } from '#lib/server/suspension-staff.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -25,7 +25,8 @@ async function targetOf(event: Pick<RequestEvent, 'locals' | 'url'>) {
 
 export const load: PageServerLoad = async (event) => {
 	const { db, staff, kind, id } = await targetOf(event);
-	return { kind, id, people: await namesAt(db, kind, id, staff, nowOf(event)) };
+	const now = nowOf(event);
+	return { kind, id, people: await namesAt(db, kind, id, staff, now), verified: await verifiedAt(db, kind, id, staff, now) };
 };
 
 export const actions: Actions = {

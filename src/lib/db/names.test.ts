@@ -9,11 +9,13 @@ import { electionOf } from '../domain/chairs';
 import { sessionAt } from '../domain/session';
 import { WITHDRAWN_EMAIL } from '../domain/auth';
 import { reportBill, reportedBills } from '../server/bill-moderation';
+import { reportCommentary } from '../server/commentaries';
+import { LAUNCH_ELECTION } from '../domain/launch-chair';
 import { electionPage } from '../server/chairs';
-import { changeName, nameStateOf, nameTaken, purgeOldNames } from '../server/names';
-import { nameResetCounts, namesAt, resetName } from '../server/name-staff';
+import { changeName, clashesWithVerified, nameStateOf, nameTaken, purgeOldNames } from '../server/names';
+import { nameReportsAside, nameResetCounts, namesAt, resetName, verifiedAt } from '../server/name-staff';
 import { notificationPage } from '../server/notification-page';
-import { grantVerification } from '../server/verifications';
+import { activeVerificationList, changeVerification, grantVerification } from '../server/verifications';
 import { openMemoryDb, type MemoryDb } from './memory';
 
 const HOUR = 3_600_000;
@@ -80,6 +82,30 @@ describe('変える（基準1・5・6）', () => {
 		expect(await nameTaken(db, '参加者100002')).toBe(true);
 		expect(await nameTaken(db, '参加者100003')).toBe(false);
 		expect(await changeName(db, 'a', 'さくら', NOW + 60 * DAY)).toEqual({ ok: true });
+	});
+
+	test('有効な認証の表示する名前とも重ならない。書き方と空白の違いも見る。取り消したあとと、本人は使える', async () => {
+		addUser('v', '参加者100009');
+		expect((await grantVerification(db, { target: '参加者100009', kind: 'legislator', name: '力石 Ｔａｒｏ', field: null }, 'op', NOW)).ok).toBe(true);
+		for (const name of ['力石Taro', 'カ石taro']) expect(await changeName(db, 'a', name, NOW), name).toEqual({ ok: false, reason: 'taken' });
+		expect(nameOf('a')).toBe('参加者100001');
+		expect(await changeName(db, 'v', '力石Taro', NOW)).toEqual({ ok: true });
+		await changeVerification(db, 'revoke', 'v', 'op', NOW + 1);
+		expect(await changeName(db, 'v', 'べつの名前', NOW + 30 * DAY)).toEqual({ ok: true });
+		expect(await changeName(db, 'a', 'カ石taro', NOW + 130 * DAY)).toEqual({ ok: true });
+	});
+
+	test('先に付けた名前と同じ名前でも、認証は付けられる。名前は変えず、運営の一覧で分かる', async () => {
+		addUser('v', '参加者100009');
+		addUser('x', '参加者100010');
+		await changeName(db, 'a', '山田太郎', NOW);
+		for (const [target, name] of [['参加者100009', '山田 太郎'], ['参加者100010', '佐藤花子']]) expect((await grantVerification(db, { target, kind: 'legislator', name, field: null }, 'op', NOW)).ok).toBe(true);
+		expect(nameOf('a')).toBe('山田太郎');
+		const clashes = await clashesWithVerified(db, await activeVerificationList(db, NOW));
+		expect([...clashes]).toEqual(['v']);
+		// 本人が自分の認証した名前を付けていても、ぶつかりとしない
+		await changeName(db, 'x', '佐藤花子', NOW);
+		expect([...(await clashesWithVerified(db, await activeVerificationList(db, NOW)))]).toEqual(['v']);
 	});
 
 	test('退会した人の名前は変わらない', async () => {
@@ -172,6 +198,37 @@ describe('運営が戻す（基準7）', () => {
 		expect((await electionPage(db, 1, S, null, Math.random, NOW)).candidates.map((c) => c.person)).toEqual([{ name: 'もみじ', verified: null }]);
 	});
 
+	test('委員会で出すのは、公開の画面に出ているものだけ：1月15日より前の役と、選挙の期間の外の候補は出さない', async () => {
+		const jan = LAUNCH_ELECTION.endsAt;
+		await changeName(db, 'a', 'さくら', jan - 20 * DAY);
+		await changeName(db, 'b', 'もみじ', NOW - 40 * DAY);
+		run("INSERT INTO chair_terms (committee_id, session_key, user_id, role, rank, votes, created_at) VALUES (1, '2027-01', 'a', 'chair', 0, 1, 1)");
+		run("INSERT INTO chair_candidates (committee_id, session_key, user_id, created_at) VALUES (1, ?, 'b', 1)", S.key);
+		const names = async (now: number) => (await namesAt(db, 'committee', 1, OP, now)).map((p) => p.name);
+		expect(await names(jan - 1)).toEqual([]);
+		expect(await names(jan)).toEqual(['さくら']);
+		expect(await names(S.startsAt + DAY)).toEqual([]);
+		expect(await names(NOW)).toEqual(['もみじ']);
+	});
+
+	test('知らせを入れられなければ、名前も戻さない（戻ったのに理由が届かないことがないように）', async () => {
+		const bill = addBill('a');
+		await changeName(db, 'a', 'わるい名前', NOW);
+		sqlite.exec("CREATE TRIGGER stop BEFORE INSERT ON notifications BEGIN SELECT RAISE(ABORT, 'x'); END");
+		await expect(resetName(db, OP, 'bill', bill, 'わるい名前', 'ad', NOW + DAY)).rejects.toThrow();
+		expect(nameOf('a')).toBe('わるい名前');
+		expect(all('SELECT count(*) AS n FROM name_resets')).toEqual([{ n: 0 }]);
+	});
+
+	test('認証した名前で出ている人は、戻す一覧とは別に、認証した名前だけを出す', async () => {
+		const bill = addBill('a');
+		await changeName(db, 'a', 'さくら', NOW);
+		expect(await verifiedAt(db, 'bill', bill, OP, NOW)).toEqual([]);
+		await grantVerification(db, { target: 'さくら', kind: 'expert', name: '本名 太郎', field: '民法' }, 'op', NOW);
+		expect(await verifiedAt(db, 'bill', bill, OP, NOW)).toEqual(['本名 太郎']);
+		expect(await namesAt(db, 'bill', bill, OP, NOW)).toEqual([]);
+	});
+
 	test('90日を過ぎた前の名前は、消し忘れがあっても運営に出さない', async () => {
 		const bill = addBill('a');
 		await changeName(db, 'a', 'さくら', NOW);
@@ -196,6 +253,26 @@ describe('通報（基準8）', () => {
 		const reported = await reportBill(db, { userId: 'b', registeredAt: 0, ipHash: 'x' }, bill, { reason: 'name', note: null }, NOW, null);
 		expect(reported).toEqual({ ok: true, already: false });
 		expect((await reportedBills(db, OP, null))[0]).toMatchObject({ id: bill, name: 1, total: 1, counted: 0 });
+		expect(await nameReportsAside(db, OP)).toEqual([]);
+	});
+
+	test('運営が関わった法案と、その解説でも、名前の通報の行だけは出る。ほかの理由だけなら出ない', async () => {
+		const actor = { userId: 'b', registeredAt: 0, ipHash: 'x' };
+		addUser('c', '参加者100003');
+		const [named, other, own] = [addBill('a'), addBill('a'), addBill('op')];
+		for (const id of [named, other]) run("INSERT INTO bill_supports (bill_id, rev, user_id, created_at) VALUES (?, 1, 'op', 1)", id);
+		const commentary = run("INSERT INTO expert_commentaries (bill_id, user_id, body, created_at) VALUES (?, 'c', 'x', 1)", named);
+		const mine = run("INSERT INTO expert_commentaries (bill_id, user_id, body, created_at) VALUES (?, 'op', 'x', 1)", named);
+		await reportBill(db, actor, named, { reason: 'name', note: null }, NOW, null);
+		await reportBill(db, actor, other, { reason: 'spam', note: null }, NOW, null);
+		await reportBill(db, actor, own, { reason: 'name', note: null }, NOW, null);
+		for (const id of [commentary, mine]) await reportCommentary(db, actor, { id, billId: named }, { reason: 'name', note: null }, NOW);
+		expect(await reportedBills(db, OP, null)).toEqual([]);
+		expect(await nameReportsAside(db, OP)).toEqual([
+			{ kind: 'bill', id: own, billId: own, title: '法案', count: 1 },
+			{ kind: 'bill', id: named, billId: named, title: '法案', count: 1 },
+			{ kind: 'commentary', id: commentary, billId: named, title: '法案', count: 1 }
+		]);
 	});
 });
 

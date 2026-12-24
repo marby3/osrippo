@@ -24,32 +24,55 @@ const ALLOWED = new RegExp(`^(?:[${KANA}A-Za-z0-9\\u30fc\\u30fb_-]|${HAN})+$`, '
 
 /** 小さいかな → 大きいかな */
 const LARGE: Record<string, string> = Object.fromEntries([...'ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ'].map((c, i) => [c, [...'あいうえおつやゆよわかけアイウエオツヤユヨワカケ'][i]]));
-/** 形が同じに見える文字（1文字ずつの対。漢字と英字にそろえる） */
-const LOOKALIKE: Record<string, string> = Object.fromEntries(
-	['ヘへ', 'ベべ', 'ペぺ', 'リり', 'ロ口', 'カ力', 'ニ二', 'エ工', 'タ夕', 'ハ八', 'ト卜', 'チ千', 'オ才', '\u30fc一', '-一', '〇o', '0o', '1l', 'il'].map((pair) => [...pair] as [string, string])
-);
+const pairsOf = (pairs: string[]): Record<string, string> => Object.fromEntries(pairs.map((pair) => [...pair] as [string, string]));
+/** カタカナ・長音と、形が同じに見える漢字や部首（1文字ずつの対） */
+const KANA_KANJI = ['ロ口', 'カ力', 'ニ二', 'エ工', 'タ夕', 'ハ八', 'ト卜', 'チ千', 'オ才', 'ム厶', 'ノ丿', 'メ乂', 'ミ彡', 'イ亻', 'ヒ匕', 'ヌ又', 'ヨ彐', 'ネ礻', 'ン冫', 'リ刂', '\u30fc一'];
+/** 形が同じに見える文字を、漢字と英字にそろえる */
+const LOOKALIKE = pairsOf([...KANA_KANJI, 'ヘへ', 'ベべ', 'ペぺ', 'り刂', '-一', '〇o', '0o', '1l', 'il']);
+/** 逆に、かなにそろえる（断る言葉の読みと比べるため） */
+const TO_KANA = pairsOf([...KANA_KANJI.map((pair) => [...pair].reverse().join('')), '-\u30fc', 'ゐい', 'ゑえ', 'ヰイ', 'ヱエ']);
 /** 断る言葉に使う漢字の、旧字、簡体字、異体字 */
-const VARIANT: Record<string, string> = Object.fromEntries(['營営', '营営', '运運', '议議', '员員', '贠員', '长長', '亊事', '务務', '识識', '參参', '會会'].map((pair) => [...pair] as [string, string]));
+const VARIANT = pairsOf(['營営', '营営', '运運', '议議', '義議', '员員', '贠員', '长長', '亊事', '务務', '识識', '參参', '叁参', '叄参', '叅参', '會会']);
 
 const mapped = (text: string, map: Record<string, string>) => [...text].map((c) => map[c] ?? c).join('');
 
 /** 比べるための形（一意の索引に入れる）。同じ形なら、同じ名前とみなす */
 export const nameKey = (name: string): string => mapped(mapped(name.normalize('NFKC').toLowerCase(), LARGE), LOOKALIKE);
 
-/** 含んでいれば断る言葉。読みは、カタカナをひらがなに、小さいかなを大きくしたもの */
-const CONTAINS = /(?:運|うん)(?:営|えい)|(?:事務|じむ)(?:局|きよく)|議(?:員|いん)|ぎ員|(?:委員|いいん)(?:長|ちよう)|理(?:事|じ)|(?:有識|ゆうしき)(?:者|しや)|(?:退会|たいかい)し|(?:参加|さんか)(?:者|しや)|(?:管理|かんり)(?:者|人|しや|にん)|公式/;
-/** 英字は、0 と o、1 と l と i の書き分けを除いて比べる */
-const latin = (text: string) => text.replace(/[1l]/g, 'i').replaceAll('0', 'o');
-/** それだけのとき（前後の数字は除く）に断る言葉。短いので、ほかの名前の一部に入りうる */
-const EXACT = new Set(
-	['りじ', 'りじちよう', 'ぎいん', 'こうしき', 'すたつふ', 'あどみん', 'unei', 'uneikyoku', 'jimukyoku', 'giin', 'iincho', 'iinchou', 'iintyou', 'riji', 'rijicho', 'yushikisha', 'yuushikisha', 'sankasha', 'taikaishita', 'admin', 'administrator', 'moderator', 'operator', 'official', 'staff'].map(latin)
+/** 含んでいれば断る言葉。漢字とかなを混ぜても見る。読みは、カタカナをひらがなに、小さいかなを大きくしたもの（かろ は、加 を カロ と書いたもの） */
+const CONTAINS = new RegExp(
+	[
+		'(?:運|うん)(?:営|えい)',
+		'(?:事|じ)(?:務|む)(?:局|きよく)',
+		'議(?:員|いん)|ぎ員|(?:会|かい|しゆう|衆|さん|参)ぎいん',
+		'(?:委|い)(?:員|いん)(?:長|ちよ(?:[うい]|$))',
+		'理事|理じ(?:$|\\d|長|ちよう)|(?:り事|りじ)(?:長|ちよう)',
+		'(?:有|ゆう)(?:識|しき)(?:者|しや)',
+		'退会|(?:退かい|たい会)し|たいかいし(?:た|て)',
+		'(?:参|さん)(?:加|かろ?)(?:者|しや)',
+		'(?:管|かん)(?:理|り)(?:者|人|しや|にん)',
+		'公(?:式|しき)'
+	].join('|')
 );
+/** 含んでいれば断る英字（latin でそろえたもの） */
+const CONTAINS_LATIN = /jimukyoku|iinch|iintyo|yuu?shikisha|sankasha|taikaishita|kanri(?:sha|nin)|kokkaigiin|administrat|moderat|officiai/;
+/** 英字は、0 と 〇 と o、1 と l と i、rn と m の書き分けを除いて比べる */
+const latin = (text: string) => text.replace(/[1l]/g, 'i').replace(/[0〇]/g, 'o').replaceAll('rn', 'm').replaceAll('vv', 'w');
+/** それだけのとき（前後の数字と、付け足しの言葉は除く）に断る言葉。短いので、ほかの名前の一部に入りうる */
+const EXACT = new Set(['りじ', 'り事', 'ぎいん', 'こうしき', 'こう式', 'すたつふ', 'あどみん', 'unei', 'uneikyoku', 'giin', 'riji', 'rijicho', 'admin', 'operator', 'staff'].map(latin));
+/** 名前の前後の付け足し */
+const PREFIX = /^(?:\d+|元|もと|現|げん|新|しん|副|ふく)/;
+const SUFFIX = /(?:\d+|です|だよ|さん|さま|くん|ちやん|様|君|氏|san|desu)$/;
 
 /** 役や決まった表示とまぎらわしいか */
 function isReserved(name: string): boolean {
-	const hiragana = name.toLowerCase().replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
-	const plain = mapped(mapped(hiragana, LARGE), VARIANT).replace(/[\u30fc\u30fb_-]/g, '');
-	return CONTAINS.test(plain) || EXACT.has(latin(plain)) || EXACT.has(latin(plain.replace(/^\d+|\d+$/g, '')));
+	const kana = mapped(name.toLowerCase(), TO_KANA).replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+	const text = mapped(mapped(kana, LARGE), VARIANT);
+	const joined = text.replace(/[\u30fb_]/g, '');
+	// 長音は、ないもの、「い」、「う」のどれとしても見る（うんえー、ゆーしきしゃ）
+	const readings = ['', 'い', 'う'].map((vowel) => joined.replaceAll('\u30fc', vowel));
+	if (readings.some((r) => CONTAINS.test(r) || CONTAINS_LATIN.test(latin(r)))) return true;
+	return [...readings, ...text.split(/[\u30fb_\u30fc]/)].some((word) => [word, word.replace(PREFIX, ''), word.replace(SUFFIX, ''), word.replace(PREFIX, '').replace(SUFFIX, '')].some((w) => EXACT.has(latin(w))));
 }
 
 /** 名前を確かめ、保存する形（NFKC）にする。断るときは、画面に出す理由を1つ返す */

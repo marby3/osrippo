@@ -24,7 +24,13 @@
 	</ul>
 	{#if form && 'done' in form}<p role="status">{t.done}</p>{/if}
 	{#if refused && !data.people.some((p) => p.custom && p.name === refused.name)}<p role="alert">{refused.message}</p>{/if}
-	{#if data.people.length === 0}<p>{t.empty}</p>{/if}
+	{#if data.people.length === 0 && data.verified.length === 0}<p>{t.empty}</p>{/if}
+	{#if data.verified.length}
+		<ul>
+			{#each data.verified as name, i (i)}<li>{t.verified(name)}</li>{/each}
+		</ul>
+		<p><a href="/kanri#verify-heading">{t.toVerifications}</a></p>
+	{/if}
 	{#each data.people as person, i (person.name)}
 		<article aria-labelledby="person-{i}">
 			<h2 id="person-{i}">{person.name}</h2>
