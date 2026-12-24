@@ -3,12 +3,12 @@ import { fail, redirect } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '#lib/copy/ja.ts';
-import { lineLoginOpen, parseProvider, safeNext, signupClosed, type Provider } from '#lib/domain/auth.ts';
+import { lineLoginOpen, openProviders, parseProvider, safeNext, signupClosed, type Provider } from '#lib/domain/auth.ts';
 import { inviteRequired } from '#lib/server/invites.ts';
 import { forgetSignup, goToProvider, refuseSender, signInPath } from '#lib/server/sign-in.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const next = safeNext(url.searchParams.get('next'), url.origin);
 	// すでにログインしていれば、戻り先へ送る
 	if (locals.user) redirect(303, next);
@@ -16,6 +16,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const closed = signupClosed(env.SIGNUP_CLOSED);
 	// 提供元から戻ったときの理由（docs/spec/199.md 決めたこと3）。値はそのまま画面に出さない
 	const reason = url.searchParams.get('error');
+	// 断られて戻ったら、/touroku で入れたものを残さない（登録の画面から、ここへ送り直されることもある）
+	if (reason !== null) forgetSignup(cookies);
 	const provider = parseProvider(url.searchParams.get('p'), line);
 	// 登録のない人。使った提供元だけを渡して、登録の画面へ
 	if (provider && !closed && (reason === 'agreement_required' || reason === 'invite_required')) redirect(303, signInPath('/touroku', next, provider));
@@ -26,8 +28,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		signupClosed: closed,
 		/** 登録に招待コードが要ることを、前もって出すか（運営が切り替える。Issue #274）。止めているあいだは、止めている知らせだけ */
 		inviteRequired: !closed && (await inviteRequired(drizzle(env.DB))),
-		/** LINE のボタンを出すか（docs/spec/230.md の2） */
-		line,
+		/** ボタンを出す提供元（LINE は隠すことがある。docs/spec/230.md の2） */
+		providers: openProviders(line),
 		siteKey: env.TURNSTILE_SITE_KEY
 	};
 };

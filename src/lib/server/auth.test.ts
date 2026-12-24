@@ -178,12 +178,12 @@ test.each(['google', 'line'] as const)('メールも名前も返らなくても�
 
 test('基準3：LINE_LOGIN が "1" のときだけ LINE で入れる。ほかの値と書き忘れでは、ボタンを出さず、送信も、戻ってきた人も断る', async () => {
 	await requireInvite(false);
-	expect((await page(OPEN)).line).toBe(true);
+	expect((await page(OPEN)).providers).toEqual(['google', 'line']);
 	const started = (await press('line', OPEN, agree)) as URL;
 	expect(started.host).toBe('access.line.me');
 	for (const value of [undefined, '', '0', 'true', ' 1']) {
 		held.env.LINE_LOGIN = value;
-		expect((await page(OPEN)).line, String(value)).toBe(false);
+		expect((await page(OPEN)).providers, String(value)).toEqual(['google']);
 		expect(await press('line', OPEN), String(value)).toMatchObject({ status: 403, data: { message: ja.login.lineClosed } });
 		// 登録の画面は、ログインの画面へ戻す
 		expect(((await press('line', OPEN, agree)) as URL).pathname, String(value)).toBe('/login');
@@ -387,10 +387,74 @@ describe('Issue #275：ログインと、はじめての方の登録', () => {
 		}
 	});
 
+	// Issue #287：途中の状態が分からなくなると、Better Auth は errorCallbackURL を読めず、既定の /api/auth/error（ない道）へ送っていた
+	describe('ログインの途中の状態がなくなって戻ったとき', () => {
+		const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+		/** 途中の状態の記録が残っていれば、行き先（next）も分かる */
+		const lost: [string, (to: URL) => string, boolean][] = [
+			['期限が切れた', (to) => (sqlite.exec('UPDATE verification SET expires_at = 0'), `?code=c&state=${to.searchParams.get('state')}`), true],
+			['記録が消えた', (to) => (sqlite.exec('DELETE FROM verification'), `?code=c&state=${to.searchParams.get('state')}`), false],
+			['別のブラウザで戻った', (to) => ([...jar.keys()].filter((k) => /state/.test(k)).forEach((k) => jar.delete(k)), `?code=c&state=${to.searchParams.get('state')}`), true],
+			['state がない', () => '?error=%3Cb%3Ewarui&error_description=warui', false]
+		];
+		const back = async (p: string, search: string) => {
+			const event = eventOf(`/api/auth/callback/${p}${search}`, OPEN);
+			return (await handle({ event: event as never, resolve: async () => new Response('ほかの経路', { status: 404 }) })).headers.get('location')!;
+		};
+
+		test.each(lost)('%s：ログインの画面で、もう一度試すように出す。登録の途中なら、登録の画面で出す。往復せず、コードと同意は残らない', async (_, lose, known) => {
+			const log = quiet();
+			const next = known ? '&next=%2Fwatashi' : '';
+			for (const p of ['google', 'line'] as const) {
+				const to = await back(p, lose((await press(p, OPEN)) as URL));
+				expect(to).toMatch(new RegExp(`^/login\\?p=${p}${next}&error=[a-z_]+$`));
+				expect(await sentTo(to)).toBeNull();
+				const shown = await page(OPEN, to.slice('/login'.length));
+				expect(shown.failed).toBe('other');
+				expect(JSON.stringify(shown)).not.toMatch(/state|warui|restart/);
+
+				const search = lose((await press(p, OPEN, full)) as URL);
+				expect(jar.has('invite') && jar.has('agree')).toBe(true);
+				const register = await back(p, search);
+				expect(register).toMatch(new RegExp(`^/touroku\\?p=${p}${next}&error=[a-z_]+$`));
+				expect(await registerPage(register.slice('/touroku'.length))).toMatchObject({ provider: p, failed: 'other', invite: '', agreed: false });
+				expect(jar.has('invite') || jar.has('agree')).toBe(false);
+			}
+			log.mockRestore();
+			expect(count()).toEqual(NOTHING);
+		});
+
+		test('登録の途中で LINE を隠しても、ログインの画面で止まり、コードと同意は残らない', async () => {
+			const log = quiet();
+			const search = lost[1][1]((await press('line', OPEN, full)) as URL);
+			held.env.LINE_LOGIN = '0';
+			let at: string | null = await back('line', search);
+			let last = '';
+			for (let i = 0; at !== null; i++) {
+				expect(i, at).toBeLessThan(3);
+				last = at;
+				at = await sentTo(at);
+			}
+			log.mockRestore();
+			// 理由も失わない
+			expect(last).toBe(`/login?error=failed`);
+			expect((await page(OPEN, last.slice('/login'.length))).failed).toBe('other');
+			expect(jar.has('invite') || jar.has('agree')).toBe(false);
+		});
+
+		test('理由の付いたログインの画面を開くと、前に入れたコードと同意を消す', async () => {
+			await press('google', OPEN, full);
+			await page(OPEN, '?p=google&error=access_denied');
+			expect(jar.has('invite') || jar.has('agree')).toBe(false);
+		});
+	});
+
 	test('信頼の境界：知らない提供元はログインの画面へ戻し、行き先は外へ出さず、理由の値は画面のデータに入れない', async () => {
 		for (const p of ['', 'GOOGLE', 'yahoo', 'google ', '__proto__', '<b>x</b>']) {
 			expect(await sentTo(`/touroku?p=${encodeURIComponent(p)}&next=%2Fkadai`), p).toBe('/login?next=%2Fkadai');
 			expect(await sentTo(`/login?p=${encodeURIComponent(p)}&error=agreement_required`), p).toBeNull();
+			// 送り直すときの理由は決まった語にし、届いた値を引き継がない
+			expect(await sentTo(`/touroku?p=${encodeURIComponent(p)}&error=%3Cb%3Exx&next=%2Fkadai`), p).toBe('/login?next=%2Fkadai&error=failed');
 		}
 		for (const next of ['https://evil.example/', '//evil.example', '/\\evil.example', '/.//evil.example', 'javascript:alert(1)']) {
 			expect(await sentTo(`/login?p=google&error=agreement_required&next=${encodeURIComponent(next)}`), next).toBe('/touroku?p=google');

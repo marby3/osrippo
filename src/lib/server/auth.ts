@@ -65,6 +65,17 @@ function currentEvent() {
 	}
 }
 
+/**
+ * ログインの途中の状態がなくなり、どこから始めたか（errorCallbackURL）が分からないときに戻る所（Issue #287、docs/spec/275.md）。
+ * 既定の /api/auth/error は、ない道になる。提供元は戻ってきた道から分かる。同意の Cookie があれば、登録の途中だった
+ */
+function lostStateURL(): string {
+	const event = currentEvent();
+	const provider = /^\/api\/auth\/callback\/(google|line)$/.exec(event?.url.pathname ?? '')?.[1];
+	if (!event || !provider) return '/login';
+	return `${event.cookies.get(AGREEMENT_COOKIE) === undefined ? '/login' : '/touroku'}?p=${provider}`;
+}
+
 /** 提供元から戻った人。Better Auth には、提供元の番号の代わりに accountKey の値だけを渡す。形が違えば null（ログインの画面に戻る） */
 async function identityOf<Profile>(env: AuthEnv, provider: Provider, idToken: string | undefined) {
 	const sub = subjectOf(idToken);
@@ -113,7 +124,7 @@ export function authOptions(env: AuthEnv) {
 		// 失敗の文と物には、セッションのトークンや提供元の番号が入るので、そのまま記録しない（docs/spec/203.md の4）
 		logger: { log: logLibrary },
 		// 思わぬ失敗は投げ直して、SvelteKit の handleError に記録させる（既定では、better-call が console に直に書く）
-		onAPIError: { throw: true },
+		onAPIError: { throw: true, errorURL: lostStateURL() },
 		// form action などサーバーから auth.api を呼んだときも、Better Auth の Cookie（OAuth の state、セッション）を応答に載せる
 		plugins: [sveltekitCookies(getRequestEvent)],
 		// Google と LINE を自動では結び付けない（決めたこと3）

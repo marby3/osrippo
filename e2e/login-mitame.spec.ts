@@ -2,7 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { stubTurnstile } from './helpers';
 
-const NEWCOMER = 'はじめての方も、このボタンから始めてください。次の画面で登録します。';
+const NEWCOMER = 'はじめての方も、このボタンから始めてください。登録には招待コードが要ります。';
 const hydrated = (page: Page) => page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
 const google = (page: Page) => page.getByRole('button', { name: 'Googleでログイン', exact: true });
 const line = (page: Page) => page.getByRole('button', { name: 'LINEでログイン', exact: true });
@@ -15,11 +15,11 @@ async function open(page: Page) {
 	await expect(google(page)).toBeEnabled();
 }
 
-test('基準1：説明文 → はじめての方への説明 → Google → LINE → 確認の枠の順で、見た目と読み上げの順がそろう', async ({ page }, info) => {
+test('#287 基準1：1列で、説明 → Google → LINE → 確認の枠 → 補足の順。見た目と読み上げの順がそろい、文とボタンが同じ幅', async ({ page }, info) => {
 	await stubTurnstile(page);
 	await open(page);
 	const main = page.getByRole('main');
-	const parts = [main.getByText(/読むだけなら、ログインもいりません/), main.getByText(NEWCOMER), google(page), line(page), widget(page)];
+	const parts = [main.getByText(/読むだけなら、ログインもいりません/), google(page), line(page), widget(page), main.getByText(NEWCOMER)];
 
 	// 読み上げの順（文書の順）
 	const handles = await Promise.all(parts.map((p) => p.elementHandle()));
@@ -30,10 +30,19 @@ test('基準1：説明文 → はじめての方への説明 → Google → LINE
 	expect(positions.every((p) => p >= 0)).toBe(true);
 	expect([...positions].sort((a, b) => a - b)).toEqual(positions);
 
-	// 見た目の順（列ごとに上から。PC は、説明が左、操作が右の2列）
+	// 見た目の順（上から）
 	const tops = await Promise.all(parts.map(async (p) => (await p.boundingBox())?.y ?? -1));
 	expect(tops.every((y) => y >= 0)).toBe(true);
-	for (const column of info.project.name === 'pc' ? [tops.slice(0, 2), tops.slice(2)] : [tops]) expect([...column].sort((a, b) => a - b)).toEqual(column);
+	expect([...tops].sort((a, b) => a - b)).toEqual(tops);
+	const boxes = await Promise.all([main.getByRole('heading', { level: 1 }), google(page), line(page), main.locator('.notes')].map(async (l) => (await l.boundingBox())!));
+	for (const b of boxes) expect([Math.round(b.x), Math.round(b.width)]).toEqual([Math.round(boxes[0].x), Math.round(boxes[0].width)]);
+	// PC は、前の2列（1列 25rem ほど）より1行が長い
+	if (info.project.name === 'pc') expect(boxes[0].width).toBeGreaterThan(600);
+	// 説明は、文の切れ目で改行する（どの文も、行の頭から始まるか、前の文に続く。途中で折れない）
+	const sentences = main.locator('h1 + p > span');
+	await expect(sentences).toHaveText(['お使いのアカウントで入れます。', 'パスワードはいりません。', '読むだけなら、ログインもいりません。']);
+	const one = (await sentences.first().boundingBox())!.height;
+	for (const s of await sentences.all()) expect((await s.boundingBox())!.height).toBe(one);
 });
 
 test('基準2：ボタンの文字の左に、そのサービスのロゴ。ロゴは読み上げず、ボタンの名前は変わらない', async ({ page }) => {
@@ -56,14 +65,20 @@ test('基準2：ボタンの文字の左に、そのサービスのロゴ。ロ�
 	await expect(line(page).locator('img')).toHaveAttribute('src', /06C755/i);
 });
 
-test('基準3：ボタンの前（スマホは上、PC は左）に、はじめての方への説明が出る', async ({ page }, info) => {
+test('#287 基準2：3つ以上の形は、PC は2列、スマホは1列', async ({ page }, info) => {
 	await stubTurnstile(page);
 	await open(page);
-	const text = page.getByText(NEWCOMER, { exact: true });
-	await expect(text).toBeVisible();
-	const textBox = await text.boundingBox();
-	const buttonBox = await google(page).boundingBox();
-	expect(textBox && buttonBox && (info.project.name === 'pc' ? textBox.x + textBox.width <= buttonBox.x : textBox.y + textBox.height <= buttonBox.y)).toBe(true);
+	// いまは2つなので、描いた枠にボタンを足して、4つの形の置き方だけを見る（数で形が決まることは src/routes/touroku/page.test.ts）
+	const list = page.locator('.providers');
+	await list.evaluate((el) => {
+		for (const b of [...el.querySelectorAll('button')]) el.insertAdjacentElement('beforeend', b.cloneNode(true) as HTMLButtonElement);
+		el.classList.add('many');
+	});
+	const boxes = await Promise.all((await list.locator('button').all()).map(async (b) => (await b.boundingBox())!));
+	expect(boxes).toHaveLength(4);
+	expect(new Set(boxes.map((b) => Math.round(b.x))).size).toBe(info.project.name === 'pc' ? 2 : 1);
+	expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(info.project.name === 'pc' ? 2 : 4);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test('基準5：確認の枠は flexible で描き、枠とボタンの左右の端がそろう', async ({ page }) => {
@@ -104,7 +119,7 @@ test('#275 基準1・6・7：最初の画面にコードと同意の欄がなく
 	const main = page.getByRole('main');
 	await expect(main.getByRole('textbox')).toHaveCount(0);
 	await expect(main.getByRole('checkbox')).toHaveCount(0);
-	await expect(main.getByText('はじめての方の登録には、招待コードが要ります。', { exact: true })).toBeVisible();
+	await expect(main.getByText(NEWCOMER, { exact: true })).toBeVisible();
 	expect(await main.innerHTML()).not.toContain('お約束');
 	const { height, width } = page.viewportSize()!;
 	for (const button of [google(page), line(page)]) {
@@ -114,6 +129,10 @@ test('#275 基準1・6・7：最初の画面にコードと同意の欄がなく
 		expect(b.height).toBeGreaterThanOrEqual(44);
 	}
 	await expect(main.getByText('パソコンのLINEは、QRコードログインが簡単です。')).toBeVisible({ visible: info.project.name === 'pc' });
+	// スマホでは、出さない案内の分のすき間も残さない
+	const notes = main.locator('.notes');
+	const rest = await notes.evaluate((el) => el.getBoundingClientRect().bottom - Math.max(...[...el.querySelectorAll('span')].filter((s) => s.getClientRects().length).map((s) => s.closest('p')!.getBoundingClientRect().bottom)));
+	expect(rest).toBeLessThanOrEqual(1);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 	// キーボードだけで、順に着く
 	await google(page).focus();
@@ -121,7 +140,7 @@ test('#275 基準1・6・7：最初の画面にコードと同意の欄がなく
 	await expect(line(page)).toBeFocused();
 });
 
-test('#275 基準2・3・6：登録の画面は、使った提供元のボタンだけが出て、説明 → コード → 同意 → ボタンの順に着く', async ({ page }, info) => {
+test('#275 基準2・3・6：登録の画面は、使った提供元のボタンだけが出て、説明 → コード → 同意 → ボタンの順に着く', async ({ page }) => {
 	await stubTurnstile(page);
 	for (const [p, name] of [['google', 'Google'], ['line', 'LINE']]) {
 		await page.goto(`/touroku?p=${p}&next=%2Fkadai`);
@@ -142,8 +161,9 @@ test('#275 基準2・3・6：登録の画面は、使った提供元のボタン
 		await page.keyboard.press('Tab');
 		await expect(submit).toBeFocused();
 		const [heading, input, button] = await Promise.all([main.getByRole('heading', { level: 1 }), field, submit].map(async (l) => (await l.boundingBox())!));
-		if (info.project.name === 'pc') expect(heading.x + heading.width).toBeLessThanOrEqual(input.x);
-		else expect(heading.y + heading.height).toBeLessThanOrEqual(input.y);
+		// ログインの画面と同じ1列で、同じ幅（Issue #287）
+		expect(heading.y + heading.height).toBeLessThanOrEqual(input.y);
+		for (const b of [input, button]) expect([Math.round(b.x), Math.round(b.width)]).toEqual([Math.round(heading.x), Math.round(heading.width)]);
 		expect(button.y + button.height).toBeLessThanOrEqual(page.viewportSize()!.height - 64);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 		await expect(main.getByRole('link', { name: '登録せずに読む' })).toHaveAttribute('href', '/');
