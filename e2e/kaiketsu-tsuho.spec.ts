@@ -186,7 +186,7 @@ test('基準4：「通報を受けた解決策」は運営と運営協力者だ�
 		expect((await mod.request.get(`/kanri?solution=${q}`)).status(), q).toBe(404);
 	}
 	await mod.goto('/kanri');
-	const section = mod.locator('section').filter({ has: mod.getByRole('heading', { name: '通報を受けた解決策' }) });
+	const section = mod.getByRole('region', { name: '通報を受けた解決策' });
 	await expect(section).toBeVisible();
 	const block = (body: string) => section.locator('article').filter({ hasText: body });
 	await expect(block(hiddenBody)).toContainText('自動で非表示');
