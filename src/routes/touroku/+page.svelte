@@ -1,6 +1,7 @@
 <script lang="ts">
 	// はじめての方の登録（Issue #275、設計書 docs/spec/275.md）
 	import { onMount } from 'svelte';
+	import AgreeChecks from '#lib/components/AgreeChecks.svelte';
 	import Sentences from '#lib/components/Sentences.svelte';
 	import Turnstile from '#lib/components/Turnstile.svelte';
 	import { ja } from '#lib/copy/ja.ts';
@@ -12,6 +13,7 @@
 	// 送って断られたときは form、提供元から断られて戻ったときは data の理由を出す
 	const inviteError = $derived(form ? form.inviteError : data.failed === 'invite' ? t.inviteRefused : null);
 	const agreeError = $derived(form ? form.agreeError : data.failed === 'agreement' ? t.agreeRefused : null);
+	const recordsError = $derived(form?.recordsError ?? null);
 	const message = $derived(form ? form.message : data.failed === 'closed' ? ja.login.signupRefused : data.failed === 'other' ? t.failed : null);
 	const query = $derived(data.next === '/' ? '' : `next=${encodeURIComponent(data.next)}`);
 	let main: HTMLElement;
@@ -58,22 +60,8 @@
 						{#if inviteError}<p id="invite-error" role="alert">{inviteError}</p>{/if}
 					</div>
 				{/if}
-				<!-- β版のお約束への同意（Issue #200）。お約束は別のタブで開き、入れたものを失わないようにする -->
-				<div class="field">
-					<label class="check">
-						<input
-							type="checkbox"
-							name="agree"
-							value={data.agreementVersion}
-							checked={form?.agreed ?? data.agreed}
-							aria-describedby={agreeError ? 'agree-error' : undefined}
-							aria-invalid={agreeError ? 'true' : undefined}
-						/>
-						<span>{t.agreeLabel}</span>
-					</label>
-					{#if agreeError}<p id="agree-error" role="alert">{agreeError}</p>{/if}
-					<a class="sub" href="/yakusoku" target="_blank" rel="noopener">{t.agreeLink}</a>
-				</div>
+				<!-- 同意（Issue #200・#291）。運ぶ Cookie は2つともそろったときの1つなので、戻すときは両方に入れる -->
+				<AgreeChecks version={data.agreementVersion} agreed={form?.agreed ?? data.agreed} records={form?.records ?? data.agreed} {agreeError} {recordsError} />
 				<button disabled={!token}>{t.submit(data.provider)}</button>
 				<Turnstile siteKey={data.siteKey} size="flexible" bind:token />
 			</form>
@@ -133,21 +121,6 @@
 		border: 1px solid var(--color-input-border);
 		border-radius: var(--radius-m);
 		font: inherit;
-	}
-
-	/* チェックの欄は、文字ごと押せる大きさにする */
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-height: var(--tap-min);
-	}
-
-	.check input {
-		width: 1.25em;
-		height: 1.25em;
-		flex: none;
-		margin: 0;
 	}
 
 	[role='alert'] {

@@ -1,5 +1,6 @@
 <script lang="ts">
-	// β版のお約束（Issue #200）。案がないので、遊び方のページ（#131）の幅と見出しにそろえる
+	// β版のお約束と、3つの文書への同意（Issue #200・#291）。案がないので、遊び方のページ（#131）の幅と見出しにそろえる
+	import AgreeChecks from '#lib/components/AgreeChecks.svelte';
 	import YakusokuFigure from '#lib/components/figures/YakusokuFigure.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import type { PageProps } from './$types';
@@ -16,7 +17,7 @@
 	<h1>{t.heading}</h1>
 	<p class="lead">{t.lead}</p>
 	<!-- 要点の図（Issue #225）。お約束の文の上 -->
-	<YakusokuFigure invite={data.inviteRequired} />
+	<YakusokuFigure />
 	<ol class="items">
 		{#each data.inviteRequired ? t.items : t.itemsOpen as item (item)}<li>{item}</li>{/each}
 	</ol>
@@ -28,7 +29,14 @@
 		<form method="post" class="agree">
 			<p class="ask">{t.ask}</p>
 			{#if form?.message}<p role="alert">{form.message}</p>{/if}
-			<input type="hidden" name="version" value={data.version} />
+			<AgreeChecks
+				here="/yakusoku"
+				version={data.version}
+				agreed={form?.agreed ?? false}
+				records={form?.records ?? false}
+				agreeError={form?.agreeError ?? null}
+				recordsError={form?.recordsError ?? null}
+			/>
 			<input type="hidden" name="next" value={data.next} />
 			<button>{t.agree}</button>
 			<p class="note">{t.backNote}</p>
@@ -68,13 +76,13 @@
 
 	.agree {
 		display: grid;
-		gap: 0.5rem;
+		gap: 0.75rem;
 		padding: 1rem;
 		border: 1px solid var(--color-divider);
 		border-radius: var(--radius-l);
 	}
 
-	.agree p {
+	.agree > p {
 		margin: 0;
 	}
 

@@ -2,6 +2,7 @@
 import { error, redirect, type Cookies, type RequestEvent } from '@sveltejs/kit';
 import { ja } from '../copy/ja';
 import type { Provider } from '../domain/auth';
+import { afterLoginUrl } from './agreements';
 import { AGREEMENT_COOKIE, INVITE_COOKIE } from './auth';
 import { allowedCountry, checkTurnstile, clientOf } from './client';
 
@@ -24,10 +25,13 @@ export function forgetSignup(cookies: Cookies): void {
 	for (const name of [INVITE_COOKIE, AGREEMENT_COOKIE]) if (cookies.get(name) !== undefined) cookies.delete(name, { path: '/' });
 }
 
-/** 提供元の画面へ送る。errorPath は、登録を断ったときや、提供元の画面でやめたときに戻る所（Better Auth が error を付ける） */
+/**
+ * 提供元の画面へ送る。戻ったら同意の画面を通る。いまの版に同意した人はそのまま next へ進み、前の版にしか同意していない人には画面が出る（docs/spec/291.md の3）。
+ * next はログインのあとに戻る所、errorPath は、登録を断ったときや、提供元の画面でやめたときに戻る所（Better Auth が error を付ける）
+ */
 export async function goToProvider({ locals, request }: Pick<RequestEvent, 'locals' | 'request'>, provider: Provider, next: string, errorPath: string): Promise<never> {
 	const { url } = await locals.auth().api.signInSocial({
-		body: { provider, callbackURL: next, errorCallbackURL: errorPath, disableRedirect: true },
+		body: { provider, callbackURL: afterLoginUrl(next), errorCallbackURL: errorPath, disableRedirect: true },
 		headers: request.headers
 	});
 	if (!url) error(500, ja.login.failed);

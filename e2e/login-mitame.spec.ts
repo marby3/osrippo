@@ -153,11 +153,16 @@ test('#275 基準2・3・6：登録の画面は、使った提供元のボタン
 		const field = main.getByLabel('招待コード', { exact: true });
 		await expect(field).toHaveValue('');
 		await field.focus();
-		await page.keyboard.press('Tab');
-		await expect(main.getByRole('checkbox', { name: 'β版のお約束に同意します' })).toBeFocused();
-		await expect(main.getByRole('checkbox')).not.toBeChecked();
-		await page.keyboard.press('Tab');
-		await expect(main.getByRole('link', { name: 'β版のお約束を読む' })).toBeFocused();
+		// 3つの文書を読むリンク → 2つのチェック（Issue #291）
+		for (const name of ['β版のお約束', '利用規約', 'プライバシーポリシー']) {
+			await page.keyboard.press('Tab');
+			await expect(main.getByRole('link', { name, exact: true })).toBeFocused();
+		}
+		for (const name of ['β版のお約束と利用規約、プライバシーポリシーに同意します', '票と立場の記録を集め、プライバシーポリシーの目的に使うことに同意します']) {
+			await page.keyboard.press('Tab');
+			await expect(main.getByRole('checkbox', { name })).toBeFocused();
+			await expect(main.getByRole('checkbox', { name })).not.toBeChecked();
+		}
 		await page.keyboard.press('Tab');
 		await expect(submit).toBeFocused();
 		const [heading, input, button] = await Promise.all([main.getByRole('heading', { level: 1 }), field, submit].map(async (l) => (await l.boundingBox())!));

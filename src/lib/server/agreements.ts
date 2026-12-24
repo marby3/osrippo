@@ -27,6 +27,9 @@ export function yakusokuUrl(url: URL): string {
 	return `/yakusoku?next=${encodeURIComponent(url.pathname + search)}`;
 }
 
+/** ログインの直後に通る URL（docs/spec/291.md の3）。いまの版に同意していれば、お約束のページがそのまま next へ送る。next には safeNext を通した値を渡す */
+export const afterLoginUrl = (next: string): string => `/yakusoku?next=${encodeURIComponent(next)}&login=1`;
+
 /** いまの版に同意していなければ、お約束のページへ送る（書き込みの前と、書く画面を開く前） */
 export async function requireAgreement(event: Pick<RequestEvent, 'url'>, db: Db, userId: string): Promise<void> {
 	if ((await agreedAt(db, userId)) === null) redirect(303, yakusokuUrl(event.url));

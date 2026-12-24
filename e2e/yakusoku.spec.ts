@@ -7,7 +7,7 @@ test.afterEach(async () => {
 	await Promise.all(contexts.splice(0).map((c) => c.close()));
 });
 
-const VERSION = 'beta-2';
+const VERSION = 'beta-3';
 const REGISTER = '/touroku?p=google';
 
 let serial = 0;
@@ -45,7 +45,7 @@ async function createInvites(op: Page, count: number): Promise<string[]> {
 }
 
 /** はじめての方の登録のフォーム（Issue #275）と同じ POST（提供元へは行かない。リダイレクトを追わない） */
-async function loginPost(page: Page, form: { invite?: string; agree?: string }): Promise<APIResponse> {
+async function loginPost(page: Page, form: { invite?: string; agree?: string; records?: string }): Promise<APIResponse> {
 	await page.goto(REGISTER);
 	return post(page, REGISTER, { 'cf-turnstile-response': 'test-pass', ...form });
 }
@@ -65,9 +65,16 @@ const today = () => {
 	return `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
 };
 
-const AGREE_LABEL = 'β版のお約束に同意します';
-const AGREE_REQUIRED = 'β版のお約束を読んで、チェックを入れてください。';
-const AGREE_REFUSED = 'β版のお約束への同意を確かめられませんでした。チェックを入れて、もう一度お試しください。';
+const AGREE_LABEL = 'β版のお約束と利用規約、プライバシーポリシーに同意します';
+const RECORDS_LABEL = '票と立場の記録を集め、プライバシーポリシーの目的に使うことに同意します';
+const AGREE_REQUIRED = '3つの文書を読んで、チェックを入れてください。';
+const AGREE_REFUSED = '同意を確かめられませんでした。2つのチェックを入れて、もう一度お試しください。';
+/** 2つのチェックを入れて同意する */
+async function agreeOn(page: Page) {
+	await page.getByLabel(AGREE_LABEL).check();
+	await page.getByLabel(RECORDS_LABEL).check();
+	await page.getByRole('button', { name: '同意する' }).click();
+}
 const UNKNOWN_VERSION = 'お約束が新しくなりました。読み直してから、もう一度同意してください。';
 
 test('基準1：/yakusoku でお約束が読め、フッターからリンクがある', async ({ browser }, info) => {
@@ -84,19 +91,19 @@ test('基準1：/yakusoku でお約束が読め、フッターからリンクが
 	await expect(guest.page).toHaveURL('/yakusoku');
 	await expect(guest.page.getByRole('heading', { name: 'β版のお約束', level: 1 })).toBeVisible();
 
-	// 7項目（#198 の案に、決定3の一文を足したもの）
+	// 7項目（文は Issue #291 で確かめたもの）
 	const items = guest.page.getByRole('main').getByRole('listitem');
 	await expect(items).toHaveCount(7);
 	await expect(items.nth(0)).toContainText('国会・政府とは関係のない非公式のゲームです');
 	await expect(items.nth(0)).toContainText('IF法律は架空のものです');
-	await expect(items.nth(1)).toContainText('予告なく仕様を変えたり、データを消したりすることがあります');
+	await expect(items.nth(1)).toContainText('期間は、2027年1月31日までを目標にしています。延びることがあります。予告なく仕様を変えたり、データを消したりすることがあります');
 	await expect(items.nth(2)).toContainText('CC BY 4.0');
 	await expect(items.nth(2)).toContainText('オープンソース立法府 投稿者一同');
 	await expect(items.nth(2)).toContainText('公開した投稿は、あとで消しても、すでにコピーされたものは取り消せません');
 	await expect(items.nth(3)).toContainText('運営は投稿を非表示にできます');
-	await expect(items.nth(4)).toHaveText('1人1アカウントです。配られた招待コードを、SNSなどで広めないでください。運営が公開したコードは除きます。');
+	await expect(items.nth(4)).toHaveText('1人1アカウントです。招待コードを使って、1人で複数のアカウントを作らないでください。');
 	await expect(items.nth(5)).toContainText('法律の助言ではありません');
-	await expect(items.nth(6)).toContainText('正式な利用規約とプライバシーポリシーに切り替え');
+	await expect(items.nth(6)).toContainText('β版を終えるときに、正式な利用規約とプライバシーポリシーに切り替え');
 
 	// ログインしていない人には、同意のボタンを出さない
 	await expect(guest.page.getByRole('button', { name: '同意する' })).toHaveCount(0);
@@ -115,13 +122,19 @@ test('基準2：新規登録は、お約束に同意しないと進めない。�
 	await hydrated(guest.page);
 	const invite = await guest.page.getByLabel('招待コード', { exact: true }).boundingBox();
 	const agree = guest.page.getByLabel(AGREE_LABEL);
-	await expect(agree).toHaveAttribute('type', 'checkbox');
-	await expect(agree).not.toBeChecked();
+	for (const box of [agree, guest.page.getByLabel(RECORDS_LABEL)]) {
+		await expect(box).toHaveAttribute('type', 'checkbox');
+		await expect(box).not.toBeChecked();
+	}
 	const agreeBox = await agree.boundingBox();
 	const google = await guest.page.getByRole('button', { name: 'Googleで登録する' }).boundingBox();
 	expect(invite && agreeBox && invite.y + invite.height <= agreeBox.y).toBe(true);
 	expect(agreeBox && google && agreeBox.y + agreeBox.height <= google.y).toBe(true);
-	await expect(guest.page.getByRole('main').getByRole('link', { name: 'β版のお約束を読む' })).toHaveAttribute('href', '/yakusoku');
+	for (const [name, href] of [['β版のお約束', '/yakusoku'], ['利用規約', '/kiyaku'], ['プライバシーポリシー', '/privacy']]) {
+		const link = guest.page.getByRole('main').getByRole('link', { name, exact: true });
+		await expect(link).toHaveAttribute('href', href);
+		await expect(link).toHaveAttribute('target', '_blank');
+	}
 
 	// 招待コードを入れても、同意がなければ断る（提供元へ送らず、Cookie も入れない）
 	const refused = await loginPost(guest.page, { invite: code });
@@ -139,7 +152,7 @@ test('基準2：新規登録は、お約束に同意しないと進めない。�
 	await expect(guest.page.getByRole('alert').filter({ hasText: AGREE_REQUIRED })).toBeVisible();
 
 	// 同意して登録すると通る。同意は短い期限の Cookie で運ぶ
-	const res = await loginPost(guest.page, { invite: code, agree: VERSION });
+	const res = await loginPost(guest.page, { invite: code, agree: VERSION, records: VERSION });
 	expect(res.status()).toBe(303);
 	const cookie = setCookies(res).find((c) => c.startsWith('agree='));
 	expect(cookie).toContain(`agree=${VERSION};`);
@@ -153,19 +166,19 @@ test('基準2：新規登録は、お約束に同意しないと進めない。�
 	expect(await cookieOf(guest.context, 'agree')).toBeUndefined();
 	// 同意の記録：お約束のページに同意した日が出て、書き込みはお約束のページへ送られない
 	await guest.page.goto('/yakusoku');
-	await expect(guest.page.getByRole('main')).toContainText(`${today()}に、このお約束に同意しました。`);
+	await expect(guest.page.getByRole('main')).toContainText(`${today()}に、お約束と利用規約、プライバシーポリシーに同意しました。`);
 	await expect(guest.page.getByRole('button', { name: '同意する' })).toHaveCount(0);
 	await postIssue(guest.page, { title: `同意して登録した人の課題 ${p}-${Date.now()}` });
 
 	// 同意の Cookie がないまま提供元から戻っても、登録しない（招待コードは使わない）
 	const other = await person(browser, p, 'b', { login: false });
-	expect((await loginPost(other.page, { invite: code2, agree: VERSION })).status()).toBe(303);
+	expect((await loginPost(other.page, { invite: code2, agree: VERSION, records: VERSION })).status()).toBe(303);
 	await other.context.clearCookies({ name: 'agree' });
 	await signup(other.page, other.name);
 	await expect(other.page).toHaveURL('/touroku?p=google&error=agreement_required');
 	await expect(other.page.getByRole('alert')).toHaveText(AGREE_REFUSED);
 	// コードは残っているので、同意すれば同じコードで登録できる
-	expect((await loginPost(other.page, { invite: code2, agree: VERSION })).status()).toBe(303);
+	expect((await loginPost(other.page, { invite: code2, agree: VERSION, records: VERSION })).status()).toBe(303);
 	await signup(other.page, other.name);
 	await expect(other.page.getByText(`テスト用のログイン：${other.name}`)).toBeVisible();
 
@@ -208,10 +221,10 @@ test('基準3：同意していない人が書き込もうとすると、お約�
 	await wakaru.click();
 	await expect(u.page).toHaveURL(`/yakusoku?next=%2Fkadai%2F${id}`);
 	await expect(u.page.getByRole('heading', { name: 'β版のお約束', level: 1 })).toBeVisible();
-	await expect(u.page.getByText('書き込む前に、このお約束への同意をお願いします。')).toBeVisible();
+	await expect(u.page.getByText('書き込む前に、次の2つへの同意をお願いします。')).toBeVisible();
 
 	// 同意すると元の画面に戻り、書き込める
-	await u.page.getByRole('button', { name: '同意する' }).click();
+	await agreeOn(u.page);
 	await expect(u.page).toHaveURL(`/kadai/${id}`);
 	await expect(wakaru).toHaveText(/わかる\s*0$/);
 	await wakaru.click();
@@ -220,7 +233,7 @@ test('基準3：同意していない人が書き込もうとすると、お約�
 	await u.page.goto('/kadai/kaku');
 	await expect(u.page).toHaveURL('/kadai/kaku');
 	await u.page.goto('/yakusoku');
-	await expect(u.page.getByRole('main')).toContainText(`${today()}に、このお約束に同意しました。`);
+	await expect(u.page.getByRole('main')).toContainText(`${today()}に、お約束と利用規約、プライバシーポリシーに同意しました。`);
 });
 
 test('信頼の境界：戻り先は外へ出さず、知らない版の同意は断る', async ({ browser }, info) => {
@@ -228,8 +241,8 @@ test('信頼の境界：戻り先は外へ出さず、知らない版の同意�
 	const u = await person(browser, p, 'edge', { agreed: false });
 
 	// 知らない版・形の違う版は断り、記録しない
-	for (const version of ['beta-0', 'beta-1', 'BETA-2', ` ${VERSION}`, '', '<script>x</script>']) {
-		const res = await post(u.page, '/yakusoku', { version, next: '/kadai' });
+	for (const version of ['beta-0', 'beta-2', 'BETA-3', ` ${VERSION}`, '', '<script>x</script>']) {
+		const res = await post(u.page, '/yakusoku', { agree: version, records: VERSION, next: '/kadai' });
 		expect(res.status(), version).toBe(400);
 		expect(res.headers()['location'], version).toBeUndefined();
 		expect(await res.text(), version).toContain(UNKNOWN_VERSION);
@@ -242,11 +255,11 @@ test('信頼の境界：戻り先は外へ出さず、知らない版の同意�
 	await u.page.goto(`/yakusoku?next=${encodeURIComponent('https://evil.example/')}`);
 	await hydrated(u.page);
 	await expect(u.page.locator('input[name="next"]')).toHaveValue('/');
-	await u.page.getByRole('button', { name: '同意する' }).click();
+	await agreeOn(u.page);
 	await expect(u.page).toHaveURL(`${ORIGIN}/`);
 
 	for (const next of ['https://evil.example/', '//evil.example', '/\\evil.example', '/.//evil.example', 'javascript:alert(1)', 'evil.example']) {
-		const res = await post(u.page, '/yakusoku', { version: VERSION, next });
+		const res = await post(u.page, '/yakusoku', { agree: VERSION, records: VERSION, next });
 		expect(res.status(), next).toBe(303);
 		expect(res.headers()['location'], next).toBe('/');
 	}
@@ -254,13 +267,13 @@ test('信頼の境界：戻り先は外へ出さず、知らない版の同意�
 	// ログインしていない人の同意は、ログインへ送る
 	const guest = await person(browser, p, 'edge-guest', { login: false });
 	await guest.page.goto('/yakusoku');
-	const res = await post(guest.page, '/yakusoku', { version: VERSION, next: '/kadai' });
+	const res = await post(guest.page, '/yakusoku', { agree: VERSION, records: VERSION, next: '/kadai' });
 	expect(res.status()).toBe(303);
 	expect(res.headers()['location']).toBe('/login?next=%2Fyakusoku');
 
 	// 登録の画面：同意の欄に版でない値を送っても、同意としない
-	for (const agree of ['on', 'beta-1', '1']) {
-		const r = await loginPost(guest.page, { invite: 'ABCDEFGHJKLM', agree });
+	for (const agree of ['on', 'beta-2', '1']) {
+		const r = await loginPost(guest.page, { invite: 'ABCDEFGHJKLM', agree, records: VERSION });
 		expect(r.status(), agree).toBe(400);
 		expect(await r.text(), agree).toContain(AGREE_REQUIRED);
 		expect(await cookieOf(guest.context, 'agree'), agree).toBeUndefined();
@@ -269,4 +282,62 @@ test('信頼の境界：戻り先は外へ出さず、知らない版の同意�
 	// テスト用のログインの agreed は 0 か 1 だけ
 	const bad = await guest.page.goto(`/test-login?name=${encodeURIComponent(`${u.name}-x`)}&agreed=yes`);
 	expect(bad?.status()).toBe(400);
+});
+
+test('#291 基準3：β版の利用規約とプライバシーポリシーを、だれでも読める。横にはみ出さない', async ({ browser }, info) => {
+	const guest = await person(browser, info.project.name, 'yomu', { login: false });
+	const docs = [
+		['/kiyaku', 'β版 利用規約', ['2027年1月31日までを目標', 'CC BY 4.0', '保護者の同意', '求めがあれば遅滞なくお知らせします']],
+		['/privacy', 'β版 プライバシーポリシー', ['票と、賛成寄り', 'Cloudflare', '7日（使っているあいだは延びます）', '最長30日', 'もっと早く消す仕組みは、まだありません']]
+	] as const;
+	for (const [path, heading, words] of docs) {
+		expect((await guest.page.goto(path))?.status()).toBe(200);
+		await expect(guest.page.getByRole('heading', { level: 1 })).toHaveText(heading);
+		for (const w of words) await expect(guest.page.getByRole('main')).toContainText(w);
+		await expect(guest.page.getByRole('main')).not.toContainText('【');
+		expect(await guest.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), path).toBe(0);
+	}
+});
+
+test('#291 基準5：ログインの直後の同意の画面は、同意していなければ出て、同意すると行き先へ。同意済みなら出さない。しなくても読める', async ({ browser }, info) => {
+	const u = await person(browser, info.project.name, 'login', { agreed: false });
+	const gate = '/yakusoku?next=%2Fhourei&login=1';
+	await u.page.goto(gate);
+	await expect(u.page).toHaveURL(gate);
+	await expect(u.page.getByRole('main')).toContainText('同意しなくても、読むことはできます。');
+	// 片方だけでは進めない。入れたほうは残る
+	await hydrated(u.page);
+	await u.page.getByLabel(AGREE_LABEL).check();
+	await u.page.getByRole('button', { name: '同意する' }).click();
+	await expect(u.page.getByRole('alert')).toHaveText('この同意も要ります。チェックを入れてください。');
+	await expect(u.page.getByLabel(AGREE_LABEL)).toBeChecked();
+	await u.page.goto('/kadai');
+	await expect(u.page).toHaveURL('/kadai');
+	await u.page.goto(gate);
+	await agreeOn(u.page);
+	await expect(u.page).toHaveURL('/hourei');
+	await u.page.goto(gate);
+	await expect(u.page).toHaveURL('/hourei');
+	await u.page.goto(`/yakusoku?login=1&next=${encodeURIComponent('https://evil.example/')}`);
+	await expect(u.page).toHaveURL(`${ORIGIN}/`);
+});
+
+test('#291 基準7：フッターは「きまり」と「このサイト」の2組。PC は横に並び、スマホは組ごとに折り返す', async ({ browser }, info) => {
+	const guest = await person(browser, info.project.name, 'footer', { login: false });
+	await guest.page.goto('/');
+	const footer = guest.page.getByRole('contentinfo');
+	const groups = { きまり: ['β版のお約束', '利用規約', 'プライバシーポリシー'], このサイト: ['お問い合わせ・削除依頼', 'このサイトのプログラム（GitHub）'] };
+	const boxes = [];
+	for (const [name, links] of Object.entries(groups)) {
+		const nav = footer.getByRole('navigation', { name, exact: true });
+		await expect(nav.getByRole('link')).toHaveText(links);
+		for (const link of await nav.getByRole('link').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+		boxes.push((await nav.boundingBox())!);
+	}
+	await expect(footer).toContainText('国会・政府とは無関係の非公式サービスです');
+	if (info.project.name === 'pc') {
+		expect(boxes[1].x).toBeGreaterThan(boxes[0].x + boxes[0].width);
+		expect(Math.abs(boxes[1].y - boxes[0].y)).toBeLessThan(1);
+	} else expect(boxes[1].y).toBeGreaterThanOrEqual(boxes[0].y + boxes[0].height);
+	expect(await guest.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
