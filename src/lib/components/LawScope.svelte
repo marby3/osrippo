@@ -4,7 +4,10 @@
 	import { ja } from '#lib/copy/ja.ts';
 	import { egovLawUrl } from '#lib/domain/law/display.ts';
 
-	let { lawId, world = 'real' }: { lawId: string; world?: 'real' | 'if' } = $props();
+	let { lawId, count, world = 'real' }: { lawId: string; count: number; world?: 'real' | 'if' } = $props();
+
+	/** この数より条が多いと、描き終えるまで読み上げで抜ける条がある（Issue #272。直したら断りごと消す） */
+	const LONG = 60;
 </script>
 
 <p class="scope">
@@ -13,6 +16,7 @@
 	{:else}
 		{ja.law.mainOnly.lead}<a href={egovLawUrl(lawId)}>{ja.law.mainOnly.link}</a>
 	{/if}
+	{#if count > LONG}{ja.law.mainOnly.drawing}{/if}
 </p>
 
 <style>

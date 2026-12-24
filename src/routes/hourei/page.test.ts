@@ -34,3 +34,13 @@ test('IF世界：架空の法令から原文へ直に送らず、現実の法律
 	expect(enacted).not.toContain('本則だけ');
 	expect(enacted).not.toContain('laws.e-gov.go.jp');
 });
+
+test('Issue #272：条の多い法律にだけ、開いてからしばらくは読み上げで条が抜けることがあると添える', () => {
+	const DRAWING = '開いてからしばらくのあいだ、読み上げで一部の条が抜けることがあります。';
+	const many = (n: number) => Array.from({ length: n }, (_, i) => ({ ...article, num: `${i + 1}`, label: `第${i + 1}条` }));
+	const real = { kind: 'readable', lastAmended: null, promulgationDate: '1896-04-27', law: law('129AC0000000089'), toc: [] };
+	expect(html(Page, { ...real, articles: many(60) })).not.toContain(DRAWING);
+	expect(html(Page, { ...real, articles: many(61) })).toContain(DRAWING);
+	const fake = { law: law('351AC0000000057'), toc: [], repealedBy: null, enactedBy: null, ifBand: true, real: true };
+	expect(html(IfPage, { ...fake, articles: many(61) })).toContain(DRAWING);
+});
