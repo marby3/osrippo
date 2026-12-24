@@ -21,7 +21,7 @@
 
 <svelte:head>
 	<link rel="icon" href={logo} />
-	<!-- スマホのホーム画面のアイコン。logo.svg の角を丸めずに 180px の PNG にしたもの（角は端末が丸める。Issue #282） -->
+	<!-- スマホのホーム画面のアイコン。logo.svg から node scripts/logo-icon.mjs で作る（Issue #282） -->
 	<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 </svelte:head>
 
