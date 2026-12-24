@@ -44,9 +44,6 @@ export async function stubTurnstile(page: Page, token = 'test-pass') {
 	);
 }
 
-/** 招待コードが要るあいだの最後の時刻（Issue #235。2027年1月1日 0:00 から要らない） */
-export const INVITE_ERA = '2026-12-31T23:59:59.999+09:00';
-
 /** 回線（IP）と国を決めた、新しいブラウザのコンテキスト（レート制限の数えがテストどうしで混ざらないように） */
 export async function newUser(
 	browser: Browser,
