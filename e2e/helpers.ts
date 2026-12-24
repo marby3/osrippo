@@ -277,3 +277,24 @@ export function accountAgeApplies(info: TestInfo, now = Date.now()): boolean {
 	info.annotations.push({ type: 'skipped-check', description: '公開月なので、登録したばかりのアカウントの待ちと上限を確かめていない' });
 	return false;
 }
+
+/** main の中の枠（見出し、区画、リンクの並び）が、互いに重ならず、横にはみ出さないことを座標で確かめる（Issue #289） */
+export async function expectNoOverlap(page: Page, state: string) {
+	for (const [width, height] of [[390, 844], [1280, 800]]) {
+		await page.setViewportSize({ width, height });
+		const found = await page.locator('main').evaluate((main) => {
+			const boxes = [...main.querySelectorAll('h1, section, nav')];
+			const name = (e: Element) => (e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 20);
+			const overlaps = boxes.flatMap((a, i) =>
+				boxes.slice(i + 1).flatMap((b) => {
+					if (a.contains(b) || b.contains(a)) return [];
+					const [p, q] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+					const [x, y] = [Math.min(p.right, q.right) - Math.max(p.left, q.left), Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top)];
+					return x > 1 && y > 1 ? [`${name(a)} × ${name(b)}`] : [];
+				})
+			);
+			return { overlaps, wide: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+		});
+		expect(found, `${state} ${width}`).toEqual({ overlaps: [], wide: false });
+	}
+}

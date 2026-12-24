@@ -1,7 +1,7 @@
 // Issue #171「わたしの記録」をキャラクターシートにする（受入基準は Issue #198 の「#171」の節）。
 // 基準4（立候補できるまでの判定が standBlock と同じになる）は src/lib/db/watashi.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, ORIGIN, postIssue, proposeRequest } from './helpers';
+import { billRequest, billSupportRequest, createAmendBill, expectNoOverlap, issueWithSolutions, newUser, ORIGIN, postIssue, proposeRequest } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -127,6 +127,7 @@ test('基準1：所属している委員会と、いまの役（委員長・理�
 		await u.page.goto('/watashi');
 		await expect(card(u.page).locator('[data-role]')).toHaveText(`${role}（${term}）`);
 		await expect(card(u.page).locator('[data-membership]')).toHaveText('消費者保護委員会');
+		await expectNoOverlap(u.page, role);
 		// 得票と順位は出さない
 		for (const word of ['得票', '票数', '順位']) await expect(u.page.getByRole('main').getByText(word)).toHaveCount(0);
 		const data = await (await u.page.request.get('/watashi/__data.json')).text();
@@ -275,4 +276,40 @@ test('基準5：賛否の傾向、自分の票、立場は出さない。本人�
 	const stranger = await anonymous.newPage();
 	await stranger.goto('/watashi');
 	await expect(stranger).toHaveURL(/\/login\?next=%2Fwatashi$/);
+});
+
+test('Issue #289 基準1：停止中は、停止の知らせがいちばん上に出て、ほかの枠と重ならない。ほかの状態でも重ならない', async ({ browser }, info) => {
+	const w = info.project.name;
+	const s = setup(browser, w, 6);
+	const now = at(s.month, 5);
+	const person = (name: string, n: number, role?: 'moderator' | 'operator') => newUser(browser, { name: `${name}-${s.label}`, ip: `10.${w === 'sp' ? 173 : 174}.6.${n}`, days: 40, role, now });
+	const op = await person('unei', 1, 'operator');
+	const mod = await person('kyou', 2, 'moderator');
+	const stopped = await person('tome', 3);
+	const long = await person('naga', 4);
+	const plain = await person('futsu', 5);
+	contexts.push(op.context, mod.context, stopped.context, long.context, plain.context);
+
+	for (const [u, note] of [
+		[stopped, '宣伝が続いたため'],
+		[long, 'あ'.repeat(120) + '\n' + 'https://example.com/' + 'a'.repeat(59)]
+	] as const) {
+		const id = await postIssue(u.page, { title: `止める人の課題 ${s.label} ${note.length}` });
+		const res = await billRequest(op.page, `/kanri/teishi?kind=issue&id=${id}`, { reason: 'spam', days: '1', note, staffNote: '' });
+		expect(res.status(), await res.text()).toBe(303);
+		await u.page.goto('/watashi');
+		const notice = u.page.getByRole('region', { name: 'アカウントの停止' });
+		await expect(notice).toBeVisible();
+		await expectNoOverlap(u.page, `停止 ${note.length}`);
+		// 停止の知らせは、本人の枠より上
+		const [top, mine] = [await notice.boundingBox(), await card(u.page).boundingBox()];
+		expect(top!.y + top!.height).toBeLessThanOrEqual(mine!.y);
+	}
+	for (const [state, u] of [['運営', op], ['運営協力者', mod], ['ふつう', plain]] as const) {
+		await u.page.goto('/watashi');
+		await expect(card(u.page)).toBeVisible();
+		await expectNoOverlap(u.page, state);
+	}
+	// 通知があるとき
+	await expect(stopped.page.getByRole('link', { name: /お知らせ|通知/ }).first()).toBeVisible();
 });

@@ -17,18 +17,20 @@
 </svelte:head>
 
 <main class="frame">
-	<h1>{ja.watashi.heading}</h1>
-
-	<!-- 運営に止められているとき（Issue #231 基準3） -->
-	{#if data.suspension}
-		<section class="card" aria-labelledby="watashi-suspension">
-			<h2 id="watashi-suspension">{ja.suspension.mine.heading}</h2>
-			<p>{ja.suspension.mine.until(data.suspension.until)}</p>
-			<p>{ja.suspension.mine.reason(ja.suspension.cases[data.suspension.reason])}</p>
-			<p class="staff-note">{ja.suspension.mine.note}：{data.suspension.note}</p>
-			<p><a href="/toiawase?shurui=igi">{ja.contact.appeal}</a></p>
-		</section>
-	{/if}
+	<!-- 見出しと停止の知らせは、同じ枠（title）に縦に積む。知らせがないときに、行の間の空きを残さない -->
+	<div class="top">
+		<h1>{ja.watashi.heading}</h1>
+		<!-- 運営に止められているとき（Issue #231 基準3） -->
+		{#if data.suspension}
+			<section class="stopped" aria-labelledby="watashi-suspension">
+				<h2 id="watashi-suspension">{ja.suspension.mine.heading}</h2>
+				<p>{ja.suspension.mine.until(data.suspension.until)}</p>
+				<p>{ja.suspension.mine.reason(ja.suspension.cases[data.suspension.reason])}</p>
+				<p class="staff-note">{ja.suspension.mine.note}：{data.suspension.note}</p>
+				<p><a href="/toiawase?shurui=igi">{ja.contact.appeal}</a></p>
+			</section>
+		{/if}
+	</div>
 
 	<section class="card" data-profile aria-label={ja.watashi.onlyYou}>
 		<p class="only">{ja.watashi.onlyYou}</p>
@@ -149,8 +151,13 @@
 		padding-bottom: 2rem;
 	}
 
-	h1 {
+	.top {
 		grid-area: title;
+		display: grid;
+		row-gap: 1rem;
+	}
+
+	h1 {
 		margin: 0;
 		font-size: var(--font-size-page-title);
 	}
@@ -160,6 +167,23 @@
 		padding-bottom: 0.5rem;
 		border-bottom: 1px solid var(--color-divider);
 		font-size: var(--font-size-heading);
+	}
+
+	.stopped {
+		padding: 1rem;
+		border: 2px solid var(--color-caution);
+		border-radius: var(--radius-l);
+		background: var(--color-caution-bg);
+	}
+
+	.stopped p {
+		margin: 0.5rem 0 0;
+	}
+
+	.stopped a {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--tap-min);
 	}
 
 	.card {
