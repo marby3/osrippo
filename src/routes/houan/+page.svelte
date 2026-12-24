@@ -1,5 +1,7 @@
 <script lang="ts">
 	// 法案の一覧（SpBills・PcBills）。スマホは札・題名・段階と賛同の行、PC は表
+	import PeriodGuide from '#lib/components/PeriodGuide.svelte';
+	import SampleEntry from '#lib/components/SampleEntry.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import { billListHref, type BillTab } from '#lib/domain/bills.ts';
 	import type { PageProps } from './$types';
@@ -34,6 +36,8 @@
 		</nav>
 	{/if}
 
+	<div class="wide"><PeriodGuide session={data.session} /></div>
+
 	{#if data.rows.length}
 		<!-- スマホは CSS で display を変えるので、表として読めるように role を明示する（冗長ではない） -->
 		<!-- svelte-ignore a11y_no_redundant_roles -->
@@ -64,6 +68,8 @@
 	{:else}
 		<p class="empty">{ja.bill.list.empty[data.tab]}</p>
 	{/if}
+
+	{#if data.sample}<div class="wide"><SampleEntry kind="bill" /></div>{/if}
 
 	{#if data.page > 1 || data.hasNext}
 		<nav class="pages" aria-label={ja.bill.list.pages}>
@@ -252,6 +258,7 @@
 		.tabs,
 		table,
 		.empty,
+		.wide,
 		.pages {
 			grid-column: 1 / -1;
 		}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import LegislatorNote from '#lib/components/LegislatorNote.svelte';
+	import PeriodGuide from '#lib/components/PeriodGuide.svelte';
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import LawText from '#lib/components/LawText.svelte';
 	import VoteStanding from '#lib/components/VoteStanding.svelte';
@@ -74,6 +75,7 @@
 			{/each}
 		</ol>
 		<p class="next sp">{next[0]}{' '}<strong>{next[1]}</strong>{' '}{next[2]}</p>
+		<PeriodGuide session={s} />
 	</section>
 
 	<!-- PC の右の列（PcHome） -->

@@ -2,6 +2,7 @@
 	import LegislatorNote from '#lib/components/LegislatorNote.svelte';
 	// 法案の修正案のタブ。古い順（先に出したものが先に採られる）
 	import { page } from '$app/state';
+	import WindowNote from '#lib/components/WindowNote.svelte';
 	import AmendmentCard from '#lib/components/AmendmentCard.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import type { PageProps } from './$types';
@@ -29,6 +30,7 @@
 
 <div class="list">
 	{#if goneNotice}<p role="status" class="gone">{goneNotice}</p>{/if}
+	{#if data.closedWindow}<WindowNote kind="amendment" closed={data.closedWindow} />{/if}
 	{#if data.canPost}
 		{#if data.legislator}
 			<LegislatorNote />

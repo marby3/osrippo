@@ -1,6 +1,8 @@
 <script lang="ts">
 	import LegislatorNote from '#lib/components/LegislatorNote.svelte';
 	// 採決の一覧（SpVoteList・PcVoteList）。スマホは「まだ」、PC は「投票する」と出す。進み具合は投票した本数だけ左から埋める
+	import PeriodGuide from '#lib/components/PeriodGuide.svelte';
+	import SampleEntry from '#lib/components/SampleEntry.svelte';
 	import VoteStanding from '#lib/components/VoteStanding.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import type { PageProps } from './$types';
@@ -47,6 +49,8 @@
 		<h1>{ja.vote.heading}</h1>
 		<p>{ja.vote.before(data.session)}</p>
 	{/if}
+	<PeriodGuide session={data.session} />
+	{#if data.sample}<SampleEntry kind="vote" />{/if}
 	<p class="other"><a href="/iinkai">{ja.chair.link}</a></p>
 	<!-- 統計ページへ（Issue #154、設計書 docs/spec/154.md の I）。ログインしていない人の入り口はホームの下 -->
 	<p class="other"><a href="/toukei">{ja.toukei.dataLink}</a></p>

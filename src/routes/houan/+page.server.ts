@@ -12,6 +12,7 @@ import { PAGE_SIZE, parsePage } from '#lib/domain/issues.ts';
 import { billTabCounts, listBills } from '#lib/server/bills.ts';
 import { nowOf, sessionsAt } from '#lib/server/client.ts';
 import { dividedCommittees } from '#lib/server/committees.ts';
+import { billSampleShown } from '#lib/server/samples.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -25,7 +26,7 @@ export const load: PageServerLoad = async (event) => {
 	const committees = await dividedCommittees(db);
 	const committee = pickCommittee(url.searchParams.get('iinkai'), committees.map((c) => c.id));
 	if (committee === undefined) error(404);
-	const { previous, minutes } = sessionsAt(now);
+	const { session, previous, minutes } = sessionsAt(now);
 	const before = lapsedBefore(previous);
 	// 「終わった」のタブだけ結果を出す。1つ前の会期がまだなら、ここで確定する（docs/spec/71.md 決めたこと5）
 	if (tab === 'owari') await settleOnRead(db as unknown as BatchDb, previous, sessionAt(previous.startsAt - 1, minutes), now, minutes);
@@ -41,6 +42,9 @@ export const load: PageServerLoad = async (event) => {
 	const reviewOf = (id: number, proposedAt: number) => reviews.find((r) => r.billId === id && r.sessionKey === keyOf(proposedAt))?.status ?? null;
 	const adjustmentOf = (id: number, proposedAt: number) => adjustments.find((a) => a.billId === id && a.sessionKey === keyOf(proposedAt) && a.resolvedAt === null) ?? null;
 	return {
+		session,
+		// サンプルへの入口は、委員会で絞り込んでいない1ページ目だけ（Issue #295）
+		sample: page === 1 && committee === null && (await billSampleShown(db)),
 		tab,
 		page,
 		committee,

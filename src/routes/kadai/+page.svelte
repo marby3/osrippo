@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import PeriodGuide from '#lib/components/PeriodGuide.svelte';
+	import SampleEntry from '#lib/components/SampleEntry.svelte';
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import { listHref, SORTS, type Sort } from '#lib/domain/issues.ts';
@@ -37,6 +39,7 @@
 			{#if !data.legislator}<a class="write" href="/kadai/kaku"><span aria-hidden="true">＋</span> {ja.issue.write}</a>{/if}
 		</div>
 	</header>
+	<PeriodGuide session={data.session} />
 
 	<div class="layout">
 		<div class="side">
@@ -123,6 +126,8 @@
 					</tbody>
 				</table>
 			{/if}
+
+			{#if data.sample}<SampleEntry kind="issue" />{/if}
 
 			{#if q.page > 1 || data.hasNext}
 				<nav class="pages">
