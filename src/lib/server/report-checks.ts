@@ -1,4 +1,5 @@
 // 通報を確かめて「問題なし」にする（Issue #297。設計書 docs/spec/297.md）。役職、国、自分のものと関わりは、呼ぶ側が確かめる
+// 止める画面を開ける投稿の条件（Issue #320）も、同じ表を使うのでここに置く
 import { sql, type SQL } from 'drizzle-orm';
 import { billModerationLogs, moderationLogs, reportChecks, tobenModerationLogs } from '../db/schema';
 import type { SuspensionSource } from '../domain/suspensions';

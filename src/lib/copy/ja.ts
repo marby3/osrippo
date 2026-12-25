@@ -2160,7 +2160,7 @@ export const ja = {
 			},
 			kanriHeading: '通報を受けた答弁イベントの質問と答弁',
 			kinds: { question: '質問', answer: '答弁' },
-			own: '自分の書いたものは扱えません',
+			own: '自分の書いたものと、自分の質問への答弁は扱えません',
 			logHeading: '答弁イベントへの対応',
 			logPages: '答弁イベントへの対応のページ',
 			logColumns: { at: '日時', event: '答弁イベント', kind: '何か', action: '何をしたか', actor: 'だれが', reason: '理由', note: 'メモ' }
