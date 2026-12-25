@@ -295,7 +295,7 @@ test('Issue #289 基準1：停止中は、停止の知らせがいちばん上�
 		[long, 'あ'.repeat(120) + '\n' + 'https://example.com/' + 'a'.repeat(59)]
 	] as const) {
 		const id = await postIssue(u.page, { title: `止める人の課題 ${s.label} ${note.length}` });
-		expect((await reportRequest(op.page, id, { reason: 'spam' })).status()).toBe(200);
+		expect((await reportRequest(mod.page, id, { reason: 'spam' })).status()).toBe(200);
 		const res = await billRequest(op.page, `/kanri/teishi?kind=issue&id=${id}`, { reason: 'spam', days: '1', note, staffNote: '' });
 		expect(res.status(), await res.text()).toBe(303);
 		await u.page.goto('/watashi');

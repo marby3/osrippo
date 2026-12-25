@@ -49,10 +49,10 @@ async function sourceOf(db: Db, kind: SuspensionSource, id: number): Promise<{ u
 	}
 }
 
-/** その投稿から、書いた人を止められるか。通報がなく、非表示でもない投稿は missing（番号を順に開いて、書いた人を突き合わせられないように。Issue #320）。投稿を扱えない運営（自分のもの、関わった法案のもの）は止められない。役職のある人は、先に役職を外す */
+/** その投稿から、書いた人を止められるか。ほかの人の通報がなく、非表示でもない投稿は missing（番号を順に開いて、書いた人を突き合わせられないように。Issue #320）。投稿を扱えない運営（自分のもの、関わった法案のもの）は止められない。役職のある人は、先に役職を外す */
 export async function suspensionAccess(db: Db, kind: SuspensionSource, id: number, staff: Operator): Promise<SuspensionAccess> {
 	const source = await sourceOf(db, kind, id);
-	if (!source || !(await reportedOrHidden(db, kind, id))) return 'missing';
+	if (!source || !(await reportedOrHidden(db, kind, id, staff.userId))) return 'missing';
 	if (source.userId === staff.userId) return 'own';
 	const access = {
 		issue: () => 'ok' as const,
@@ -138,7 +138,7 @@ export async function liftSuspension(db: Db, id: number, staff: Operator, note: 
 }
 
 /** 止めているアカウントの一覧。人の名前の一覧にはしない（もとの投稿から見る）。open は、もとの投稿からいまも開けるか */
-export async function activeSuspensionList(db: Db, now: number) {
+export async function activeSuspensionList(db: Db, now: number, staffId: string) {
 	const rows = await db
 		.select({
 			id: suspensions.id,
@@ -154,7 +154,7 @@ export async function activeSuspensionList(db: Db, now: number) {
 		.from(suspensions)
 		.where(suspensionActive(now))
 		.orderBy(desc(suspensions.id));
-	return Promise.all(rows.map(async (r) => ({ ...r, open: await reportedOrHidden(db, r.sourceKind, r.sourceId) })));
+	return Promise.all(rows.map(async (r) => ({ ...r, open: await reportedOrHidden(db, r.sourceKind, r.sourceId, staffId) })));
 }
 
 /** 公開の記録（/unei）：終わった会期ごとの、止めた件数と解除した件数だけ。新しい順。件数のない会期は出さない */

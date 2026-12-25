@@ -132,8 +132,8 @@
 	{#if data.suspensions}
 		<h5>{ja.kanri.steps.stop}</h5>
 		<p class="hint">{ja.kanri.steps.stopHelp}</p>
-		<!-- 通報がなく、非表示でもない投稿（?issue= などで開いたもの）からは、止める画面を開けない（Issue #320） -->
-		{#if row.total > 0 || isHidden(status)}<p><a href="/kanri/teishi?kind={source}&id={id}">{ja.suspension.staff.link}</a></p>{:else}<p class="hint">{ja.kanri.steps.stopClosed}</p>{/if}
+		<!-- ほかの人の通報がなく、非表示でもない投稿からは、止める画面を開けない（Issue #320） -->
+		{#if isHidden(status) || (row.total > 0 && !data.ownReportsOnly?.includes(`${source}-${id}`))}<p><a href="/kanri/teishi?kind={source}&id={id}">{ja.suspension.staff.link}</a></p>{:else}<p class="hint">{ja.kanri.steps.stopClosed}</p>{/if}
 		<NameResetLink kind={source} {id} />
 	{/if}
 {/snippet}

@@ -51,11 +51,18 @@ test('基準3：運営が課題から書いた人を止め、本人は理由と�
 	// 通報がなく、非表示でもない投稿からは開けない（Issue #320）
 	await op.page.goto(`/kanri?issue=${id}`);
 	const plain = op.page.locator('article').filter({ hasText: title });
-	await expect(plain).toContainText('アカウントを止める画面は、通報があるか、非表示になっている投稿から開けます');
+	await expect(plain).toContainText('アカウントを止める画面は、ほかの人からの通報があるか、非表示になっている投稿から開けます');
 	await expect(plain.getByRole('link', { name: '書いた人のアカウントを止める' })).toHaveCount(0);
 	expect((await op.page.request.get(teishi(id))).status()).toBe(404);
 	expect((await post(op.page, teishi(id), good)).status()).toBe(404);
+	// 運営が自分で通報しただけでも開けない。ほかの人の通報があれば開ける
 	expect((await reportRequest(op.page, id, { reason: 'spam' })).status()).toBe(200);
+	expect((await op.page.request.get(teishi(id))).status()).toBe(404);
+	expect((await post(op.page, teishi(id), good)).status()).toBe(404);
+	await op.page.goto(`/kanri?issue=${id}`);
+	await expect(plain.getByRole('link', { name: '書いた人のアカウントを止める' })).toHaveCount(0);
+	const other = await s.person(at(s.month, 5));
+	expect((await reportRequest(other.page, id, { reason: 'spam' })).status()).toBe(200);
 
 	await op.page.goto(`/kanri?issue=${id}`);
 	await op.page.locator('article').filter({ hasText: title }).getByRole('link', { name: '書いた人のアカウントを止める' }).click();
@@ -146,7 +153,7 @@ test('基準3：採決の途中で止められても、割り当てられた法�
 	const late = await s.person(at(s.month.replace('-05', '-04'), 10));
 	const lateIssue = await postIssue(late.page, { title: `あとで開く人の課題 ${s.label}` });
 	const op = await s.person(at(s.month, 23), 'operator');
-	for (const target of [issue, lateIssue]) expect((await reportRequest(op.page, target, { reason: 'spam' })).status()).toBe(200);
+	for (const target of [issue, lateIssue]) expect((await reportRequest(author.page, target, { reason: 'spam' })).status()).toBe(200);
 	for (const target of [issue, lateIssue]) expect((await post(op.page, teishi(target), { ...good, reason: 'attack', days: '7' })).status()).toBe(303);
 
 	await voter.setNow(at(s.month, 24));
@@ -176,7 +183,7 @@ test('信頼の境界：運営のほかは開けず、送っても 404。形の�
 	const id = await postIssue(bad.page, { title: `境界の課題 ${s.label}` });
 	const op = await s.person(now, 'operator');
 	const mod = await s.person(now, 'moderator');
-	expect((await reportRequest(op.page, id, { reason: 'spam' })).status()).toBe(200);
+	expect((await reportRequest(mod.page, id, { reason: 'spam' })).status()).toBe(200);
 
 	for (const u of [bad, mod]) {
 		expect((await u.page.request.get(teishi(id))).status()).toBe(404);

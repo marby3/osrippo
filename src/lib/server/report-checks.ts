@@ -20,14 +20,29 @@ const TARGETS: Record<SuspensionSource, { table: string; status: string; changed
 	toben_answer: { table: 'toben_answers', status: 'moderation_status', changed: 'moderation_changed_at', reports: 'toben_reports', of: "r.target_kind = 'answer' AND r.target_id = t.id AND r.reason <> 'name'" }
 };
 
-/** 通報があるか、非表示になっているか。止める画面を開ける投稿の条件（Issue #320）。名前だけの通報は、一覧と同じく数えない */
-export async function reportedOrHidden(db: Db, kind: SuspensionSource, id: number): Promise<boolean> {
+/** ほかの人の通報があるか、非表示になっているか。止める画面を開ける投稿の条件（Issue #320）。見ている運営（staffId）自身の通報と、名前だけの通報は数えない */
+export async function reportedOrHidden(db: Db, kind: SuspensionSource, id: number, staffId: string): Promise<boolean> {
 	const t = TARGETS[kind];
 	const rows = await db
 		.select({ id: sql<number>`t.id` })
 		.from(sql`${sql.raw(t.table)} t`)
-		.where(sql`t.id = ${id} AND (t.${sql.raw(t.status)} IN (${POST_HIDDEN_SQL}) OR EXISTS (SELECT 1 FROM ${sql.raw(t.reports)} r WHERE ${sql.raw(t.of)}))`);
+		.where(sql`t.id = ${id} AND (t.${sql.raw(t.status)} IN (${POST_HIDDEN_SQL}) OR EXISTS (SELECT 1 FROM ${sql.raw(t.reports)} r WHERE ${sql.raw(t.of)} AND r.user_id <> ${staffId}))`);
 	return rows.length > 0;
+}
+
+/** 見えている投稿のうち、通報が自分のものだけのもの（種類-番号）。運営の画面で、開けないリンクを出さないために使う。reportedOrHidden と同じ数え方 */
+export async function onlyOwnReports(db: Db, staffId: string): Promise<string[]> {
+	const found = await Promise.all(
+		(Object.entries(TARGETS) as [SuspensionSource, (typeof TARGETS)[SuspensionSource]][]).map(async ([kind, t]) => {
+			const of = sql.raw(t.of);
+			const rows = await db
+				.selectDistinct({ id: sql<number>`t.id` })
+				.from(sql`${sql.raw(t.reports)} r JOIN ${sql.raw(t.table)} t ON ${of}`)
+				.where(sql`r.user_id = ${staffId} AND t.${sql.raw(t.status)} NOT IN (${POST_HIDDEN_SQL}) AND NOT EXISTS (SELECT 1 FROM ${sql.raw(t.reports)} r WHERE ${of} AND r.user_id <> ${staffId})`);
+			return rows.map((r) => `${kind}-${r.id}`);
+		})
+	);
+	return found.flat();
 }
 
 /** 記録の行。全列を schema.ts の順に並べる（列を足すとここも直す）。from は投稿の表 t */
