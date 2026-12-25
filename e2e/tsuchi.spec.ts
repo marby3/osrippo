@@ -136,3 +136,19 @@ test('信頼の境界：page の形が違えば 404 で、既読にしない', a
 	await u.page.goto('/');
 	await expect(entry(u.page, 1)).toBeVisible();
 });
+
+test('#329 基準8：ほかのサイトから開いたときは、一覧は出るが既読にならない。サイトの中から開けば既読になる', async ({ browser }, info) => {
+	const s = people(browser, info.project.name, 3);
+	// 法案のない月（上のテストと同じ年）。ほかのテストの法案があると、投票の知らせが加わる
+	const u = await s.person(at(monthOf(info.project.name, 2), 23));
+	// Sec-Fetch-Site はブラウザが付けるので、要求を直に送って決める
+	const open = (site: string) => u.page.request.get('/tsuchi', { headers: { 'sec-fetch-site': site } });
+	const outside = await (await open('cross-site')).text();
+	expect(outside).toContain('委員長選挙が始まりました');
+	expect(outside).toContain('通知（未読 1件）');
+	await u.page.goto('/');
+	await expect(entry(u.page, 1)).toBeVisible();
+	expect(await (await open('same-origin')).text()).toContain('通知（未読 0件）');
+	await u.page.goto('/');
+	await expect(entry(u.page, 0)).toBeVisible();
+});

@@ -2,15 +2,18 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { CSP_DIRECTIVES } from '../lib/server/csp';
 import { SECURITY_HEADERS } from '../lib/server/security-headers';
 import { withResponseHeaders } from './fetch';
 
 const EXPECTED = {
 	'x-frame-options': 'DENY',
-	'content-security-policy': "frame-ancestors 'none'",
+	'content-security-policy': "frame-src https://challenges.cloudflare.com; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; base-uri 'self'; frame-ancestors 'none'",
 	'x-content-type-options': 'nosniff',
 	'referrer-policy': 'strict-origin-when-cross-origin',
-	'strict-transport-security': 'max-age=31536000'
+	'strict-transport-security': 'max-age=31536000; includeSubDomains',
+	'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+	'cross-origin-opener-policy': 'same-origin'
 };
 const env = (NOINDEX?: string) => ({ NOINDEX }) as unknown as Cloudflare.Env;
 const send = (response: Response, noindex?: string) => withResponseHeaders(async () => response)(new Request('https://example.com/'), env(noindex), {} as ExecutionContext);
@@ -59,4 +62,16 @@ test('基準5：静的なファイルの _headers は、Worker と同じ値を�
 	const values = Object.fromEntries(lines.slice(1).map((line) => /^ {2}([^:]+): (.+)$/.exec(line)!.slice(1)));
 	expect(values).toEqual(SECURITY_HEADERS);
 	expect(Object.fromEntries(Object.entries(SECURITY_HEADERS).map(([name, value]) => [name.toLowerCase(), value]))).toEqual(EXPECTED);
+});
+
+// Issue #329 基準2（設計書 docs/spec/329.md の3）
+test('#329 基準2：ページに SvelteKit が付けた CSP（nonce 入り）は上書きせず、ほかのヘッダーは付ける', async () => {
+	const own = "script-src 'self' 'nonce-abc'";
+	const res = await send(new Response('<p>x</p>', { headers: { 'content-security-policy': own } }));
+	expect(securityOf(res.headers)).toEqual({ ...EXPECTED, 'content-security-policy': own });
+});
+
+test('#329 基準2：SvelteKit に渡す値と、ページ以外に付ける値の指定は同じ', () => {
+	const names = SECURITY_HEADERS['Content-Security-Policy'].split('; ').map((d) => d.split(' ')[0]);
+	expect(names).toEqual(Object.keys(CSP_DIRECTIVES));
 });

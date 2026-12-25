@@ -4,12 +4,16 @@ import { expect, test, type APIResponse } from '@playwright/test';
 
 const EXPECTED = {
 	'x-frame-options': 'DENY',
-	'content-security-policy': "frame-ancestors 'none'",
+	'content-security-policy': "frame-src https://challenges.cloudflare.com; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; base-uri 'self'; frame-ancestors 'none'",
 	'x-content-type-options': 'nosniff',
 	'referrer-policy': 'strict-origin-when-cross-origin',
-	'strict-transport-security': 'max-age=31536000'
+	'strict-transport-security': 'max-age=31536000; includeSubDomains',
+	'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+	'cross-origin-opener-policy': 'same-origin'
 };
-const securityOf = (res: APIResponse) => Object.fromEntries(Object.keys(EXPECTED).map((name) => [name, res.headers()[name]]));
+const NONCE = / 'nonce-([A-Za-z0-9+/=]+)'/;
+/** ページの CSP には nonce が入る。ほかの値は同じなので、nonce を抜いて比べる */
+const securityOf = (res: APIResponse) => Object.fromEntries(Object.keys(EXPECTED).map((name) => [name, res.headers()[name]?.replace(NONCE, '')]));
 
 test('基準5：ページ、ページのデータ、JSON、リダイレクト、404、断った応答、ログインの戻りにヘッダーが付く', async ({ request }) => {
 	const cases: [path: string, status: number][] = [
@@ -71,4 +75,46 @@ test('基準5：枠には入らない。HSTS を付けても、手元の http �
 	]);
 	expect(await post.request().headerValue('origin')).toBe(baseURL);
 	expect(await post.text()).not.toContain('Cross-site POST form submissions are forbidden');
+});
+
+test('#329 基準1：ページの nonce は開くたびに変わり、ページのスクリプトに付く。ページ以外には nonce がない', async ({ request }) => {
+	const nonceOf = (res: APIResponse) => NONCE.exec(res.headers()['content-security-policy'])?.[1];
+	const nonces = [];
+	for (const path of ['/', '/', '/nai-page']) {
+		const res = await request.get(path);
+		const nonce = nonceOf(res);
+		expect(nonce, path).toBeTruthy();
+		const scripts = (await res.text()).match(/<script\b[^>]*>/g) ?? [];
+		expect(scripts.length, path).toBeGreaterThan(0);
+		for (const tag of scripts) expect(tag, path).toContain(`nonce="${nonce}"`);
+		nonces.push(nonce);
+	}
+	expect(new Set(nonces).size).toBe(3);
+	for (const path of ['/__data.json', '/robots.txt', '/mirror']) expect(nonceOf(await request.get(path)), path).toBeUndefined();
+});
+
+test('#329 基準3：nonce のないインラインのスクリプト、よそのスクリプト、よその枠は動かず、画面はふつうに動く', async ({ page }) => {
+	await page.route('https://example.com/**', (route) => route.fulfill({ contentType: 'text/javascript', body: 'window.yoso = true' }));
+	await page.goto('/');
+	await expect(page.locator('body[data-hydrated]')).toBeAttached();
+	const blocked = await page.evaluate(async () => {
+		const seen: string[] = [];
+		document.addEventListener('securitypolicyviolation', (e) => seen.push(`${e.disposition} ${e.effectiveDirective}`));
+		const add = (tag: 'script' | 'iframe', set: (el: HTMLScriptElement & HTMLIFrameElement) => void) => {
+			const el = document.createElement(tag) as HTMLScriptElement & HTMLIFrameElement;
+			set(el);
+			document.body.appendChild(el);
+		};
+		add('script', (el) => (el.textContent = 'window.uchi = true'));
+		add('script', (el) => (el.src = 'https://example.com/x.js'));
+		add('iframe', (el) => (el.src = 'https://example.com/waku'));
+		const div = document.createElement('div');
+		div.innerHTML = '<button onclick="window.botan = true"></button>';
+		document.body.appendChild(div);
+		div.querySelector('button')!.click();
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		const w = window as unknown as Record<string, unknown>;
+		return { ran: [w.uchi, w.yoso, w.botan].filter(Boolean), seen: [...new Set(seen)].sort() };
+	});
+	expect(blocked).toEqual({ ran: [], seen: ['enforce frame-src', 'enforce script-src-attr', 'enforce script-src-elem'] });
 });

@@ -208,7 +208,7 @@
 							<dd>{data.topic && topic === String(data.topic.id) ? data.topic.name : ja.issue.topicNo}</dd>
 						</dl>
 					{/if}
-					<Turnstile siteKey={data.siteKey} bind:token bind:this={turnstile} />
+					<Turnstile siteKey={data.siteKey} action="kadai" bind:token bind:this={turnstile} />
 					{#if message}<p role="alert" class="error">{message}</p>{/if}
 					<div class="buttons">
 						<button class="primary" disabled={!token}>{ja.issue.submit}</button>

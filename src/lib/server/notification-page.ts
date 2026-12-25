@@ -162,7 +162,7 @@ async function resolveTargets(db: Db, rows: Row[], userId: string, now: number, 
  * 一覧の1ページ。行と時刻から求める項目を合わせて新しい順に並べてから分ける。同じ時刻は時刻から求める項目が先、行は id の大きい順。
  * 1ページ目に項目があれば既読にする。未読の印は1ページ目に、開く前の状態で出す。read_id は読む前に求める（読んでいるあいだに入った行を未読に残す）
  */
-export async function notificationPage(db: Db, userId: string, now: number, minutes: number | null, page: number) {
+export async function notificationPage(db: Db, userId: string, now: number, minutes: number | null, page: number, markRead = true) {
 	const { readAt, readId } = await readStateOf(db, userId);
 	const [{ latest }] = await db.select({ latest: max(notifications.id) }).from(notifications).where(eq(notifications.userId, userId));
 	const end = page * PAGE_SIZE;
@@ -191,7 +191,7 @@ export async function notificationPage(db: Db, userId: string, now: number, minu
 		const found = resolve(m.row);
 		return found ? [{ kind: m.row.kind, at: m.at, title: found.title, href: hrefOf(m.row.kind, found.ids), unread: page === 1 && m.row.id > readId }] : [];
 	});
-	if (page === 1 && shown.length) {
+	if (markRead && page === 1 && shown.length) {
 		await db
 			.insert(notificationReads)
 			.values({ userId, readAt: now, readId: latest ?? 0 })

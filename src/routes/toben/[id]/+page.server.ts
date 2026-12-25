@@ -103,7 +103,7 @@ export const actions: Actions = {
 		if (wait !== null) return fail(403, { message: ja.toben.questions.tooNew(wait), ...keep });
 		if (target.state !== 'upcoming') return fail(409, { message: target.state === 'cancelled' || target.state === 'stopped' ? ja.toben.questions.errors.notOpen : ja.toben.questions.errors.closed, ...keep });
 		if (await hasAsked(db, id, user.id)) return fail(409, { message: ja.toben.questions.errors.already, ...keep });
-		if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) return fail(400, { message: ja.guard.turnstileFailed, ...keep });
+		if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip, 'toben-shitsumon'))) return fail(400, { message: ja.guard.turnstileFailed, ...keep });
 		const checked = bodyError(raw, TOBEN_QUESTION_MAX);
 		if (checked.body === undefined) return fail(400, { message: checked.message, ...keep });
 		const result = await askQuestion(db, { eventId: id, userId: user.id, body: checked.body }, now);

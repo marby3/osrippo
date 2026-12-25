@@ -13,10 +13,10 @@ export function signInPath(page: '/login' | '/touroku', next: string, provider?:
 }
 
 /** 日本からのアクセスだけ、Turnstile が通ったときだけ（設計書 docs/spec/25.md 決めたこと7・8）。通れば null */
-export async function refuseSender(event: Pick<RequestEvent, 'url' | 'request'>, form: FormData): Promise<{ status: number; message: string } | null> {
+export async function refuseSender(event: Pick<RequestEvent, 'url' | 'request'>, form: FormData, page: 'login' | 'touroku'): Promise<{ status: number; message: string } | null> {
 	const { country, ip } = clientOf(event);
 	if (!allowedCountry(country) || !ip) return { status: 403, message: ja.guard.outsideJapan };
-	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), ip))) return { status: 400, message: ja.guard.turnstileFailed };
+	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), ip, page))) return { status: 400, message: ja.guard.turnstileFailed };
 	return null;
 }
 

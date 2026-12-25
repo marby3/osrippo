@@ -36,7 +36,7 @@ export async function commentaryAction(event: RequestEvent) {
 	if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, commentaryBody: raw });
 	if (isHidden(bill.moderationStatus)) return fail(403, { message: ja.bill.hidden.op, commentaryBody: raw });
 	if (bill.status === 'draft' || bill.proposedAt === null || !commentaryOpen(progressOf(bill, now).progress)) return fail(409, { message: ja.commentary.closed, commentaryBody: raw });
-	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) return fail(400, { message: ja.guard.turnstileFailed, commentaryBody: raw });
+	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip, 'kaisetsu'))) return fail(400, { message: ja.guard.turnstileFailed, commentaryBody: raw });
 	const [body, bodyError] = checkText(raw, COMMENTARY_MAX, true);
 	if (bodyError) return fail(400, { message: bodyError === 'tooLong' ? ja.issue.errors.tooLong(COMMENTARY_MAX) : ja.issue.errors[bodyError === 'required' ? 'required' : 'control'], commentaryBody: raw });
 	const id = await writeCommentary(db, { billId: bill.id, userId: user.id, body }, now);

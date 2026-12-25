@@ -32,7 +32,7 @@ export const actions: Actions = {
 
 		const guard = await writeGuard(event, db, user, now, 'participate');
 		if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, values });
-		if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) {
+		if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip, 'kadai'))) {
 			return fail(400, { message: ja.guard.turnstileFailed, values });
 		}
 		const topic = await currentTopic(db);

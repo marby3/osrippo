@@ -63,7 +63,7 @@
 				<!-- 同意（Issue #200・#291）。運ぶ Cookie は2つともそろったときの1つなので、戻すときは両方に入れる -->
 				<AgreeChecks version={data.agreementVersion} agreed={form?.agreed ?? data.agreed} records={form?.records ?? data.agreed} {agreeError} {recordsError} />
 				<button disabled={!token}>{t.submit(data.provider)}</button>
-				<Turnstile siteKey={data.siteKey} size="flexible" bind:token />
+				<Turnstile siteKey={data.siteKey} action="touroku" size="flexible" bind:token />
 			</form>
 		{/if}
 		<a class="sub" href="/login{query && `?${query}`}">{t.other}</a>

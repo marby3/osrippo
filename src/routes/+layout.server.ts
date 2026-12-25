@@ -1,7 +1,7 @@
 // 全体のメニューのベル（Issue #85）。未読の数はページを移るたびに求め直す
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
-import { nowOf, sessionsAt } from '#lib/server/client.ts';
+import { fromOtherSite, nowOf, sessionsAt } from '#lib/server/client.ts';
 import { menuState } from '#lib/server/notification-page.ts';
 import { staffMenuOf } from '#lib/server/staff-work.ts';
 import { legislatorNameAt } from '#lib/server/verifications.ts';
@@ -36,7 +36,8 @@ export const load: LayoutServerLoad = async (event) => {
 	};
 	// 通知の1ページ目（page なし。?page=1 は 404）は開くと既読になる。ページの load と並んで走るので、ここでは 0 として出す。
 	// 委員長と理事の行はここでは読まないので、そのときのリンクはページの load が返す（src/routes/tsuchi/+page.server.ts）
-	if (pathname === '/tsuchi' && searchParams.get('page') === null) return { ...base, menu: { unread: 0 }, ...(await kanri(false)) };
+	// ほかのサイトから開いたときは既読にならないので、ふつうに数える
+	if (pathname === '/tsuchi' && searchParams.get('page') === null && !fromOtherSite(event.request)) return { ...base, menu: { unread: 0 }, ...(await kanri(false)) };
 	const { unread, term } = await menuState(db, user.id, now, minutes);
 	return { ...base, menu: { unread }, ...(await kanri(term)) };
 };

@@ -11,17 +11,19 @@ const originOf = (page: Page) => origins.get(page.context()) ?? ORIGIN;
 
 /**
  * Turnstile の api.js を差し替える（テストから外部の API を呼ばない。設計書 docs/spec/25.md 決めたこと8）。
- * 本物と同じく、render した場所に cf-turnstile-response を入れ、callback にトークンを渡す
+ * 本物と同じく、render した場所に cf-turnstile-response を入れ、callback にトークンを渡す。
+ * test-pass には部品の action を付け、サーバーの入口の名前と合うことも確かめる（docs/spec/329.md の10）
  */
 export async function stubTurnstile(page: Page, token = 'test-pass') {
 	await page.route(/^https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js/, (route) =>
 		route.fulfill({
 			contentType: 'text/javascript',
 			body: `(() => {
-				const token = ${JSON.stringify(token)};
+				let token = ${JSON.stringify(token)};
 				let issue = () => {};
 				window.turnstile = {
 					render(el, opts) {
+						if (token === 'test-pass') token += ':' + opts.action;
 						const input = document.createElement('input');
 						input.type = 'hidden';
 						input.name = 'cf-turnstile-response';

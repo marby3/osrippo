@@ -5,6 +5,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import LawCard from '#lib/components/LawCard.svelte';
+	import RefusedNotice from '#lib/components/RefusedNotice.svelte';
 	import SiteFooter from '#lib/components/SiteFooter.svelte';
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
 	import { hidesTabsOnSp } from '#lib/menu.ts';
@@ -34,6 +35,7 @@
 <!-- IF法律を扱うページの印は、ヘッダーの中に出す（Issue #293）。出すかはページの load が ifBand で決める -->
 <SiteHeader unread={data.menu.unread} hideTabsOnSp={hidesTabsOnSp(routeId)} legislatorName={data.legislatorName} kanri={page.error ? data.kanri : page.data.kanri} fictional={pageData.ifBand === true} />
 
+<RefusedNotice />
 {@render children()}
 
 <SiteFooter />

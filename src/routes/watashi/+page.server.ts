@@ -19,6 +19,7 @@ import { requireUser } from '#lib/server/require-user.ts';
 import { settleOnRead } from '#lib/server/results.ts';
 import { adoptedAmendments, chairRoleOf, draftedBills, isMember } from '#lib/server/watashi.ts';
 import { activeSuspension } from '#lib/server/suspensions.ts';
+import { secureRandom } from '#lib/server/random.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { logFailure } from '#lib/server/log.ts';
 
@@ -29,13 +30,13 @@ export const load: PageServerLoad = async (event) => {
 	const { session, previous, minutes } = sessionsAt(now);
 	// 前の会期の委員長選挙を確定する（委員会のページと同じ。確定の印があれば1回読むだけ）。失敗してもページは出し、次に読まれたときか次の Cron でやり直す
 	try {
-		await settleElection(db as unknown as BatchDb, WHOLE_COMMITTEE, previous, now, Math.random, minutes);
+		await settleElection(db as unknown as BatchDb, WHOLE_COMMITTEE, previous, now, secureRandom, minutes);
 	} catch (e) {
 		logFailure('委員長選挙を確定できませんでした', e);
 	}
 	// 1月の選挙（docs/spec/278.md）。前の会期の確定が失敗しても走らせる
 	try {
-		await settleLaunchElection(db as unknown as BatchDb, WHOLE_COMMITTEE, session, now, Math.random);
+		await settleLaunchElection(db as unknown as BatchDb, WHOLE_COMMITTEE, session, now, secureRandom);
 	} catch (e) {
 		logFailure('1月の委員長選挙を確定できませんでした', e);
 	}

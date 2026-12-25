@@ -42,7 +42,7 @@
 			describedby={(key) => (several ? (key === 'line' ? 'same-button line-qr' : 'same-button') : undefined)}
 			disabled={!token}
 		/>
-		<Turnstile siteKey={data.siteKey} size="flexible" bind:token />
+		<Turnstile siteKey={data.siteKey} action="login" size="flexible" bind:token />
 	</form>
 	{#if several || !data.signupClosed}
 		<div class="notes">

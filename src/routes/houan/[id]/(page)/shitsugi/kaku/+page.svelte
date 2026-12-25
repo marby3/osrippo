@@ -51,7 +51,7 @@
 				aria-describedby={error ? 'body-error' : undefined}
 			></textarea>
 			{#if errorText}<p id="body-error" class="error">{errorText}</p>{/if}
-			<Turnstile siteKey={data.siteKey} bind:token bind:this={turnstile} />
+			<Turnstile siteKey={data.siteKey} action="shitsugi" bind:token bind:this={turnstile} />
 			{#if message}<p role="alert" class="error">{message}</p>{/if}
 			<button disabled={!token}>{ja.post.send}</button>
 		</form>

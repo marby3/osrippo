@@ -91,7 +91,7 @@
 			<label for="commentary-body">{ja.commentary.bodyLabel}</label>
 			<!-- 送れなかったときは、書いた本文を残す -->
 			<textarea id="commentary-body" name="body" required maxlength={data.max} rows="8">{form && typeof form.commentaryBody === 'string' ? form.commentaryBody : (data.mine?.body ?? '')}</textarea>
-			<Turnstile siteKey={data.siteKey} bind:token bind:this={turnstile} />
+			<Turnstile siteKey={data.siteKey} action="kaisetsu" bind:token bind:this={turnstile} />
 			{#if failure}<p role="alert">{failure}</p>{/if}
 			<button class="primary" disabled={!token}>{ja.commentary.send}</button>
 		</form>

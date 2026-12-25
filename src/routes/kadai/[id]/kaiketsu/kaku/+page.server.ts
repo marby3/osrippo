@@ -44,7 +44,7 @@ export const actions: Actions = {
 
 		const guard = await writeGuard(event, db, user, now, 'participate');
 		if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, body });
-		if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) {
+		if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip, 'kaiketsu'))) {
 			return fail(400, { message: ja.guard.turnstileFailed, body });
 		}
 		const checked = validateSolution(body);

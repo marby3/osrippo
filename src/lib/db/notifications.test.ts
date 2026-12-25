@@ -11,7 +11,7 @@ import { decideCosponsor, leaveCosponsor, requestCosponsor } from '../server/cos
 import { setEvaluation } from '../server/evaluations';
 import { notifyConflicts, saveAdjustedBill } from '../server/if-world';
 import { consentMerge, createMerge } from '../server/merge';
-import { notificationPage, timedNotices } from '../server/notification-page';
+import { notificationPage, timedNotices, unreadCount } from '../server/notification-page';
 import { notifyBillOutcomes } from '../server/notifications';
 import { changeStatus, mergeIssue, reportIssue } from '../server/reports';
 import { decideReview, settleSession } from '../server/results';
@@ -573,4 +573,17 @@ test('Issue #318：非表示の課題の題名は、課題を書いた本人と�
 		w.sqlite.prepare("UPDATE issues SET status = ?, status_actor = 'operator', status_changed_at = 1 WHERE id = ?").run(status, issue);
 		expect(await titles(solver), status).toEqual([T, T]);
 	}
+});
+
+test('#329 基準8：既読にしない開き方では、一覧と未読の印は出るが、未読の数は減らない。ふつうに開けば既読になる', async () => {
+	const { db, addUser } = world();
+	const user = addUser();
+	const session = monthOf('2027-05');
+	const now = session.voteAt + 1;
+	expect(await unreadCount(db, user, now, null)).toBe(1);
+	const quiet = await notificationPage(db, user, now, null, 1, false);
+	expect(quiet.items.map((i) => [i.kind, i.unread])).toEqual([['election_open', true]]);
+	expect(await unreadCount(db, user, now, null)).toBe(1);
+	expect((await notificationPage(db, user, now, null, 1)).items).toEqual(quiet.items);
+	expect(await unreadCount(db, user, now, null)).toBe(0);
 });

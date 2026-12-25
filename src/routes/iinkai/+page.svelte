@@ -188,7 +188,7 @@
 	{/if}
 
 	{#if canStand || canVote || canSign}
-		<Turnstile siteKey={data.siteKey} bind:token bind:this={turnstile} />
+		<Turnstile siteKey={data.siteKey} action="iinkai" bind:token bind:this={turnstile} />
 	{/if}
 </main>
 

@@ -30,6 +30,7 @@ import {
 import { allowedCountry, checkTurnstile, clientOf, ipHashOf, nowOf, refusalMessage, sessionsAt, suspendedFail, writeGuard } from '#lib/server/client.ts';
 import { activeSuspension } from '#lib/server/suspensions.ts';
 import type { BatchDb } from '#lib/server/law.ts';
+import { secureRandom } from '#lib/server/random.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { logFailure } from '#lib/server/log.ts';
 
@@ -39,13 +40,13 @@ export const load: PageServerLoad = async (event) => {
 	const { session, previous, minutes } = sessionsAt(now);
 	// 前の会期の選挙を確定する。失敗してもページは出し、次に読まれたときか次の Cron でやり直す
 	try {
-		await settleElection(db as unknown as BatchDb, WHOLE_COMMITTEE, previous, now, Math.random, minutes);
+		await settleElection(db as unknown as BatchDb, WHOLE_COMMITTEE, previous, now, secureRandom, minutes);
 	} catch (e) {
 		logFailure('委員長選挙を確定できませんでした', e);
 	}
 	// 1月の選挙（docs/spec/278.md）。前の会期の確定が失敗しても走らせる
 	try {
-		await settleLaunchElection(db as unknown as BatchDb, WHOLE_COMMITTEE, session, now, Math.random);
+		await settleLaunchElection(db as unknown as BatchDb, WHOLE_COMMITTEE, session, now, secureRandom);
 	} catch (e) {
 		logFailure('1月の委員長選挙を確定できませんでした', e);
 	}
@@ -53,7 +54,7 @@ export const load: PageServerLoad = async (event) => {
 	const panel = await chairPanelOf(db, WHOLE_COMMITTEE, session, now);
 	const [name, election, recall] = await Promise.all([
 		committeeNameOf(db, WHOLE_COMMITTEE),
-		electionPage(db, WHOLE_COMMITTEE, session, userId, Math.random, now),
+		electionPage(db, WHOLE_COMMITTEE, session, userId, secureRandom, now),
 		panel.chair ? recallStateOf(db, WHOLE_COMMITTEE, session, previous, userId, now) : null
 	]);
 	const blocks =
@@ -104,7 +105,7 @@ async function writer(event: RequestEvent, form: FormData, now: number) {
 	if (!guard.ok) return { failure: guard.failure };
 	const wait = billWaitUntil(guard.actor.registeredAt, now);
 	if (wait !== null) return { failure: fail(403, { message: ja.chair.tooNew(wait) }) };
-	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) return { failure: fail(400, { message: ja.guard.turnstileFailed }) };
+	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip, 'iinkai'))) return { failure: fail(400, { message: ja.guard.turnstileFailed }) };
 	return { db, actor: guard.actor };
 }
 
