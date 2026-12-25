@@ -119,7 +119,7 @@ test('#275 基準1・6・7：最初の画面にコードと同意の欄がなく
 	await expect(main.getByText(NEWCOMER, { exact: true })).toBeVisible();
 	expect(await main.innerHTML()).not.toContain('お約束');
 	const { height, width } = page.viewportSize()!;
-	for (const button of [google(page), line(page), github(page)]) {
+	for (const button of [google(page), line(page), github(page), yahoo(page)]) {
 		const b = (await button.boundingBox())!;
 		// スマホの下のタブにも隠れない
 		expect(b.y + b.height).toBeLessThanOrEqual(height - 64);

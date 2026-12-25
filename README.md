@@ -52,7 +52,7 @@ pnpm sync:readable
 | IF法律 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja) |
 | 現実の法令の本文（`tests/fixtures/egov/` のデータを含む） | 著作権の対象外（著作権法13条） |
 | このサービスのロゴ（`src/lib/assets/logo.svg`・`static/apple-touch-icon.png`） | AGPL-3.0 と CC BY 4.0 の対象外。改造版を公開するときは、自分のロゴに差し替えてください。このサービスの紹介・説明のためなら、そのままの形で自由に使えます |
-| 第三者のロゴと商標（`src/lib/assets/` の Google・LINE・GitHub・Yahoo! JAPAN のロゴ） | このリポジトリのライセンスの対象外。それぞれの権利者の条件に従ってください |
+| 第三者のロゴと商標（`src/lib/assets/` の Google・LINE・GitHub のロゴ。Yahoo! JAPAN のアイコンは、このリポジトリに含まない） | このリポジトリのライセンスの対象外。それぞれの権利者の条件に従ってください |
 | 第三者のプログラム（`worker-configuration.d.ts` に入っている Cloudflare などの型の定義） | そのファイルに書かれたライセンス（Apache License 2.0） |
 
 - CC BY 4.0 のものを使うときのクレジットは、投稿と IF法律が「オープンソース立法府 投稿者一同」、文書が「オープンソース立法府」です
