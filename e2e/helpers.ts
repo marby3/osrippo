@@ -19,18 +19,18 @@ export async function stubTurnstile(page: Page, token = 'test-pass') {
 		route.fulfill({
 			contentType: 'text/javascript',
 			body: `(() => {
-				let token = ${JSON.stringify(token)};
+				const token = ${JSON.stringify(token)};
 				let issue = () => {};
 				window.turnstile = {
 					render(el, opts) {
-						if (token === 'test-pass') token += ':' + opts.action;
+						const issued = token === 'test-pass' ? token + ':' + opts.action : token;
 						const input = document.createElement('input');
 						input.type = 'hidden';
 						input.name = 'cf-turnstile-response';
 						el.appendChild(input);
 						issue = () => setTimeout(() => {
-							input.value = token;
-							opts.callback && opts.callback(token);
+							input.value = issued;
+							opts.callback && opts.callback(issued);
 						});
 						issue();
 						return 'stub';
