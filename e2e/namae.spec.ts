@@ -1,7 +1,7 @@
 // Issue #290：自分で決める名前（設計書 docs/spec/290.md）。名前の決まりは src/lib/domain/names.test.ts、
 // 30日に1回、前の名前、戻す人の範囲は src/lib/db/names.test.ts、退会は src/lib/db/taikai.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, ORIGIN, postIssueRequest, proposeRequest } from './helpers';
+import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, ORIGIN, postIssueRequest, proposeRequest, reportRequest } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -117,6 +117,7 @@ test('基準1〜5・9：「わたしの記録」から名前を付けられ、�
 	const before = `かえで${stamp()}`;
 	expect((await nameRequest(other.page, before)).status()).toBe(200);
 	const op = await s.person(at(s.month, 5), 'operator');
+	expect((await reportRequest((await s.person(at(s.month, 5))).page, id as string, { reason: 'spam' })).status()).toBe(200);
 	const stop = await op.page.request.post(`/kanri/teishi?kind=issue&id=${id}`, { form: { reason: 'spam', days: '1', note: '宣伝', staffNote: '' }, headers: { origin: ORIGIN, accept: 'text/html' }, maxRedirects: 0 });
 	expect(stop.status()).toBe(303);
 	expect((await nameRequest(other.page, `もみじ${stamp()}`)).status()).toBe(403);

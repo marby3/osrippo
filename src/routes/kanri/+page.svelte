@@ -3,6 +3,7 @@
 	import { ja, jaDateTimeFull } from '#lib/copy/ja.ts';
 	import { REVIEW_NOTE_MAX } from '#lib/domain/anomalies.ts';
 	import {
+		isHidden,
 		HIDE_REASONS,
 		HIDEABLE,
 		needsWork,
@@ -131,7 +132,8 @@
 	{#if data.suspensions}
 		<h5>{ja.kanri.steps.stop}</h5>
 		<p class="hint">{ja.kanri.steps.stopHelp}</p>
-		<p><a href="/kanri/teishi?kind={source}&id={id}">{ja.suspension.staff.link}</a></p>
+		<!-- ほかの人の通報がなく、非表示でもない投稿からは、止める画面を開けない（Issue #320） -->
+		{#if isHidden(status) || (row.total > 0 && !data.ownReportsOnly?.includes(`${source}-${id}`))}<p><a href="/kanri/teishi?kind={source}&id={id}">{ja.suspension.staff.link}</a></p>{:else}<p class="hint">{ja.kanri.steps.stopClosed}</p>{/if}
 		<NameResetLink kind={source} {id} />
 	{/if}
 {/snippet}
@@ -439,7 +441,7 @@
 				{#if data.suspensions.length === 0}<p>{ja.suspension.staff.listEmpty}</p>{/if}
 				{#each data.suspensions as row (row.id)}
 					<article>
-						<h4><a href="/kanri/teishi?kind={row.sourceKind}&id={row.sourceId}">{ja.suspension.staff.sources[row.sourceKind]} #{row.sourceId}</a></h4>
+						<h4>{#if row.open}<a href="/kanri/teishi?kind={row.sourceKind}&id={row.sourceId}">{ja.suspension.staff.sources[row.sourceKind]} #{row.sourceId}</a>{:else}{ja.suspension.staff.sources[row.sourceKind]} #{row.sourceId}{/if}</h4>
 						<p class="status">{ja.suspension.cases[row.reason]} {ja.suspension.days(row.days)}</p>
 						<p>{ja.suspension.staff.until(jaDateTimeFull(row.until))}</p>
 						<p class="body">{ja.suspension.staff.noteOf(row.note)}</p>

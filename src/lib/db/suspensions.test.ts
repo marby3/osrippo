@@ -11,6 +11,7 @@ import { activeBan, refuse, type Actor } from '../server/issues';
 import { notificationPage } from '../server/notification-page';
 import { activeSuspension, lockedOut } from '../server/suspensions';
 import { activeSuspensionList, liftSuspension, suspend, suspensionAccess, suspensionCounts, suspensionSubject } from '../server/suspension-staff';
+import { onlyOwnReports } from '../server/report-checks';
 import { assignedBills, castVote, tallyVotes } from '../server/votes';
 import { openMemoryDb, type MemoryDb } from './memory';
 
@@ -28,8 +29,27 @@ const run = (sql: string, ...p: (string | number | null)[]) => Number(sqlite.pre
 const rows = (sql: string, ...p: (string | number)[]) => JSON.parse(JSON.stringify(sqlite.prepare(sql).all(...p)));
 const addUser = (id: string, role: string | null = null) => (run('INSERT INTO user (id, name, email, role, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 0)', id, `名前-${id}`, `${id}@test.invalid`, role), id);
 const actor = (userId: string): Actor => ({ userId, registeredAt: 0, ipHash: `ip-${userId}` });
-const issue = (author = 'bad') => run("INSERT INTO issues (user_id, title, affected, example, created_at) VALUES (?, '荒らしの課題', 'a', 'e', 0)", author);
-const bill = (author = 'author') =>
+/** 通報を1件付ける（止める画面は、通報があるか、非表示の投稿からだけ開ける。Issue #320） */
+const REPORTS: Record<SuspensionSource, [table: string, columns: string]> = {
+	issue: ['reports', 'issue_id'],
+	solution: ['solution_reports', 'solution_id'],
+	bill: ['bill_reports', 'rev, bill_id'],
+	post: ['post_reports', 'post_id'],
+	amendment: ['amendment_reports', 'revision, amendment_id'],
+	commentary: ['commentary_reports', 'commentary_id'],
+	toben_question: ['toben_reports', 'target_kind, target_id'],
+	toben_answer: ['toben_reports', 'target_kind, target_id']
+};
+const reported = (kind: SuspensionSource, id: number, reason = 'spam', by = 'other') => {
+	const [table, columns] = REPORTS[kind];
+	const first = kind.startsWith('toben_') ? `'${kind.slice(6)}', ` : columns.includes(',') ? '1, ' : '';
+	run(`INSERT INTO ${table} (${columns}, user_id, reason, counted, created_at) VALUES (${first}?, ?, ?, 0, 0)`, id, by, reason);
+	return id;
+};
+const plainIssue = (author = 'bad') => run("INSERT INTO issues (user_id, title, affected, example, created_at) VALUES (?, '荒らしの課題', 'a', 'e', 0)", author);
+const issue = (author = 'bad') => reported('issue', plainIssue(author));
+const bill = (author = 'author') => reported('bill', plainBill(author));
+const plainBill = (author: string) =>
 	run("INSERT INTO bills (user_id, committee_id, kind, status, rev, next_rev, proposed_rev, title, affected, side_effects, created_at, updated_at, proposed_at) VALUES (?, 1, 'amend', 'proposed', 1, 2, 1, '荒らしの法案', 'a', 's', 0, 0, ?)", author, S.startsAt + 1);
 const value = (o: Partial<{ reason: SuspensionCase; days: 1 | 7 | 30 | 90; note: string; staffNote: string | null }> = {}) => ({ reason: 'spam' as SuspensionCase, days: 1 as 1 | 7 | 30 | 90, note: '宣伝が続いたため', staffNote: null, ...o });
 const stop = async (o: Parameters<typeof value>[0] = {}, now = NOW, who = 'bad') => suspend(db, OP, 'issue', issue(who), value(o), now);
@@ -123,8 +143,8 @@ describe('だれを止められるか', () => {
 
 	test('ほかの運営が書いたものからも、自分が書いたどの種類のものからも止められない', async () => {
 		const b = bill();
-		const question = (who: string) => run("INSERT INTO posts (bill_id, session_key, kind, user_id, body, created_at) VALUES (?, 's', 'question', ?, 'x', 0)", b, who);
-		const solution = (who: string) => run("INSERT INTO solutions (issue_id, user_id, body, created_at) VALUES (?, ?, 'x', 0)", issue('other'), who);
+		const question = (who: string) => reported('post', run("INSERT INTO posts (bill_id, session_key, kind, user_id, body, created_at) VALUES (?, 's', 'question', ?, 'x', 0)", b, who));
+		const solution = (who: string) => reported('solution', run("INSERT INTO solutions (issue_id, user_id, body, created_at) VALUES (?, ?, 'x', 0)", issue('other'), who));
 		for (const [who, reason] of [['op2', 'staff'], ['op', 'own']] as const) {
 			for (const [kind, id] of [['issue', issue(who)], ['post', question(who)], ['solution', solution(who)], ['bill', bill(who)]] as const) {
 				expect(await suspend(db, OP, kind, id, value(), NOW), `${who} ${kind}`).toEqual({ ok: false, reason });
@@ -135,11 +155,11 @@ describe('だれを止められるか', () => {
 
 	test('どの種類の投稿からも、書いた人にたどれる。画面に渡すものに、名前と内部の番号を入れない', async () => {
 		const b = bill();
-		const i = issue();
+		const i = plainIssue();
 		const ids: Record<SuspensionSource, number> = {
 			issue: i,
 			solution: run("INSERT INTO solutions (issue_id, user_id, body, created_at) VALUES (?, 'bad', '荒らしの解決策', 0)", i),
-			bill: bill('bad'),
+			bill: plainBill('bad'),
 			post: run("INSERT INTO posts (bill_id, session_key, kind, user_id, body, created_at) VALUES (?, 's', 'question', 'bad', '荒らしの質疑', 0)", b),
 			amendment: run("INSERT INTO amendments (bill_id, session_key, user_id, base_rev, revision, law_seq, num, body, reason, status, created_at, updated_at) VALUES (?, 's', 'bad', 1, 1, 0, '1', '[]', '荒らしの修正案', 'open', 0, 0)", b),
 			commentary: run("INSERT INTO expert_commentaries (bill_id, user_id, body, created_at) VALUES (?, 'bad', '荒らしの解説', 0)", b),
@@ -153,6 +173,27 @@ describe('だれを止められるか', () => {
 		run("UPDATE posts SET status = 'hidden', status_actor = 'operator', status_changed_at = 1 WHERE id = ?", ids.post);
 		await idOf(stop({}, NOW - 3 * DAY));
 		for (const kind of SUSPENSION_SOURCES) {
+			// Issue #320：通報がなく、非表示でもない投稿からは、書いた人をたどれない。名前だけの通報も、投稿の通報に数えない
+			if (kind !== 'post') {
+				expect(await suspensionAccess(db, kind, ids[kind], OP), kind).toBe('missing');
+				expect(await suspend(db, OP, kind, ids[kind], value(), NOW), kind).toEqual({ ok: false, reason: 'missing' });
+			}
+			if (['bill', 'commentary', 'toben_question', 'toben_answer'].includes(kind)) {
+				reported(kind, ids[kind], 'name');
+				expect(await suspensionAccess(db, kind, ids[kind], OP), kind).toBe('missing');
+				run(`DELETE FROM ${REPORTS[kind][0]} WHERE reason = 'name'`);
+			}
+			// 見ている運営自身の通報だけでは開けない。一覧でもリンクを出さない
+			if (kind !== 'post') {
+				reported(kind, ids[kind], 'spam', 'op');
+				expect(await suspensionAccess(db, kind, ids[kind], OP), kind).toBe('missing');
+				expect(await suspend(db, OP, kind, ids[kind], value(), NOW), kind).toEqual({ ok: false, reason: 'missing' });
+				expect(await onlyOwnReports(db, 'op'), kind).toEqual([`${kind}-${ids[kind]}`]);
+				// ほかの運営から見れば、ほかの人の通報
+				expect(await suspensionAccess(db, kind, ids[kind], { userId: 'op2', role: 'operator' }), kind).toBe('ok');
+				reported(kind, ids[kind]);
+				expect(await onlyOwnReports(db, 'op'), kind).toEqual([]);
+			}
 			expect(await suspensionAccess(db, kind, ids[kind], OP), kind).toBe('ok');
 			const subject = await suspensionSubject(db, kind, ids[kind]);
 			expect(subject, kind).toMatchObject({ text: expect.stringContaining('荒らしの'), hidden: 1 });
@@ -170,11 +211,31 @@ describe('だれを止められるか', () => {
 		await idOf(stop({ staffNote: '運営用' }));
 		const lifted = await idOf(stop({}, NOW, 'other'));
 		await liftSuspension(db, lifted, OP, 'x', NOW);
-		const list = await activeSuspensionList(db, NOW + 1);
+		const list = await activeSuspensionList(db, NOW + 1, 'op');
 		expect(list).toEqual([expect.objectContaining({ reason: 'spam', until: NOW + DAY, note: '宣伝が続いたため', staffNote: '運営用', sourceKind: 'issue' })]);
 		expect(JSON.stringify(list)).not.toMatch(/bad|名前|"op"/);
-		expect(await activeSuspensionList(db, NOW + DAY)).toEqual([]);
+		expect(await activeSuspensionList(db, NOW + DAY, 'op')).toEqual([]);
 	});
+});
+
+test('Issue #320：非表示になっている投稿は、通報がなくても開ける。表示に戻すと開けない', async () => {
+	const id = plainIssue();
+	const set = (status: string) => run("UPDATE issues SET status = ?, status_actor = 'operator', status_changed_at = 1 WHERE id = ?", status, id);
+	for (const [status, access] of [['auto_hidden', 'ok'], ['hidden', 'ok'], ['restored', 'missing']]) {
+		set(status);
+		expect(await suspensionAccess(db, 'issue', id, OP), status).toBe(access);
+	}
+});
+
+test('Issue #320：止めているアカウントの一覧は、もとの投稿から開けるかを渡す（戻した投稿は開けないので、リンクにしない）', async () => {
+	const id = plainIssue();
+	const set = (status: string) => run("UPDATE issues SET status = ?, status_actor = 'operator', status_changed_at = 1 WHERE id = ?", status, id);
+	set('hidden');
+	expect(await suspend(db, OP, 'issue', id, value(), NOW)).toMatchObject({ ok: true });
+	expect((await activeSuspensionList(db, NOW, 'op')).map((s) => s.open)).toEqual([true]);
+	set('restored');
+	reported('issue', id, 'spam', 'op');
+	expect((await activeSuspensionList(db, NOW, 'op')).map((s) => s.open)).toEqual([false]);
 });
 
 describe('採決', () => {

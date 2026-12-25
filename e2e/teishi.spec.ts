@@ -1,6 +1,6 @@
 // Issue #231 基準3：アカウントの停止（設計書 docs/spec/231-b.md の I〜R）。長さの決まり、票の数、役職、件数は src/lib/db/suspensions.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, ORIGIN, postIssue, postIssueRequest, proposeRequest } from './helpers';
+import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, ORIGIN, postIssue, postIssueRequest, proposeRequest, reportRequest } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -47,6 +47,22 @@ test('基準3：運営が課題から書いた人を止め、本人は理由と�
 	const title = `宣伝の課題 ${s.label}`;
 	const id = await postIssue(bad.page, { title });
 	const op = await s.person(at(s.month, 5), 'operator');
+
+	// 通報がなく、非表示でもない投稿からは開けない（Issue #320）
+	await op.page.goto(`/kanri?issue=${id}`);
+	const plain = op.page.locator('article').filter({ hasText: title });
+	await expect(plain).toContainText('アカウントを止める画面は、ほかの人からの通報があるか、非表示になっている投稿から開けます');
+	await expect(plain.getByRole('link', { name: '書いた人のアカウントを止める' })).toHaveCount(0);
+	expect((await op.page.request.get(teishi(id))).status()).toBe(404);
+	expect((await post(op.page, teishi(id), good)).status()).toBe(404);
+	// 運営が自分で通報しただけでも開けない。ほかの人の通報があれば開ける
+	expect((await reportRequest(op.page, id, { reason: 'spam' })).status()).toBe(200);
+	expect((await op.page.request.get(teishi(id))).status()).toBe(404);
+	expect((await post(op.page, teishi(id), good)).status()).toBe(404);
+	await op.page.goto(`/kanri?issue=${id}`);
+	await expect(plain.getByRole('link', { name: '書いた人のアカウントを止める' })).toHaveCount(0);
+	const other = await s.person(at(s.month, 5));
+	expect((await reportRequest(other.page, id, { reason: 'spam' })).status()).toBe(200);
 
 	await op.page.goto(`/kanri?issue=${id}`);
 	await op.page.locator('article').filter({ hasText: title }).getByRole('link', { name: '書いた人のアカウントを止める' }).click();
@@ -137,6 +153,7 @@ test('基準3：採決の途中で止められても、割り当てられた法�
 	const late = await s.person(at(s.month.replace('-05', '-04'), 10));
 	const lateIssue = await postIssue(late.page, { title: `あとで開く人の課題 ${s.label}` });
 	const op = await s.person(at(s.month, 23), 'operator');
+	for (const target of [issue, lateIssue]) expect((await reportRequest(author.page, target, { reason: 'spam' })).status()).toBe(200);
 	for (const target of [issue, lateIssue]) expect((await post(op.page, teishi(target), { ...good, reason: 'attack', days: '7' })).status()).toBe(303);
 
 	await voter.setNow(at(s.month, 24));
@@ -166,6 +183,7 @@ test('信頼の境界：運営のほかは開けず、送っても 404。形の�
 	const id = await postIssue(bad.page, { title: `境界の課題 ${s.label}` });
 	const op = await s.person(now, 'operator');
 	const mod = await s.person(now, 'moderator');
+	expect((await reportRequest(mod.page, id, { reason: 'spam' })).status()).toBe(200);
 
 	for (const u of [bad, mod]) {
 		expect((await u.page.request.get(teishi(id))).status()).toBe(404);
@@ -181,13 +199,17 @@ test('信頼の境界：運営のほかは開けず、送っても 404。形の�
 	for (const form of wrong) expect((await post(op.page, teishi(id), { ...good, ...form })).status(), JSON.stringify(form).slice(0, 40)).toBe(400);
 
 	const own = await postIssue(op.page, { title: `運営の課題 ${s.label}` });
+	expect((await reportRequest(bad.page, own, { reason: 'spam' })).status()).toBe(200);
 	expect((await post(op.page, teishi(own), good)).status()).toBe(404);
 	const mods = await postIssue(mod.page, { title: `運営協力者の課題 ${s.label}` });
+	expect((await reportRequest(bad.page, mods, { reason: 'spam' })).status()).toBe(200);
 	const staff = await post(op.page, teishi(mods), good);
 	expect(staff.status()).toBe(403);
 	expect(await staff.text()).toContain('先に役職を外してください');
 	const op2 = await s.person(now, 'operator');
-	expect((await post(op.page, teishi(await postIssue(op2.page, { title: `ほかの運営の課題 ${s.label}` })), good)).status()).toBe(403);
+	const others = await postIssue(op2.page, { title: `ほかの運営の課題 ${s.label}` });
+	expect((await reportRequest(bad.page, others, { reason: 'spam' })).status()).toBe(200);
+	expect((await post(op.page, teishi(others), good)).status()).toBe(403);
 
 	expect((await post(op.page, teishi(id), good)).status()).toBe(303);
 	expect((await post(op.page, teishi(id), good)).status()).toBe(409);

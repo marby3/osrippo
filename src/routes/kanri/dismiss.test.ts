@@ -11,6 +11,7 @@ const held = vi.hoisted(() => {
 	return { env };
 });
 const { actions } = await import('./+page.server');
+const { staffWorkCount } = await import('#lib/server/staff-work.ts');
 
 let w: ReturnType<typeof world>;
 beforeEach(() => {
@@ -31,7 +32,7 @@ function reported(kind: SuspensionSource, by = 'writer') {
 	return { id, seen: (w.sqlite.prepare(`SELECT max(id) AS n FROM ${table}`).get() as { n: number }).n };
 }
 /** 送った結果：成功は値、断りは番号、404 の画面は 'not-found' */
-async function send(who: string | null, form: Record<string, string>, country = 'JP', action: 'dismiss' | 'dismissName' = 'dismiss') {
+async function send(who: string | null, form: Record<string, string>, country = 'JP', action: 'dismiss' | 'dismissName' | 'hideToben' | 'restoreToben' = 'dismiss') {
 	const url = new URL(`http://localhost/kanri?/${action}`);
 	const request = new Request(url, { method: 'POST', body: new URLSearchParams(form), headers: { 'x-test-now': new Date(NOW).toISOString(), 'x-test-country': country } });
 	try {
@@ -94,4 +95,26 @@ test('名前の通報の「問題なし」は、運営だけ。国、種類、�
 	expect(await dismissName('op')).toEqual({ doneName: `bill-${id}` });
 	expect(await dismissName('op')).toMatchObject([409, { nameId: `bill-${id}` }]);
 	expect(checks()).toBe(0);
+});
+
+test('Issue #320：質問した人は、その質問への答弁を運営として扱えない（問題なし、非表示、戻す）。一覧と件数にも出ない', async () => {
+	const question = w.make.toben('visible', null, 'op');
+	const id = w.insert('toben_answers', { question_id: question, user_id: 'writer', body: '答弁', created_at: 0 });
+	const seen = w.insert('toben_reports', { target_kind: 'answer', target_id: id, user_id: 'r1', reason: 'spam', counted: 1, created_at: 50 });
+	const status = () => w.sqlite.prepare('SELECT moderation_status AS s FROM toben_answers WHERE id = ?').get(id)!.s;
+	const action = { kind: 'answer', target: String(id), reason: 'spam', note: 'メモ' };
+	const [op, mod] = [{ userId: 'op', role: 'operator' }, { userId: 'mod', role: 'moderator' }] as const;
+
+	expect(await send('op', form('toben_answer', { id, seen }))).toMatchObject([403, { tobenId: `answer-${id}` }]);
+	expect(await send('op', action, 'JP', 'hideToben')).toMatchObject([403, {}]);
+	expect([status(), checks()]).toEqual(['visible', 0]);
+	expect((await w.rowsOf(op)).filter((r) => r.kind === 'toben_answer')).toEqual([]);
+	expect(await staffWorkCount(w.db, op, NOW)).toBe(0);
+
+	// 質問していない人は、これまでどおり扱える
+	expect((await w.rowsOf(mod)).filter((r) => r.kind === 'toben_answer').map((r) => r.id)).toEqual([id]);
+	expect(await staffWorkCount(w.db, mod, NOW)).toBe(1);
+	expect(await send('mod', action, 'JP', 'hideToben')).toEqual({ doneToben: `answer-${id}` });
+	expect(await send('op', action, 'JP', 'restoreToben')).toMatchObject([403, {}]);
+	expect(status()).toBe('hidden');
 });

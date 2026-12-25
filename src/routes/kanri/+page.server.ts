@@ -17,7 +17,7 @@ import { clashesWithVerified } from '#lib/server/names.ts';
 import { decideReview, involvedInBill, pendingReviews } from '#lib/server/results.ts';
 import { issueMeta } from '#lib/server/issues.ts';
 import { changePostStatus, checkMerge as checkQuestionMerge, mergeCandidates, mergeQuestion, mergeWindowOpen, postStaffAccess, reportedPosts } from '#lib/server/post-moderation.ts';
-import { dismissReports } from '#lib/server/report-checks.ts';
+import { dismissReports, onlyOwnReports } from '#lib/server/report-checks.ts';
 import { changeStatus, mergeIssue, mergePreview, reportedIssues, staffRows } from '#lib/server/reports.ts';
 import { changeSolutionStatus, reportedSolutions, solutionMeta } from '#lib/server/solutions.ts';
 import { canVerify, parseVerification, verificationLastDay } from '#lib/domain/verification.ts';
@@ -135,7 +135,9 @@ export const load: PageServerLoad = async (event) => {
 		// 選挙期間（Issue #151）。運営だけ
 		elections: canVerify(staff.role) ? (await electionList(db, now)).map((e) => ({ ...e, started: e.startsAt <= now })) : null,
 		// 止めているアカウント（Issue #231 基準3）。運営だけ。だれかは返さない
-		suspensions: staff.role === 'operator' ? await activeSuspensionList(db, now) : null,
+		suspensions: staff.role === 'operator' ? await activeSuspensionList(db, now, staff.userId) : null,
+		// 通報が自分のものだけの投稿からは、止める画面を開けない（Issue #320）
+		ownReportsOnly: staff.role === 'operator' ? await onlyOwnReports(db, staff.userId) : [],
 		// 招待コード（docs/spec/274.md）。運営だけ。使った人は返さない
 		invites: canVerify(staff.role) ? { required: await inviteRequired(db), list: await inviteList(db) } : null
 	};

@@ -1,7 +1,7 @@
 // Issue #171「わたしの記録」をキャラクターシートにする（受入基準は Issue #198 の「#171」の節）。
 // 基準4（立候補できるまでの判定が standBlock と同じになる）は src/lib/db/watashi.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { billRequest, billSupportRequest, createAmendBill, expectNoOverlap, issueWithSolutions, newUser, ORIGIN, postIssue, proposeRequest } from './helpers';
+import { billRequest, billSupportRequest, createAmendBill, expectNoOverlap, issueWithSolutions, newUser, ORIGIN, postIssue, proposeRequest, reportRequest } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -295,6 +295,7 @@ test('Issue #289 基準1：停止中は、停止の知らせがいちばん上�
 		[long, 'あ'.repeat(120) + '\n' + 'https://example.com/' + 'a'.repeat(59)]
 	] as const) {
 		const id = await postIssue(u.page, { title: `止める人の課題 ${s.label} ${note.length}` });
+		expect((await reportRequest(mod.page, id, { reason: 'spam' })).status()).toBe(200);
 		const res = await billRequest(op.page, `/kanri/teishi?kind=issue&id=${id}`, { reason: 'spam', days: '1', note, staffNote: '' });
 		expect(res.status(), await res.text()).toBe(303);
 		await u.page.goto('/watashi');

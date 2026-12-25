@@ -49,7 +49,8 @@ export async function staffWorkCount(db: Db, staff: Staff, now: number = Date.no
 			.select({ n: countDistinct(tobenAnswers.id) })
 			.from(tobenReports)
 			.innerJoin(tobenAnswers, and(eq(tobenReports.targetKind, 'answer'), eq(tobenAnswers.id, tobenReports.targetId)))
-			.where(and(ne(tobenAnswers.userId, staff.userId), ne(tobenReports.reason, 'name'), reportNeedsWork({ kind: 'toben_answer', id: tobenAnswers.id, status: tobenAnswers.moderationStatus, changedAt: tobenAnswers.moderationChangedAt, reportId: tobenReports.id, reportedAt: tobenReports.createdAt }))),
+			.innerJoin(tobenQuestions, eq(tobenQuestions.id, tobenAnswers.questionId))
+			.where(and(ne(tobenAnswers.userId, staff.userId), ne(tobenQuestions.userId, staff.userId), ne(tobenReports.reason, 'name'), reportNeedsWork({ kind: 'toben_answer', id: tobenAnswers.id, status: tobenAnswers.moderationStatus, changedAt: tobenAnswers.moderationChangedAt, reportId: tobenReports.id, reportedAt: tobenReports.createdAt }))),
 		db
 			.select({ n: countDistinct(bills.id) })
 			.from(voteReviews)
