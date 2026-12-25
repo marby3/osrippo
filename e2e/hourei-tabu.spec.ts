@@ -48,7 +48,7 @@ test('#310 基準1：狭い画面で文字をいちばん大きくしても、3�
 		await page.evaluate(() => (document.documentElement.dataset.textSize = 'xl'));
 		places.push([await box(h1(page)), await box(tabs(page)), await box(tab(page, 'if'))]);
 		const over = await page.evaluate(() => {
-			const nav = document.querySelector('nav.switch')!;
+			const nav = document.querySelector('nav[aria-label="この法律の見方"]')!;
 			return [document.documentElement.scrollWidth - innerWidth, nav.scrollWidth - nav.clientWidth];
 		});
 		expect(Math.max(...over), key).toBeLessThanOrEqual(0);

@@ -10,16 +10,6 @@ type Box = { x: number; y: number; width: number; height: number };
 const box = async (target: Locator): Promise<Box> => (await target.boundingBox())!;
 const hydrated = (page: Page) => page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
 const toc = (page: Page) => page.getByRole('navigation', { name: '目次', exact: true });
-/** CSS 変数を色の値（rgb）にする */
-const color = (page: Page, name: string) =>
-	page.evaluate((v) => {
-		const probe = document.createElement('span');
-		probe.style.color = `var(${v})`;
-		document.body.appendChild(probe);
-		const value = getComputedStyle(probe).color;
-		probe.remove();
-		return value;
-	}, name);
 
 // 切り替えの置き場所と色（基準1・2）は、3つのタブに変わった（Issue #310。e2e/hourei-tabu.spec.ts）
 
