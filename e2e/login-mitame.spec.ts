@@ -102,12 +102,11 @@ test('基準5：確認の枠は flexible で描き、枠とボタンの左右の
 	expect(await page.evaluate(() => (window as unknown as { __turnstileOptions?: { size?: string } }).__turnstileOptions)).toEqual({ size: 'flexible' });
 	// 置き場所ではなく、描いた枠そのものを測る
 	const frame = await widget(page).locator('div').first().boundingBox();
-	for (const button of [google(page), line(page), github(page)]) {
-		const box = await button.boundingBox();
-		expect(frame && box).toBeTruthy();
-		expect(Math.abs((frame?.x ?? 0) - (box?.x ?? 0))).toBeLessThanOrEqual(1);
-		expect(Math.abs((frame?.x ?? 0) + (frame?.width ?? 0) - ((box?.x ?? 0) + (box?.width ?? 0)))).toBeLessThanOrEqual(1);
-	}
+	// ボタンは3つで、PC は2列なので、ボタンの並び全体の端と比べる
+	const box = await page.locator('.providers').boundingBox();
+	expect(frame && box).toBeTruthy();
+	expect(Math.abs((frame?.x ?? 0) - (box?.x ?? 0))).toBeLessThanOrEqual(1);
+	expect(Math.abs((frame?.x ?? 0) + (frame?.width ?? 0) - ((box?.x ?? 0) + (box?.width ?? 0)))).toBeLessThanOrEqual(1);
 });
 
 test('#275 基準1・6・7：最初の画面にコードと同意の欄がなく、招待コードが要ることだけが書いてあり、操作が送らずに見える。QRコードの案内は PC だけ', async ({ page }, info) => {
