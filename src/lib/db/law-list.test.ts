@@ -148,16 +148,17 @@ test('基準2：法令名・読み・略称・法令番号で探せる。条文�
 	expect((await hits('のこったぎょう')).rows).toEqual([]);
 });
 
-test('法律名に「、」「・」「（）」が入っていても、丸ごと貼れば当たる。記号の % と _ は、ただの文字', async () => {
+test('法律名に「、」「・」「（）」や全角の英字が入っていても、丸ごと貼れば当たる', async () => {
 	const { sqlite, db } = openMemoryDb();
-	const titles = ['医薬品、医療機器等の品質、有効性及び安全性の確保等に関する法律', '明治四十三年法律第五十六号（立木ノ先取特権ニ関スル法律）', '日本国有鉄道清算事業団の債務・資産等の処理に関する法律'];
+	const titles = ['医薬品、医療機器等の品質、有効性及び安全性の確保等に関する法律', '明治四十三年法律第五十六号（立木ノ先取特権ニ関スル法律）', '日本国有鉄道清算事業団の債務・資産等の処理に関する法律', '特定Ｂ型肝炎ウイルス感染者給付金等の支給に関する特別措置法'];
 	titles.forEach((t, i) => sqlite.prepare("INSERT INTO readable_laws (id, title, title_kana, law_num, law_type, promulgation_date, revision_id, updated, abbrevs) VALUES (?, ?, 'てすと', '令和二年法律第三号', 'Act', '2019-01-01', 'r', 'u', '[]')").run(`X${i}`, t));
 	const found = async (q: string) => {
 		const parsed = parseQuery(q);
 		return (await searchReadableLawNames(db, parsed.ok ? parsed.words : [], 10, 0)).rows.map((r) => r.id);
 	};
 	for (const [i, t] of titles.entries()) expect(await found(t), t).toEqual([`X${i}`]);
-	expect(await found('てすと')).toEqual(['X0', 'X1', 'X2']);
-	expect(await found('テスト')).toEqual(['X0', 'X1', 'X2']);
-	expect(await found('令和2年法律第3号')).toEqual(['X0', 'X1', 'X2']);
+	expect(await found('B型肝炎')).toEqual(['X3']);
+	expect(await found('てすと')).toEqual(['X0', 'X1', 'X2', 'X3']);
+	expect(await found('テスト')).toEqual(['X0', 'X1', 'X2', 'X3']);
+	expect(await found('令和2年法律第3号')).toEqual(['X0', 'X1', 'X2', 'X3']);
 });

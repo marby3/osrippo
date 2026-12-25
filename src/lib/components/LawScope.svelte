@@ -20,7 +20,7 @@
 	{#if world === 'if'}
 		{ja.law.mainOnly.ifLead}
 	{:else}
-		{extras === null ? ja.law.mainOnly.lead : some ? ja.law.mainOnly.leadWithExtras : ja.law.mainOnly.leadNoExtras}<a href={egovLawUrl(lawId)}>{ja.law.mainOnly.link}</a>
+		{extras === null ? ja.law.mainOnly.lead : some ? ja.law.mainOnly.leadWithExtras(extras.appdx, extras.suppl) : ja.law.mainOnly.leadNoExtras}<a href={egovLawUrl(lawId)}>{ja.law.mainOnly.link}</a>
 	{/if}
 </p>
 {#if world === 'real' && extras && some}<p class="scope"><a href="/hourei/{lawId}/fusoku">{ja.law.extras.open(extras.appdx, extras.suppl)}</a></p>{/if}
