@@ -77,6 +77,17 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 
 プロバイダーの名前は、利用者の同意の画面に出る。個人の名前にしない。
 
+### A3b. GitHub のログインのアプリを作る（2つ。12/25 に済み）
+
+GitHub の Settings → Developer settings → OAuth Apps で、2つ作る。ワイルドカードは使わない。
+
+| 名前 | Authorization callback URL |
+| --- | --- |
+| ステージング用 | `https://osrippo-staging.marbyxmax10.workers.dev/api/auth/callback/github` |
+| 本番用 | `https://os-rippo.jp/api/auth/callback/github` |
+
+Client ID と Client secret は、パスワード管理ソフトに置く。
+
 ### A4. 弁護士に書類を渡す
 
 1. **目的**：12月中に、規約とプライバシーポリシーを載せられるようにする（#236）

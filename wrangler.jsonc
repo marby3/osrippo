@@ -32,6 +32,9 @@
 			"GOOGLE_CLIENT_SECRET",
 			"LINE_CLIENT_ID",
 			"LINE_CLIENT_SECRET",
+			// 手元の .dev.vars から読ませるために書く（ここにない名前は読まれない）。ステージングと本番の一覧には入れない：鍵がなくても、隠したまま出せるように（docs/spec/266.md の2）
+			"GITHUB_CLIENT_ID",
+			"GITHUB_CLIENT_SECRET",
 			// 課題の投稿（設計書 docs/spec/25.md 決めたこと8・9・14）
 			"TURNSTILE_SECRET_KEY",
 			"IP_HASH_SECRET",

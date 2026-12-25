@@ -46,9 +46,6 @@ declare global {
 			SESSION_MINUTES?: string;
 			/** "1" のとき、新しい登録を断る。デプロイなしで切り替えるため wrangler secret put で入れる。ふだんは入れないので secrets.required に入れない（docs/spec/230.md の4） */
 			SIGNUP_CLOSED?: string;
-			/** GitHub のログインの鍵。隠したまま先にデプロイできるように、secrets.required に入れない（docs/spec/266.md の2） */
-			GITHUB_CLIENT_ID?: string;
-			GITHUB_CLIENT_SECRET?: string;
 			/** ステージングは "1"、本番は一般公開の日時。そのあいだ、Worker の入口で、すべての応答に X-Robots-Tag: noindex, nofollow を付ける（Issue #156。src/worker/fetch.ts） */
 			NOINDEX?: string;
 			/**

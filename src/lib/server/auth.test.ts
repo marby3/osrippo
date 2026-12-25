@@ -680,10 +680,11 @@ describe('Issue #291：3つの文書と、票と立場の記録への同意', ()
 describe('Issue #266：GitHub', () => {
 	const everything = () =>
 		rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
-			.flatMap((t: { name: string }) => { try { return rows(`SELECT * FROM "${t.name}"`); } catch { return []; } })
+			.filter((t: { name: string }) => !/^(?:search_trigram|search_bigram|readable_search)(?:_|$)/.test(t.name)) // 全文検索の索引（本文だけ）
+			.flatMap((t: { name: string }) => rows(`SELECT * FROM "${t.name}"`))
 			.map((r: object) => JSON.stringify(r)).join('\n');
 	const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
-	const go = async (form: Record<string, string> = {}, github?: () => Response | Promise<Response>, now = OPEN) => comeBack('github', (await press('github', now, form)) as URL, now, '4242', github);
+	const go = async (form: Record<string, string> = {}, github?: () => Response | Promise<Response>, now = OPEN) => comeBack('github', (await press('github', now, form)) as URL, now, '42424242', github);
 
 	test('基準1・2：登録、ログアウト、2回目で同じアカウントに戻る。権限を求めず、番号のほかは何も残らない', async () => {
 		await requireInvite(false);
@@ -692,26 +693,26 @@ describe('Issue #266：GitHub', () => {
 		expect(to.searchParams.get('scope') ?? '').toBe('');
 		expect(to.searchParams.get('redirect_uri')).toBe(`${ORIGIN}/api/auth/callback/github`);
 		expect(to.searchParams.get('code_challenge_method')).toBe('S256');
-		expect(await comeBack('github', to, OPEN, '4242')).toBe('/watashi');
+		expect(await comeBack('github', to, OPEN, '42424242')).toBe('/watashi');
 		jar.clear();
 		expect(await go()).toBe('/watashi');
-		expect(people()).toEqual([`github-${keyOf('github', '4242')}@users.invalid`]);
-		expect(rows('SELECT provider_id, account_id, access_token, refresh_token, id_token, scope FROM account')).toEqual([{ provider_id: 'github', account_id: keyOf('github', '4242'), access_token: null, refresh_token: null, id_token: null, scope: expect.toSatisfy((v) => !v) }]);
+		expect(people()).toEqual([`github-${keyOf('github', '42424242')}@users.invalid`]);
+		expect(rows('SELECT provider_id, account_id, access_token, refresh_token, id_token, scope FROM account')).toEqual([{ provider_id: 'github', account_id: keyOf('github', '42424242'), access_token: null, refresh_token: null, id_token: null, scope: expect.toSatisfy((v) => !v) }]);
 		const all = everything();
-		expect(all).toContain(keyOf('github', '4242'));
-		expect(all).not.toMatch(/himitsu|secret-access|4242\b(?<!h1-[0-9a-f]*)/);
+		expect(all).toContain(keyOf('github', '42424242'));
+		expect(all).not.toMatch(/himitsu|secret-access|42424242\b(?<!h1-[0-9a-f]*)/);
 	});
 
-	test('基準3：GET /user が失敗したときと、id の形が違うときは、登録もログインもせず、ログインの画面へ戻る', async () => {
+	test('基準3：GET /user が失敗したときと、id の形が違うときは、登録もログインもせず、始めた画面へ戻る', async () => {
 		await requireInvite(false);
 		const log = quiet();
 		const bad: [string, () => Response | Promise<Response>][] = [
-			['500', () => Response.json(githubUser(4242), { status: 500 })],
+			['500', () => Response.json(githubUser(42424242), { status: 500 })],
 			['401', () => Response.json({ message: 'himitsu' }, { status: 401 })],
 			['JSON でない', () => new Response('<html>himitsu')],
 			['null', () => Response.json(null)],
 			['つながらない', () => Promise.reject(new TypeError('fetch failed himitsu'))],
-			...['4242', 0, -1, 1.5, 2 ** 53, null, undefined, true, { a: 1 }, [4242]].map((id): [string, () => Response] => [`id：${JSON.stringify(id)}`, () => Response.json(githubUser(id))])
+			...['42424242', 0, -1, 1.5, 2 ** 53, null, undefined, true, { a: 1 }, [42424242]].map((id): [string, () => Response] => [`id：${JSON.stringify(id)}`, () => Response.json(githubUser(id))])
 		];
 		for (const [why, answer] of bad) {
 			expect(await go(agree, answer), why).toMatch(/^\/touroku\?p=github&next=%2Fwatashi&error=/);
@@ -737,7 +738,7 @@ describe('Issue #266：GitHub', () => {
 			expect(await sentTo('/touroku?p=github&next=%2Fwatashi'), why).toBe('/login?next=%2Fwatashi');
 			// 隠す前に押した人が戻ってきても、登録しない
 			const log = quiet();
-			expect(await comeBack('github', started, OPEN, '4242'), why).toMatch(/error=/);
+			expect(await comeBack('github', started, OPEN, '42424242'), why).toMatch(/error=/);
 			log.mockRestore();
 			held.env[key] = kept;
 		}
@@ -753,6 +754,12 @@ describe('Issue #266：GitHub', () => {
 		expect(await press('github', OPEN, { invite: CODE })).toMatchObject({ status: 400 });
 		expect(await go({ ...agree, invite: 'ZZZZZZZZZZZZ' })).toMatch(/^\/touroku\?p=github.*error=invite_required/);
 		expect(await press('github', OPEN, { 'cf-turnstile-response': 'warui' })).toMatchObject({ status: 400, data: { message: ja.guard.turnstileFailed } });
+		for (const page of ['/login?/github', '/touroku?p=github']) {
+			const abroad = eventOf(page, OPEN, { ...agree, invite: CODE, 'cf-turnstile-response': 'test-pass' });
+			abroad.request.headers.set('x-test-country', 'US');
+			const refused = page.startsWith('/login') ? await actions.github(abroad as never) : await touroku.actions.default(abroad as never);
+			expect(refused, page).toMatchObject({ status: 403, data: { message: ja.guard.outsideJapan } });
+		}
 		held.env.SIGNUP_CLOSED = '1';
 		expect(await go()).toMatch(/^\/login\?p=github.*error=signup_closed/);
 		expect(usedCount()).toBe(0);
@@ -764,13 +771,13 @@ describe('Issue #266：GitHub', () => {
 		held.env.SIGNUP_CLOSED = '1';
 		expect(await go()).toBe('/watashi');
 		// 同じ番号でも、ほかの提供元とは別の人
-		expect(keyOf('github', '4242')).not.toBe(keyOf('google', '4242'));
+		expect(keyOf('github', '42424242')).not.toBe(keyOf('google', '42424242'));
 	});
 
 	test('途中の状態がなくなって戻っても、GitHub のログインの画面に着く', async () => {
 		const log = quiet();
 		await press('github', OPEN);
-		const at = await comeBack('github', new URL('https://github.com/?state=shiranai'), OPEN, '4242');
+		const at = await comeBack('github', new URL('https://github.com/?state=shiranai'), OPEN, '42424242');
 		log.mockRestore();
 		expect(at).toMatch(/^\/login\?p=github&error=/);
 	});
