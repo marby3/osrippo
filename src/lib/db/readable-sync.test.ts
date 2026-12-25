@@ -174,9 +174,12 @@ test('#207：条のない法律を「0条」で入れてある DB でも、附�
 	// 前の版の取り込みと同じ形：0条で、附則と別表はまだ
 	sqlite.exec(`DELETE FROM readable_search WHERE rowid IN (SELECT id FROM readable_articles WHERE law_id = '${ONKYU}'); DELETE FROM readable_articles WHERE law_id = '${ONKYU}'; UPDATE readable_laws SET article_count = 0 WHERE id = '${ONKYU}'; UPDATE readable_laws SET extras_updated = NULL; DELETE FROM readable_extras`);
 	const minpo = all(sqlite, 'SELECT id FROM readable_articles WHERE law_id = ? ORDER BY id', MINPO);
+	// 読み取り方を直す前の、文の欠けた条
+	sqlite.exec(`UPDATE readable_articles SET paragraphs = '[]' WHERE law_id = '${KENPO}' AND num = '1'`);
 	const again = fakeEgov(withOnkyu);
 	await syncReadable(db, again.fetchJson, noWait);
 	expect(again.bodies()).toHaveLength(5);
+	expect((await readableLawPage(db, KENPO))?.articles[0].paragraphs[0].text).toMatch(/^天皇は/);
 	expect((await readableLawPage(db, ONKYU))?.articles).toHaveLength(1);
 	// 本則が変わっていない法律は、条を入れ替えない
 	expect(all(sqlite, 'SELECT id FROM readable_articles WHERE law_id = ? ORDER BY id', MINPO)).toEqual(minpo);

@@ -20,7 +20,9 @@ test('#207 基準1：条のない法律を、一覧の検索と全体の検索�
 	expect(await noOverflow(page)).toBe(true);
 
 	await page.goto('/kensaku?q=' + encodeURIComponent('昭和二十七年十月三十一日以前'));
-	for (const link of await page.getByRole('main').getByRole('link').filter({ hasText: /恩給等|本則/ }).all()) expect(await link.getAttribute('href')).toBe(ONKYU);
+	const hits = page.getByRole('main').getByRole('link').filter({ hasText: /恩給等|本則/ });
+	expect(await hits.count()).toBeGreaterThan(0);
+	for (const link of await hits.all()) expect(await link.getAttribute('href')).toBe(ONKYU);
 	// 条だけのページはなく、法律のページへ送る
 	await page.goto(`${ONKYU}/0`);
 	expect(new URL(page.url()).pathname).toBe(ONKYU);

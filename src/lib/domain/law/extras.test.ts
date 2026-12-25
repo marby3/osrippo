@@ -1,7 +1,7 @@
 // Issue #229・#207：附則と別表を、画面に出す並びにする（設計書 docs/spec/207.md）
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { pagesOf, parseExtras, sizeOf, splitBlocks, type Block } from './extras';
+import { joinBlocks, pagesOf, parseExtras, sizeOf, splitBlocks, type Block } from './extras';
 import { parseWholeMain, type EgovNode } from './parse';
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../../../../tests/fixtures/egov/${name}.json`, import.meta.url), 'utf8')).law_full_text as EgovNode;
@@ -73,6 +73,10 @@ test('本則の項の中の箇条書きと、図の題名と備考も、読み�
 	expect(parseWholeMain(main)?.paragraphs).toEqual([{ num: '1', text: '次の法律は、廃止する。\n第一　甲法\n第二　乙法\n第一図\n寸法', items: [] }]);
 });
 
+test('本則が空の法律（e-Gov に文がない）は、条のない法律として出さない', () => {
+	expect(parseWholeMain(law(n('MainProvision', [paragraph('1', '', '')])))).toBeUndefined();
+});
+
 test('長い表と長い附則を、中身を落とさず、つながったセルの途中でない所で分ける。ページにも分ける', () => {
 	const rows = Array.from({ length: 100 }, (_, i) => (i % 4 === 0 ? [{ text: `${i}`.padStart(50, 'あ'), rows: 4 }, { text: 'い' }] : [{ text: `う${i}` }]));
 	const blocks: Block[] = [{ kind: 'text', text: '前'.repeat(300) }, { kind: 'title', text: '表' }, { kind: 'table', rows }];
@@ -80,6 +84,7 @@ test('長い表と長い附則を、中身を落とさず、つながったセ�
 	expect(parts.length).toBeGreaterThan(5);
 	expect(parts.flat().flatMap((b) => (b.kind === 'table' ? b.rows : []))).toEqual(rows);
 	for (const p of parts) for (const b of p) if (b.kind === 'table') expect(b.rows[0][0].rows).toBe(4);
+	expect(joinBlocks(parts)).toEqual(blocks);
 	// 見出しだけが、前の側の最後に残らない
 	expect(parts.every((p) => p.length === 1 || p.at(-1)?.kind !== 'title')).toBe(true);
 	expect(splitBlocks([])).toEqual([[]]);

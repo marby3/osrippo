@@ -8,7 +8,8 @@ export type Block =
 	| { kind: 'title'; text: string }
 	/** 文。num は項の番号や号の名前、depth は字下げの深さ */
 	| { kind: 'text'; text: string; num?: string; depth?: number }
-	| { kind: 'table'; rows: Cell[][] }
+	/** continued：長い表を分けた、2つ目から */
+	| { kind: 'table'; rows: Cell[][]; continued?: true }
 	/** 図や様式を省いた所 */
 	| { kind: 'omitted' };
 
@@ -234,7 +235,7 @@ export function splitBlocks(blocks: Block[], max = PART_SIZE): Block[][] {
 	const parts: Block[][] = [];
 	let part: Block[] = [];
 	let size = 0;
-	for (const b of blocks.flatMap((b): Block[] => (b.kind === 'table' ? splitTable(b.rows, max).map((rows) => ({ kind: 'table', rows })) : [b]))) {
+	for (const b of blocks.flatMap((b): Block[] => (b.kind === 'table' ? splitTable(b.rows, max).map((rows, i) => ({ kind: 'table', rows, ...(i > 0 && { continued: true as const }) })) : [b]))) {
 		const s = sizeOf([b]);
 		if (part.length && size + s > max) {
 			// 見出しだけを、前の側の最後に残さない
@@ -247,6 +248,17 @@ export function splitBlocks(blocks: Block[], max = PART_SIZE): Block[][] {
 	}
 	if (part.length || !parts.length) parts.push(part);
 	return parts;
+}
+
+/** 分けた行を、同じページの中でつなぎ直す（分けた表は、1つの表に戻す） */
+export function joinBlocks(parts: Block[][]): Block[] {
+	const out: Block[] = [];
+	for (const b of parts.flat()) {
+		const last = out.at(-1);
+		if (b.kind === 'table' && b.continued && last?.kind === 'table') out[out.length - 1] = { ...last, rows: [...last.rows, ...b.rows] };
+		else out.push(b);
+	}
+	return out;
 }
 
 /** 並びを、大きさの目安でページに分ける */

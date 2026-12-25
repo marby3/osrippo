@@ -1,6 +1,6 @@
 // 読める法律の取り込み（Issue #162、設計書 docs/spec/162.md 決めたこと3）。e-Gov の一覧の法律と憲法を、最新の版だけ入れる。
 // 自宅サーバーの入口（scripts/sync-readable.ts）と db:reset から読むので、cloudflare:workers、import.meta.env、#lib に頼らない
-import { eq, inArray, max } from 'drizzle-orm';
+import { asc, eq, inArray, max } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { laws, readableArticles, readableExtras, readableLawNames, readableLaws } from '../db/schema';
@@ -170,6 +170,17 @@ async function replaceArticles(db: BatchDb, law: ListedLaw, body: { articles: { 
 		.where(eq(readableLaws.id, law.lawId));
 }
 
+/** 保存している条が、本文から作った条と同じか。読み取り方を直したとき（Issue #207 の箇条書き）に、変わる法律だけを入れ替えるため */
+async function sameArticles(db: BatchDb, lawId: string, articles: { num: string; label: string; caption: string; paragraphs: Paragraph[] }[]) {
+	const stored = await db
+		.select({ num: readableArticles.num, label: readableArticles.label, caption: readableArticles.caption, paragraphs: readableArticles.paragraphs })
+		.from(readableArticles)
+		.where(eq(readableArticles.lawId, lawId))
+		.orderBy(asc(readableArticles.seq));
+	const key = (list: typeof articles) => JSON.stringify(list.map((a) => [a.num, a.label, a.caption, a.paragraphs]));
+	return key(stored) === key(articles);
+}
+
 /** 附則と別表を入れ替える（docs/spec/207.md）。途中で失敗しても extras_updated は NULL のままなので、次の回に読み直す */
 async function replaceExtras(db: BatchDb, law: ListedLaw, text: EgovNode) {
 	const rows = parseExtras(text).flatMap(({ blocks, ...extra }, seq) => splitBlocks(blocks).map((part, i) => ({ lawId: law.lawId, seq, part: i, ...extra, size: sizeOf(part), blocks: part })));
@@ -221,7 +232,7 @@ export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Slee
 	/** 法令ごとの文の組 */
 	const toWrite: BatchItem<'sqlite'>[][] = [];
 	const toRead: ListedLaw[] = [];
-	/** 本則も入れ替える法律。ほかは、附則と別表だけを入れる（遊べる法律と、附則と別表を取り込む前に本則を入れた法律） */
+	/** 本則も必ず入れ替える法律。ほかは、附則と別表を入れ、本則は違っていたときだけ入れ替える（遊べる法律と、附則と別表を取り込む前に本則を入れた法律） */
 	const withMain = new Set<string>();
 	/** 前の回に読めなかったか、途中で止まった法律。ずっと読めない法律が先頭に固まって、新しい法律を待たせないように、後回しにする */
 	const again: ListedLaw[] = [];
@@ -248,9 +259,9 @@ export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Slee
 		let disconnected = false;
 		try {
 			const body = await readLawBody(egov, law.revisionId);
-			if (withMain.has(law.lawId)) {
-				const whole = body.articles.length ? undefined : parseWholeMain(body.text);
-				const articles = whole ? [whole] : body.articles;
+			const whole = body.articles.length ? undefined : parseWholeMain(body.text);
+			const articles = whole ? [whole] : body.articles;
+			if (withMain.has(law.lawId) || (!playable.has(law.lawId) && !(await sameArticles(db, law.lawId, articles)))) {
 				await replaceArticles(db, law, { articles, headings: body.headings });
 				if (!articles.length) result.empty.push(law.lawId);
 			}

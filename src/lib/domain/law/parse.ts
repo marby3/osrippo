@@ -116,13 +116,14 @@ export function parseLaw(lawFullText: EgovNode): Article[] {
 /** 条に分かれていない本則に付ける番号。条の番号は1から始まるので、ぶつからない */
 export const WHOLE_NUM = '0';
 
-/** 本則に条がない法律（Issue #207）の、本則の項を1つの塊にしたもの。項もなければ undefined */
+/** 本則に条がない法律（Issue #207）の、本則の項を1つの塊にしたもの。項がないか、文が空なら undefined（施行前の法律には、e-Gov が本則を空にしているものがある） */
 export function parseWholeMain(lawFullText: EgovNode): Article | undefined {
 	const find = (node: EgovNode): EgovNode | undefined =>
 		node.tag === 'MainProvision' ? node : (node.children ?? []).filter((c): c is EgovNode => typeof c !== 'string').map(find).find(Boolean);
 	const main = find(lawFullText);
-	if (!main || !elements(main, 'Paragraph').length) return undefined;
-	return { ...parseArticle(main), num: WHOLE_NUM, label: '本則' };
+	const whole = main && parseArticle(main);
+	if (!whole?.paragraphs.some((p) => p.text || p.items.length)) return undefined;
+	return { ...whole, num: WHOLE_NUM, label: '本則' };
 }
 
 const HEADING_KINDS = { Part: 'part', Chapter: 'chapter', Section: 'section', Subsection: 'subsection', Division: 'division' } as const;

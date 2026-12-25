@@ -13,7 +13,7 @@ import {
 	tokyoDate,
 	type Change
 } from '../domain/law';
-import { pagesOf, type Block } from '../domain/law/extras';
+import { joinBlocks, pagesOf, type Block } from '../domain/law/extras';
 import { committeeLaws, laws, lawRevisions, provisions, provisionVersions, readableArticles, readableExtras, readableLaws } from '../db/schema';
 
 // D1（本番）と node:sqlite（テスト）の両方の Drizzle を受ける
@@ -199,7 +199,7 @@ export async function lawExtras(db: Db, lawId: string) {
 				.orderBy(asc(readableExtras.seq), asc(readableExtras.part))
 		: [];
 	return {
-		preamble: preamble.length ? { title: preamble[0].title, blocks: preamble.flatMap((p) => p.blocks) } : null,
+		preamble: preamble.length ? { title: preamble[0].title, blocks: joinBlocks(preamble.map((p) => p.blocks)) } : null,
 		count: { appdx: of('appdx'), suppl: of('suppl') }
 	};
 }
@@ -224,17 +224,20 @@ export async function extrasPage(db: Db, lawId: string, page: number) {
 	const here = pages[page - 1];
 	if (!here) return undefined;
 	const [first, last] = [here[0], here[here.length - 1]];
+	// 長い別表は何十行にも分かれているので、このページの行だけを読む
+	const from = or(gt(readableExtras.seq, first.seq), and(eq(readableExtras.seq, first.seq), gte(readableExtras.part, first.part)));
+	const to = or(lt(readableExtras.seq, last.seq), and(eq(readableExtras.seq, last.seq), lte(readableExtras.part, last.part)));
 	const rows = await db
 		.select({ seq: readableExtras.seq, part: readableExtras.part, blocks: readableExtras.blocks })
 		.from(readableExtras)
-		.where(and(mine, gte(readableExtras.seq, first.seq), lte(readableExtras.seq, last.seq)))
+		.where(and(mine, from, to))
 		.orderBy(asc(readableExtras.seq), asc(readableExtras.part));
 	const blocks = new Map(rows.map((r) => [`${r.seq} ${r.part}`, r.blocks]));
 	const items: { seq: number; kind: (typeof parts)[number]['kind']; title: string; lawNum: string | null; continued: boolean; blocks: Block[] }[] = [];
 	for (const p of here) {
 		const body = blocks.get(`${p.seq} ${p.part}`) ?? [];
 		const open = items.at(-1);
-		if (open?.seq === p.seq) open.blocks.push(...body);
+		if (open?.seq === p.seq) open.blocks = joinBlocks([open.blocks, body]);
 		else items.push({ seq: p.seq, kind: p.kind, title: p.title, lawNum: p.lawNum, continued: p.part > 0, blocks: [...body] });
 	}
 	return {
