@@ -172,7 +172,11 @@ export const account = sqliteTable('account', {
 	scope: text('scope'),
 	password: text('password'),
 	...timestamps
-});
+}, (t) => [
+	// 1つのログイン方法は1人に、1人に同じ提供元は1つ（Issue #269。同時に届いたときも、ここで止まる）
+	unique('account_provider_account').on(t.providerId, t.accountId),
+	unique('account_user_provider').on(t.userId, t.providerId)
+]);
 
 export const verification = sqliteTable('verification', {
 	id: text('id').primaryKey(),

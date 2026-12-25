@@ -34,7 +34,20 @@ export async function goToProvider({ locals, request }: Pick<RequestEvent, 'loca
 		body: { provider, callbackURL: afterLoginUrl(next), errorCallbackURL: errorPath, disableRedirect: true },
 		headers: request.headers
 	});
+	leaveFor(url);
+}
+
+/** 提供元の画面へ。外へのリダイレクトは、提供元の認可のサイトだけを許す */
+function leaveFor(url: string | undefined): never {
 	if (!url) error(500, ja.login.failed);
-	// 外へのリダイレクトは、提供元の認可のサイトだけを許す
 	redirect(303, url, { external: ['https://accounts.google.com', 'https://access.line.me', 'https://github.com', 'https://auth.login.yahoo.co.jp'] });
+}
+
+/** ログイン中の本人に、ログイン方法を足す（docs/spec/269.md）。確かめは呼ぶ側（/watashi）がする */
+export async function addProvider({ locals, request }: Pick<RequestEvent, 'locals' | 'request'>, provider: Provider): Promise<never> {
+	const { url } = await locals.auth().api.linkSocialAccount({
+		body: { provider, callbackURL: `/watashi?tashita=${provider}`, errorCallbackURL: '/watashi', disableRedirect: true },
+		headers: request.headers
+	});
+	return leaveFor(url);
 }

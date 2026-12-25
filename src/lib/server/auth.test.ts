@@ -937,6 +937,7 @@ describe('Issue #269：ログイン方法を足す', () => {
 	const LINKED = (p: Provider) => `/watashi?tashita=${p}`;
 
 	beforeEach(async () => {
+		held.env.IP_HASH_SECRET = 'test-ip-hash-secret';
 		await requireInvite(false);
 	});
 
@@ -1002,19 +1003,34 @@ describe('Issue #269：ログイン方法を足す', () => {
 		expect(accounts()).toHaveLength(1);
 	});
 
-	test('基準6：同じサービスの2つ目は足せない。画面を2つ開いて別々のアカウントで押しても1つだけ。同じ方法を2人が同時に足しても1人だけ', async () => {
+	test('基準6：同じサービスの2つ目は足せない。2つのブラウザで別々のアカウントを足しても1つだけ。同じ方法は1人だけ', async () => {
 		expect(await enter('google', agree)).toBe('/watashi');
 		expect(await add('google')).toMatchObject({ status: 400 });
-		const [a, b] = [(await add('github')) as URL, (await add('github')) as URL];
-		expect(await comeBack('github', a, OPEN, '333')).toBe(LINKED('github'));
+		// 2つのブラウザで、同時に進める（途中の状態の Cookie は、ブラウザごとに別）
+		const first = (await add('github')) as URL;
+		const other = new Map(jar);
+		const second = (await add('github')) as URL;
+		expect(await comeBack('github', second, OPEN, '333')).toBe(LINKED('github'));
+		for (const [k, v] of other) jar.set(k, v);
 		const log = quiet();
-		expect(await methods(await comeBack('github', b, OPEN, '999'))).toMatchObject({ failed: 'other', added: null });
+		expect(await methods(await comeBack('github', first, OPEN, '999'))).toMatchObject({ failed: 'other', added: null });
 		log.mockRestore();
 		expect(accounts().map((r: { p: string }) => r.p)).toEqual(['google', 'github']);
+		// 確かめと書き込みのあいだに、ほかの人が同じ方法を足した（索引で止まる）
+		jar.clear();
+		expect(await enter('line', agree)).toBe('/watashi');
+		const race = (await add('yahoo')) as URL;
+		const real = held.env.DB as { prepare: (sql: string) => object };
+		held.env.DB = { ...real, prepare: (sql: string) => { if (/insert into "account"/i.test(sql)) sqlite.exec(`INSERT OR IGNORE INTO account (id, account_id, provider_id, user_id, created_at, updated_at) VALUES ('saki', '${keyOf('yahoo', SUBS.yahoo)}', 'yahoo', 'op', 0, 0)`); return real.prepare(sql); } };
+		const log2 = quiet();
+		expect(await comeBack('yahoo', race, OPEN, SUBS.yahoo)).toBe('/watashi?error=login_not_added');
+		log2.mockRestore();
+		held.env.DB = real;
+		expect(rows("SELECT user_id AS u FROM account WHERE provider_id = 'yahoo'")).toEqual([{ u: 'op' }]);
 		// データベースの側でも止まる
 		const insert = (id: string, user: string, provider: string, key: string) => sqlite.exec(`INSERT INTO account (id, account_id, provider_id, user_id, created_at, updated_at) VALUES ('${id}', '${key}', '${provider}', '${user}', 0, 0)`);
 		expect(() => insert('x1', 'op', 'github', keyOf('github', '333'))).toThrow(/UNIQUE/);
-		expect(() => insert('x2', me(), 'github', 'hoka')).toThrow(/UNIQUE/);
+		expect(() => insert('x2', me(), 'line', 'hoka')).toThrow(/UNIQUE/);
 	});
 
 	test('信頼の境界：ログインしていない、知らない・隠している提供元、止められている人は断る。URL を作っても「足しました」とは出ない', async () => {

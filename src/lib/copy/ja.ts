@@ -1652,7 +1652,7 @@ export const ja = {
 		with: (name: string) => `${name}でログイン`,
 		/** 隠している提供元に送られた（Issue #230・#266、設計書 docs/spec/230.md） */
 		closed: (name: string) => `いま、${name}ではログインできません。`,
-		sameButton: '次回も同じボタンを使ってください。別のボタンで入ると、別のアカウントになります。',
+		sameButton: '次回も同じボタンを使ってください。ほかのボタンは、「わたしの記録」で足すまで、別のアカウントになります。',
 		/** 前回使ったボタンの札（Issue #339） */
 		lastUsed: '前回使用',
 		/** PC の幅のときだけ出す */
@@ -1670,7 +1670,7 @@ export const ja = {
 		how: (invite: boolean) => (invite ? '招待コードを入れると、参加できます。' : 'β版のきまりに同意すると、参加できます。'),
 		/** 前回と違う方法で来た人に、登録の前に知らせる（Issue #339） */
 		lastUsed: (last: keyof typeof PROVIDER_NAMES, closed: boolean) =>
-			`このブラウザでは、前回${PROVIDER_NAMES[last]}でログインしています。登録済みの方は、${PROVIDER_NAMES[last]}でログインしてください。${closed ? '' : 'このまま登録すると、別のアカウントになります。'}`,
+			`このブラウザでは、前回${PROVIDER_NAMES[last]}でログインしています。登録済みの方は、${PROVIDER_NAMES[last]}でログインしてください。ほかの方法は、「わたしの記録」で足せます。${closed ? '' : 'このまま登録すると、別のアカウントになります。'}`,
 		backToLast: (last: keyof typeof PROVIDER_NAMES) => `${PROVIDER_NAMES[last]}でログインする`,
 		inviteLabel: '招待コード',
 		inviteHelp: '配られた12文字の英数字です。',
@@ -1910,6 +1910,7 @@ export const ja = {
 			merge_proposed: (t: string) => `統合案「${t}」が発議されました。`,
 			account_suspended: () => '運営があなたのアカウントを止めました。理由と期限は「わたしの記録」で読めます。',
 			account_restored: () => 'アカウントの停止が解除されました。',
+			account_login_added: (t: string) => `あなたのアカウントに、ログイン方法「${t}」が足されました。覚えがなければ、お問い合わせから知らせてください。`,
 			account_name_reset: () => '運営があなたの名前を「参加者」と番号に戻しました。理由は「わたしの記録」で読めます。',
 			bill_hidden: () => 'あなたの法案が非表示になりました。理由は法案のページで読めます。',
 			bill_restored: (t: string) => `あなたの法案「${t}」が表示に戻りました。`,
@@ -2481,6 +2482,21 @@ export const ja = {
 		pageTitle: 'わたしの記録｜オープンソース立法府',
 		heading: 'わたしの記録',
 		logout: 'ログアウト',
+		/** ログイン方法（Issue #269） */
+		login: {
+			heading: 'ログイン方法',
+			lead: '足しておくと、どの方法で入っても、同じアカウントになります。',
+			using: '使っています',
+			add: '足す',
+			addName: (name: string) => `${name}を足す`,
+			added: (name: string) => `${name}を足しました。次から、${name}でもログインできます。`,
+			failed: {
+				used: 'そのアカウントは、このサイトの別のアカウントで使われているので、足せません。2つのアカウントを1つにまとめることはできません。',
+				other: 'ログイン方法を足せませんでした。もう一度お試しください。'
+			},
+			stale: '足せるのは、ログインしてから10分以内です。ログアウトして、もう一度ログインしてから足してください。',
+			noRemove: '足した方法を外す機能は、まだありません。'
+		},
 		onlyYou: '自分だけに見えます',
 		membership: '所属',
 		committee: (name: string) => `${name}委員会`,

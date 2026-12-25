@@ -15,6 +15,7 @@ import { normalizeInviteCode } from '../domain/invites';
 import { recordAgreement } from './agreements';
 import { inviteRequired, recordInviteUser, releaseInvite, useInvite } from './invites';
 import { logFailure, logLibrary } from './log';
+import { hasLoginMethod, notifyLoginAdded } from './login-methods';
 import { nameTaken } from './names';
 
 /** ログインに要る環境変数（秘密の値は wrangler secret、手元は .dev.vars、画面のテストは --var） */
@@ -55,6 +56,9 @@ export const AGREEMENT_COOKIE = 'agree';
 const inviteRefused = () => new APIError('FORBIDDEN', { code: 'invite_required', message: 'invite required' });
 /** お約束に同意していない新規登録を断る（error=agreement_required） */
 const agreementRequired = () => new APIError('FORBIDDEN', { code: 'agreement_required', message: 'agreement required' });
+
+/** ログイン方法を足せなかった（同じ提供元がもう付いている） */
+export const LOGIN_NOT_ADDED = 'login_not_added';
 
 /** 登録を止めている（error=signup_closed） */
 const signupRefused = () => new APIError('FORBIDDEN', { code: 'signup_closed', message: 'signup closed' });
@@ -204,8 +208,9 @@ export function authOptions(env: AuthEnv) {
 				: []),
 			sveltekitCookies(getRequestEvent)
 		],
-		// 提供元どうしを自動では結び付けない（決めたこと3）
-		account: { accountLinking: { enabled: false } },
+		// 提供元どうしを自動では結び付けない（docs/spec/23.md 決めたこと3）。足せるのは、ログイン中の本人が「わたしの記録」から始めたときだけ（docs/spec/269.md の2）。
+		// メールは架空で必ず違うので、メールの一致は求めない。本人かは、いまのセッションと、提供元でのログインで確かめる
+		account: { accountLinking: { enabled: true, disableImplicitLinking: true, allowDifferentEmails: true, trustedProviders: open } },
 		// 役職は、ヘッダーに「運営の画面」を出すかの判断にだけ使う（Issue #289）。セッションと一緒に読んだ行の値なので、D1 の読みは増えない。
 		// input: false なので、参加者は書けない（/update-user は外から呼べる道もない。src/hooks.server.ts）。操作の権限は、いままでどおり DB を読み直して確かめる
 		user: { additionalFields: { role: { type: 'string', required: false, input: false } } },
@@ -280,7 +285,14 @@ export function authOptions(env: AuthEnv) {
 				}
 			},
 			account: {
-				create: { before: async (data) => ({ data: withoutTokens(data) }) },
+				create: {
+					before: async (data) => {
+						// 1人に同じ提供元は1つ。画面を2つ開いて、別々のアカウントを足したとき
+						if (await hasLoginMethod(plain, data.userId, data.providerId)) throw new APIError('CONFLICT', { code: LOGIN_NOT_ADDED, message: 'login method exists' });
+						return { data: withoutTokens(data) };
+					},
+					after: async (created) => notifyLoginAdded(plain, created.userId, created.providerId, Date.now())
+				},
 				update: { before: async (data) => ({ data: withoutTokens(data) }) }
 			}
 		}
@@ -304,6 +316,27 @@ export async function withInviteRelease<T>(env: AuthEnv, locals: App.Locals, run
 			locals.invite = undefined;
 			await releaseInvite(drizzle(env.DB), code).catch((e) => logFailure('招待コードの人数を戻せませんでした', e));
 		}
+	}
+}
+
+/** 失敗のもとが、account の一意の索引（docs/spec/269.md の4）か。drizzle は元の失敗を cause に入れる */
+function isTakenLogin(e: unknown): boolean {
+	for (let i = 0; i < 5 && e instanceof Error; i++, e = e.cause) if (/UNIQUE constraint failed: account\./.test(e.message)) return true;
+	return false;
+}
+
+/**
+ * 提供元から戻る処理を包む。ログイン方法を足すときに、同時に進んだもう1つに先を越されたら（409 か、索引で失敗）、「わたしの記録」に戻して知らせる。
+ * Better Auth は、ここをエラーの応答のまま返す
+ */
+export async function withLoginNotAdded(run: () => Promise<Response>): Promise<Response> {
+	const back = () => new Response(null, { status: 302, headers: { location: `/watashi?error=${LOGIN_NOT_ADDED}` } });
+	try {
+		const res = await run();
+		return res.status === 409 ? back() : res;
+	} catch (e) {
+		if (isTakenLogin(e)) return back();
+		throw e;
 	}
 }
 

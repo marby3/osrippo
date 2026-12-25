@@ -344,6 +344,13 @@
       "when": 1798193885792,
       "tag": "0048_readable_extras",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1798205885027,
+      "tag": "0049_login_methods",
+      "breakpoints": true
     }
   ]
 }
