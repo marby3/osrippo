@@ -12,6 +12,8 @@ import { readableSeedStatements } from './seed-readable';
 // 法律の取り込みを通すので、負荷の高い機械でも時間切れにしない（Issue #231 基準12）
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
+/** 条に分かれていない法律（Issue #207） */
+const ONKYU = '328AC0000000157';
 const MINPO = '129AC0000000089';
 const KENPO = '321CONSTITUTION';
 const SHOHIN = '337AC0000000134';
@@ -88,10 +90,11 @@ test('基準1：いま遊べる法律が委員会の名前付きで出て、読�
 	expect(first.rows).toHaveLength(50);
 	expect(first.hasNext).toBe(true);
 	const second = await listReadableLaws(db, query('page=2'), [], BEFORE, TODAY);
-	expect(second.rows).toHaveLength(15);
+	expect(second.rows).toHaveLength(16);
 	expect(second.hasNext).toBe(false);
 	expect([...first.rows, ...second.rows].map((r) => r.id)).toEqual([
 		SHOHISHA,
+		ONKYU,
 		...Array.from({ length: 60 }, (_, i) => `T${String(i).padStart(2, '0')}`),
 		TOKUSHO,
 		KENPO,

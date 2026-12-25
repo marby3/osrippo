@@ -114,7 +114,7 @@ describe('launch:seed --from（手元で取り込んだ D1 から、読める法
 		new DatabaseSync(join(folder, 'metadata.sqlite')).close();
 		return sqlite;
 	}
-	const LAW_TABLES = [...TABLES, 'readable_law_names', 'readable_articles'];
+	const LAW_TABLES = [...TABLES, 'readable_law_names', 'readable_articles', 'readable_extras'];
 	const lawDump = (db: DatabaseSync) => Object.fromEntries(LAW_TABLES.map((t) => [t, all(db, `SELECT * FROM ${t}`).map(({ created_at: _, ...row }: Record<string, unknown>) => row)]));
 	const hits = (db: DatabaseSync) => [['search_trigram', '消費者'], ['readable_search', '次の各号']].map(([t, word]) => all(db, `SELECT rowid AS r FROM ${t} WHERE ${t} MATCH '"${word}"' ORDER BY rowid`));
 
@@ -130,6 +130,7 @@ describe('launch:seed --from（手元で取り込んだ D1 から、読める法
 		got.exec(sql);
 		expect(lawDump(got)).toEqual(lawDump(want));
 		expect(all(got, 'SELECT * FROM if_branches')).toEqual([]);
+		expect(all(got, 'SELECT count(*) AS n FROM readable_extras')[0].n).toBeGreaterThan(50);
 		expect(hits(got)).toEqual(hits(want));
 		expect(hits(got).every((h) => h.length > 0)).toBe(true);
 		// 1文は D1 の上限（100KB）より小さい
@@ -157,7 +158,7 @@ describe('launch:seed --from（手元で取り込んだ D1 から、読める法
 		// 条を読んでいない法律が20を超える（少しなら、毎週の同期が拾う）
 		await local("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 21) INSERT INTO readable_laws (id, title, law_num, law_type, promulgation_date, revision_id, updated) SELECT 'x' || i, 'x', 'x' || i, 'Act', 'x', 'x', 'x' FROM n");
 		refuse('途中');
-		await local('DELETE FROM readable_articles; DELETE FROM readable_law_names; DELETE FROM readable_laws');
+		await local('DELETE FROM readable_extras; DELETE FROM readable_articles; DELETE FROM readable_law_names; DELETE FROM readable_laws');
 		refuse('読める法律');
 	}, 120_000);
 });

@@ -1,5 +1,6 @@
 // 全体の検索（/kensaku）の法令と条文の欄（Issue #208）。遊べる法律を先に、読める法律をあとに並べ、offset から limit 件で切る。
 // 読める法律の探し方（どの行を出すか、言葉の長さ）は法律の一覧の検索（law-list.ts。Issue #163）と同じ関数を使う
+import { WHOLE_NUM } from '../domain/law/parse';
 import type { Word } from '../domain/search';
 import type { Db } from './law';
 import { countReadableArticles, readableTooShort, searchPlayableLawNames, searchReadableArticles, searchReadableLawNames } from './law-list';
@@ -39,7 +40,7 @@ export async function searchArticleSection(db: Db, words: Word[], limit: number,
 	const need = Math.min(limit - rows.length, Math.min(readableTotal, room) - readableOffset);
 	if (need > 0) {
 		for (const a of await searchReadableArticles(db, words, need, readableOffset, room + 1))
-			rows.push({ lawTitle: a.lawTitle, position: a.label, href: `/hourei/${a.lawId}/${a.num}`, text: a.text });
+			rows.push({ lawTitle: a.lawTitle, position: a.label, href: a.num === WHOLE_NUM ? `/hourei/${a.lawId}` : `/hourei/${a.lawId}/${a.num}`, text: a.text });
 	}
 	return {
 		total,

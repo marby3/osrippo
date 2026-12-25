@@ -2,6 +2,8 @@
 // 読める法律は db:reset でテストデータの一覧から入る（民法・日本国憲法と、遊べる3法）
 import { expect, test, type Page } from '@playwright/test';
 
+/** 条に分かれていない法律（Issue #207） */
+const ONKYU = '昭和二十七年十月三十一日以前に給与事由の生じた恩給等の年額の改定に関する法律';
 const MINPO = '民法';
 const KENPO = '日本国憲法';
 const SHOHIN = '不当景品類及び不当表示防止法';
@@ -19,7 +21,7 @@ test('基準3：分野で絞り込み、五十音／最近の改正／長く変�
 	await page.goto('/hourei');
 	await hydrated(page);
 	// 既定は五十音の順
-	expect(await listedTitles(page)).toEqual([SHOHISHA, TOKUSHO, KENPO, SHOHIN, MINPO]);
+	expect(await listedTitles(page)).toEqual([SHOHISHA, ONKYU, TOKUSHO, KENPO, SHOHIN, MINPO]);
 
 	// 分野で絞り込む
 	await page.getByRole('navigation', { name: '分野' }).getByRole('link', { name: /^民事/ }).click();
@@ -35,9 +37,9 @@ test('基準3：分野で絞り込み、五十音／最近の改正／長く変�
 		await expect(page).toHaveURL(/[?&]narabi=/);
 	};
 	await sortBy('最近の改正');
-	expect(await listedTitles(page)).toEqual([TOKUSHO, SHOHISHA, SHOHIN, MINPO, KENPO]);
+	expect(await listedTitles(page)).toEqual([TOKUSHO, SHOHISHA, SHOHIN, MINPO, ONKYU, KENPO]);
 	await sortBy('長く変わっていない');
-	expect(await listedTitles(page)).toEqual([KENPO, MINPO, SHOHIN, SHOHISHA, TOKUSHO]);
+	expect(await listedTitles(page)).toEqual([KENPO, ONKYU, MINPO, SHOHIN, SHOHISHA, TOKUSHO]);
 
 	// 五十音の索引：PC だけに出る
 	await page.goto('/hourei');

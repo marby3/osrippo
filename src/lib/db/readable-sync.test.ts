@@ -3,6 +3,8 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import type { FetchJson } from '../egov/client';
+import { searchArticleSection, searchLawSection } from '../server/kensaku';
+import { extrasPage, lawExtras, readableLawPage } from '../server/law';
 import { syncReadable } from '../server/readable-sync';
 import { openMemoryDb } from './memory';
 import { seedStatements } from './seed';
@@ -85,9 +87,9 @@ test('基準1：一覧から法令名などの欄と、最新の版の条文が�
 	);
 	expect(hits).toContainEqual({ law_id: MINPO, num: '1' });
 
-	// 遊べる法律の条は入らない
+	// 遊べる法律の条は入らない（本文は、附則と別表のために読む。Issue #229）
 	expect(all(sqlite, 'SELECT id FROM readable_articles WHERE law_id = ?', SHOHISHA)).toEqual([]);
-	expect(egov.bodies().some((u) => u.includes(SHOHISHA))).toBe(false);
+	expect(all(sqlite, 'SELECT article_count FROM readable_laws WHERE id = ?', SHOHISHA)).toEqual([{ article_count: null }]);
 }, 60_000);
 
 test('一覧の形：1行の law_info.law_id がない一覧は断り、何も書かない', async () => {
@@ -107,7 +109,7 @@ test('基準2：2回目は本文を読まない。updated が変わった法律�
 	const { sqlite, db } = setup();
 	const first = fakeEgov();
 	await syncReadable(db, first.fetchJson, noWait);
-	expect(first.bodies()).toHaveLength(3);
+	expect(first.bodies()).toHaveLength(4);
 
 	const again = fakeEgov();
 	const result = await syncReadable(db, again.fetchJson, noWait);
@@ -142,4 +144,90 @@ test('不具合：法律の効力を持つ政令（law_type が「Act,CabinetOrd
 	const result = await syncReadable(db, egov.fetchJson, async () => {});
 	expect(result.listError).toBeNull();
 	expect(all(sqlite, 'SELECT law_type FROM readable_laws WHERE id = ?', MINPO)).toEqual([{ law_type: 'Act' }]);
+});
+
+const ONKYU = '328AC0000000157';
+/** 一覧に、条に分かれていない法律（別表が3つ）を足す */
+const withOnkyu = (list: List, lawType: string): List => {
+	if (lawType !== 'Act') return list;
+	const extra = (fixture('laws_list_act_seed') as List).laws.filter((l) => l.law_info.law_id === ONKYU);
+	return { total_count: list.total_count + 1, count: list.count + 1, laws: [...list.laws, ...extra] };
+};
+
+test('#207 基準1：条のない法律の本則が、1つの塊で入り、名前からもページからも読める。本文の言葉でも引ける', async () => {
+	const { sqlite, db } = setup();
+	const result = await syncReadable(db, fakeEgov(withOnkyu).fetchJson, noWait);
+	expect(result.failed).toEqual([]);
+	expect(result.empty).toEqual([]);
+	const page = await readableLawPage(db, ONKYU);
+	expect(page?.articles.map((a) => [a.num, a.label, a.paragraphs.length])).toEqual([['0', '本則', 4]]);
+	expect(page?.articles[0].paragraphs[0].text).toMatch(/^恩給法（大正十二年法律第四十八号）に基く普通恩給/);
+
+	const words = [{ raw: '昭和二十七年十月三十一日以前', norm: '昭和二十七年十月三十一日以前' }];
+	expect((await searchLawSection(db, words, 10, 0)).rows).toEqual([expect.objectContaining({ id: ONKYU, href: `/hourei/${ONKYU}` })]);
+	expect((await searchArticleSection(db, words, 10, 0)).rows).toEqual([expect.objectContaining({ position: '本則', href: `/hourei/${ONKYU}` })]);
+});
+
+test('#207：条のない法律を「0条」で入れてある DB でも、附則と別表と一緒に、1回だけ読み直す', async () => {
+	const { sqlite, db } = setup();
+	await syncReadable(db, fakeEgov(withOnkyu).fetchJson, noWait);
+	// 前の版の取り込みと同じ形：0条で、附則と別表はまだ
+	sqlite.exec(`DELETE FROM readable_search WHERE rowid IN (SELECT id FROM readable_articles WHERE law_id = '${ONKYU}'); DELETE FROM readable_articles WHERE law_id = '${ONKYU}'; UPDATE readable_laws SET article_count = 0 WHERE id = '${ONKYU}'; UPDATE readable_laws SET extras_updated = NULL; DELETE FROM readable_extras`);
+	const minpo = all(sqlite, 'SELECT id FROM readable_articles WHERE law_id = ? ORDER BY id', MINPO);
+	const again = fakeEgov(withOnkyu);
+	await syncReadable(db, again.fetchJson, noWait);
+	expect(again.bodies()).toHaveLength(5);
+	expect((await readableLawPage(db, ONKYU))?.articles).toHaveLength(1);
+	// 本則が変わっていない法律は、条を入れ替えない
+	expect(all(sqlite, 'SELECT id FROM readable_articles WHERE law_id = ? ORDER BY id', MINPO)).toEqual(minpo);
+	const third = fakeEgov(withOnkyu);
+	await syncReadable(db, third.fetchJson, noWait);
+	expect(third.bodies()).toEqual([]);
+});
+
+test('#229 基準2・5：附則と別表が、遊べる法律の分も入る。別表、附則の新しい順に並び、検索には当たらない', async () => {
+	const { sqlite, db } = setup();
+	await syncReadable(db, fakeEgov(withOnkyu).fetchJson, noWait);
+
+	const onkyu = await extrasPage(db, ONKYU, 1);
+	expect(onkyu?.toc.map((t) => [t.kind, t.title, t.lawNum])).toEqual([
+		['appdx', '別表第一', null],
+		['appdx', '別表第二', null],
+		['appdx', '別表第三', null],
+		['suppl', '附則（抄）', null]
+	]);
+	expect(await lawExtras(db, ONKYU)).toEqual({ preamble: null, count: { appdx: 3, suppl: 1 } });
+
+	// 民法：56の附則がいくつかのページに分かれ、抜けも重なりもなく、新しい順に並ぶ
+	const first = await extrasPage(db, MINPO, 1);
+	expect(first?.toc).toHaveLength(56);
+	expect(first?.toc[0]).toMatchObject({ title: '附則（抄）', page: 1 });
+	expect(first?.toc.at(-1)?.lawNum).toBe('大正一五年四月二四日法律第六九号');
+	expect(first!.pages).toBeGreaterThan(1);
+	const seen: number[] = [];
+	for (let n = 1; n <= first!.pages; n++) seen.push(...(await extrasPage(db, MINPO, n))!.items.filter((i) => !i.continued).map((i) => i.seq));
+	expect(seen).toEqual(first!.toc.map((t) => t.seq));
+	expect(await extrasPage(db, MINPO, first!.pages + 1)).toBeUndefined();
+
+	// 遊べる法律（消費者契約法）
+	expect((await lawExtras(db, SHOHISHA)).count).toMatchObject({ appdx: 0, suppl: expect.any(Number) });
+	expect((await extrasPage(db, SHOHISHA, 1))?.items[0].blocks.length).toBeGreaterThan(0);
+
+	// 憲法には附則も別表もなく、前文がある
+	const kenpo = await lawExtras(db, KENPO);
+	expect(kenpo.count).toEqual({ appdx: 0, suppl: 0 });
+	expect(kenpo.preamble?.blocks[0]).toMatchObject({ kind: 'text', text: expect.stringMatching(/^日本国民は、正当に選挙された/) });
+	expect(await extrasPage(db, KENPO, 1)).toBeUndefined();
+
+	// 索引は条の行とだけ対応する
+	expect(all(sqlite, 'SELECT count(*) AS n FROM readable_search')).toEqual(all(sqlite, 'SELECT count(*) AS n FROM readable_articles'));
+	expect(all(sqlite, 'SELECT rowid FROM readable_search WHERE readable_search MATCH ?', '"恩給年額計算の基礎"')).toEqual([]);
+});
+
+test('#229：一覧から消えた法律は、附則と別表の行も消える', async () => {
+	const { sqlite, db } = setup();
+	await syncReadable(db, fakeEgov(withOnkyu).fetchJson, noWait);
+	const result = await syncReadable(db, fakeEgov().fetchJson, noWait);
+	expect(result.removed).toEqual([ONKYU]);
+	expect(all(sqlite, 'SELECT count(*) AS n FROM readable_extras WHERE law_id = ?', ONKYU)).toEqual([{ n: 0 }]);
 });

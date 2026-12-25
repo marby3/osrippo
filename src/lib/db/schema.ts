@@ -4,6 +4,7 @@ import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text,
 import { CHANGES } from '../domain/law/history';
 import type { NameResetReason, NameSource } from '../domain/names';
 import { SUSPENSION_SOURCES, type SuspensionCase, type SuspensionSource } from '../domain/suspensions';
+import type { Block } from '../domain/law/extras';
 import type { Heading, Paragraph } from '../domain/law/parse';
 import { REACTIONS } from '../domain/solutions';
 import { BILL_KINDS, CHANGE_OPS } from '../domain/bills';
@@ -1770,7 +1771,9 @@ export const readableLaws = sqliteTable(
 		updated: text('updated').notNull(),
 		headings: text('headings', { mode: 'json' }).$type<Heading[]>(),
 		articleCount: integer('article_count'),
-		syncedUpdated: text('synced_updated')
+		syncedUpdated: text('synced_updated'),
+		/** 附則と別表（readable_extras）を入れ終えたときの、一覧の updated。遊べる法律にも入る（Issue #229） */
+		extrasUpdated: text('extras_updated')
 	},
 	(t) => [
 		check('readable_laws_law_type', sql`${t.lawType} IN ('Act', 'Constitution')`),
@@ -1800,6 +1803,31 @@ export const readableArticles = sqliteTable(
 		paragraphs: text('paragraphs', { mode: 'json' }).$type<Paragraph[]>().notNull()
 	},
 	(t) => [unique().on(t.lawId, t.num)]
+);
+
+/**
+ * 附則と別表と、前文・制定文（Issue #229・#207、設計書 docs/spec/207.md）。遊べる法律の分も入れる。前文、別表、附則（新しい順）の順に並べ、長いものはいくつかの行に分ける。
+ * 検索の索引には入れない
+ */
+export const readableExtras = sqliteTable(
+	'readable_extras',
+	{
+		lawId: text('law_id')
+			.notNull()
+			.references(() => readableLaws.id),
+		/** 並び順（0から） */
+		seq: integer('seq').notNull(),
+		/** 同じ附則・別表の中の、何番目の行か（0から） */
+		part: integer('part').notNull(),
+		kind: text('kind', { enum: ['preamble', 'suppl', 'appdx'] }).notNull(),
+		title: text('title').notNull(),
+		/** 附則の改正法の法令番号。制定のときの附則と別表は NULL */
+		lawNum: text('law_num'),
+		/** ページに分けるときの大きさの目安（domain/law/extras.ts の sizeOf） */
+		size: integer('size').notNull(),
+		blocks: text('blocks', { mode: 'json' }).$type<Block[]>().notNull()
+	},
+	(t) => [primaryKey({ columns: [t.lawId, t.seq, t.part] })]
 );
 
 /**

@@ -98,7 +98,7 @@
 <main class="frame">
 	<LawHead law={data.law} current="real" asOf={data.current.enforcementDate} />
 	<div class="notes">
-		<LawScope lawId={data.law.id} count={data.articles.length} />
+		<LawScope lawId={data.law.id} count={data.articles.length} extras={data.extras?.count} />
 		<!-- 全文検索の入口（設計書 docs/spec/38.md 決めたこと7） -->
 		<p><a href="/kensaku">{ja.search.entry}</a></p>
 	</div>

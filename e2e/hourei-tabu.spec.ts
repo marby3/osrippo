@@ -104,7 +104,7 @@ test('#310 基準4：IF法律の印、紫のタブ、断りとリンクが残る
 	await page.goto(PAGES.real);
 	await expect(tab(page, 'if')).toHaveCSS('color', await purple());
 	await expect(main.getByText('架空の法令')).toHaveCount(0);
-	await expect(main.getByText('このページに載せているのは本則だけです。')).toBeVisible();
+	await expect(main.getByText('このページに載せているのは本則です。附則と別表は、別のページで読めます。')).toBeVisible();
 	await expect(main.getByRole('link', { name: '全文をe-Gov法令検索で読む' })).toBeVisible();
 	await expect(main.getByRole('link', { name: '法令や課題を探す' })).toBeVisible();
 

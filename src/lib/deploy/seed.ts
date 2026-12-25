@@ -31,7 +31,7 @@ export function launchSeedSql(load: (name: string) => unknown): string {
 /** 最後に入れる表。3行そろっていれば、SQL が最後まで流れた印になる（src/lib/deploy/target.ts が見る） */
 const LAST_TABLE = 'committee_laws';
 /** 法律の表。外部キーを満たす順 */
-const LAW_TABLES = ['laws', 'law_revisions', 'provisions', 'provision_versions', 'readable_laws', 'readable_law_names', 'readable_articles', LAST_TABLE];
+const LAW_TABLES = ['laws', 'law_revisions', 'provisions', 'provision_versions', 'readable_laws', 'readable_law_names', 'readable_articles', 'readable_extras', LAST_TABLE];
 /** マイグレーションが行を入れる表。写さない */
 const MIGRATED = ['committees', 'topics'];
 /** sync:laws が作る行の表。写さない：IF世界の分かれた所は、本番で初めて使うときに、そのときのいまの版で決まる（ifBranchOf） */
@@ -49,10 +49,10 @@ export async function launchAllSql(local: DatabaseSync): Promise<{ sql: string; 
 	if (others.length) throw new ToolError(`法律のほかの行が入っています（${others.join('、')}）。取り込みだけをした D1 を使ってください`);
 	const [laws, readable] = [count('laws'), count('readable_laws')];
 	if (laws !== TARGET_LAWS.length) throw new ToolError(`対象3法が入っていません（${laws}本）。先に seed.sql を流してください`);
-	// 遊べる3法は、読める法律の表では条を読まない
-	const unread = (local.prepare('SELECT id FROM readable_laws WHERE article_count IS NULL AND id NOT IN (SELECT id FROM laws) ORDER BY id').all() as { id: string }[]).map((r) => r.id);
+	// 遊べる3法は、読める法律の表では条を読まない（附則と別表は読む。Issue #229）
+	const unread = (local.prepare('SELECT id FROM readable_laws WHERE (article_count IS NULL AND id NOT IN (SELECT id FROM laws)) OR extras_updated IS NULL ORDER BY id').all() as { id: string }[]).map((r) => r.id);
 	if (readable === 0 || count('readable_articles') === 0) throw new ToolError('読める法律が入っていません。sync:readable を流してください');
-	if (unread.length > MAX_UNREAD) throw new ToolError(`取り込みの途中です（条を読んでいない法律が${unread.length}本）。sync:readable をもう一度流してください`);
+	if (unread.length > MAX_UNREAD) throw new ToolError(`取り込みの途中です（条か、附則と別表を読んでいない法律が${unread.length}本）。sync:readable をもう一度流してください`);
 
 	const parts = [`-- 手元で取り込んだ法律を全部入れる SQL（Issue #203）。seed.sql は流さない（これに入っている）\n${HEADER.join('\n')}\n${stopUnlessEmpty}\n`];
 	const copy = (table: string) => {

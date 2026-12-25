@@ -9,9 +9,12 @@
 	import LawScope from '#lib/components/LawScope.svelte';
 	import LawTitle from '#lib/components/LawTitle.svelte';
 	import LawToc from '#lib/components/LawToc.svelte';
-	import type { readableLawPage } from '#lib/server/law.ts';
+	import ExtraBlocks from '#lib/components/ExtraBlocks.svelte';
+	import { WHOLE_NUM } from '#lib/domain/law/parse.ts';
+	import type { lawExtras, readableLawPage } from '#lib/server/law.ts';
 
-	let { data }: { data: NonNullable<Awaited<ReturnType<typeof readableLawPage>>> } = $props();
+	let { data }: { data: NonNullable<Awaited<ReturnType<typeof readableLawPage>>> & { extras?: Awaited<ReturnType<typeof lawExtras>> } } = $props();
+	const preamble = $derived(data.extras?.preamble);
 </script>
 
 <main class="frame">
@@ -23,8 +26,12 @@
 		</div>
 		<p class="label">{ja.law.readable}</p>
 		<p class="sub">{ja.law.readableMeta(data.law.lawNum, data.lastAmended, data.promulgationDate)}</p>
-		<LawScope lawId={data.law.id} count={data.articles.length} />
+		<LawScope lawId={data.law.id} count={data.articles.length} extras={data.extras?.count} />
 	</header>
+
+	{#if preamble}
+		<section class="preamble" aria-label={preamble.title}><ExtraBlocks blocks={preamble.blocks} /></section>
+	{/if}
 
 	<div class="layout" class:with-toc={data.toc.length > 0}>
 		{#if data.toc.length}<LawToc items={data.toc} />{/if}
@@ -34,7 +41,7 @@
 					{#if article.band}<h2 class="band">{ja.law.band(article.band)}</h2>{/if}
 					<div class="jo">
 						<h3><span id="article-{article.num}">{article.label}</span><span class="caption">{article.caption}</span></h3>
-						<LawParagraphs paragraphs={article.paragraphs} />
+						<LawParagraphs paragraphs={article.paragraphs} numbered={article.num === WHOLE_NUM} />
 					</div>
 				</article>
 			{/each}
@@ -85,7 +92,8 @@
 		font-size: var(--font-size-sub);
 	}
 
-	article {
+	article,
+	.preamble {
 		margin-bottom: 1.5rem;
 	}
 
