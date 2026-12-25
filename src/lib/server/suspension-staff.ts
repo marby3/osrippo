@@ -12,6 +12,7 @@ import { commentaryStaffAccess } from './commentaries';
 import type { Db } from './law';
 import { notify, oneUser } from './notifications';
 import { postStaffAccess } from './post-moderation';
+import { reportedOrHidden } from './report-checks';
 import { suspensionActive } from './suspensions';
 import { tobenStaffAccess } from './toben-questions';
 
@@ -48,10 +49,10 @@ async function sourceOf(db: Db, kind: SuspensionSource, id: number): Promise<{ u
 	}
 }
 
-/** その投稿から、書いた人を止められるか。投稿を扱えない運営（自分のもの、関わった法案のもの）は止められない。役職のある人は、先に役職を外す */
+/** その投稿から、書いた人を止められるか。通報がなく、非表示でもない投稿は missing（番号を順に開いて、書いた人を突き合わせられないように。Issue #320）。投稿を扱えない運営（自分のもの、関わった法案のもの）は止められない。役職のある人は、先に役職を外す */
 export async function suspensionAccess(db: Db, kind: SuspensionSource, id: number, staff: Operator): Promise<SuspensionAccess> {
 	const source = await sourceOf(db, kind, id);
-	if (!source) return 'missing';
+	if (!source || !(await reportedOrHidden(db, kind, id))) return 'missing';
 	if (source.userId === staff.userId) return 'own';
 	const access = {
 		issue: () => 'ok' as const,

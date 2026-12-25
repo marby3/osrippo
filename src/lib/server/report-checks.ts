@@ -4,6 +4,7 @@ import { billModerationLogs, moderationLogs, reportChecks, tobenModerationLogs }
 import type { SuspensionSource } from '../domain/suspensions';
 import type { StaffRole } from './chairs';
 import type { BatchDb, Db } from './law';
+import { POST_HIDDEN_SQL } from './post-status';
 
 type Staff = { userId: string; role: StaffRole };
 
@@ -18,6 +19,16 @@ const TARGETS: Record<SuspensionSource, { table: string; status: string; changed
 	toben_question: { table: 'toben_questions', status: 'moderation_status', changed: 'moderation_changed_at', reports: 'toben_reports', of: "r.target_kind = 'question' AND r.target_id = t.id AND r.reason <> 'name'" },
 	toben_answer: { table: 'toben_answers', status: 'moderation_status', changed: 'moderation_changed_at', reports: 'toben_reports', of: "r.target_kind = 'answer' AND r.target_id = t.id AND r.reason <> 'name'" }
 };
+
+/** 通報があるか、非表示になっているか。止める画面を開ける投稿の条件（Issue #320）。名前だけの通報は、一覧と同じく数えない */
+export async function reportedOrHidden(db: Db, kind: SuspensionSource, id: number): Promise<boolean> {
+	const t = TARGETS[kind];
+	const rows = await db
+		.select({ id: sql<number>`t.id` })
+		.from(sql`${sql.raw(t.table)} t`)
+		.where(sql`t.id = ${id} AND (t.${sql.raw(t.status)} IN (${POST_HIDDEN_SQL}) OR EXISTS (SELECT 1 FROM ${sql.raw(t.reports)} r WHERE ${sql.raw(t.of)}))`);
+	return rows.length > 0;
+}
 
 /** 記録の行。全列を schema.ts の順に並べる（列を足すとここも直す）。from は投稿の表 t */
 function logStatement(db: Db, kind: SuspensionSource, staff: Staff, note: string | null, now: number, from: SQL) {

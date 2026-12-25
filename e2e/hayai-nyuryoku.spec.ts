@@ -1,7 +1,7 @@
 // Issue #308：画面の準備（ハイドレーション）が終わる前に入れたものが消えない。断られたときも、書いたものが残る。
 // 登録と同意の画面は e2e/yakusoku.spec.ts、ニックネームは e2e/namae.spec.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { billSupportRequest, createAmendBill, holdScripts, issueWithSolutions, newUser, ORIGIN, postIssue, proposeRequest } from './helpers';
+import { billSupportRequest, createAmendBill, holdScripts, issueWithSolutions, newUser, ORIGIN, postIssue, proposeRequest, reportRequest } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -38,7 +38,12 @@ function setup(browser: Browser, w: string, group: number) {
 		return `${bill}/shitsugi`;
 	};
 	/** 課題を書いた人のアカウントを止める画面 */
-	const teishi = async () => `/kanri/teishi?kind=issue&id=${await postIssue((await person(5)).page, { title: `課題 ${label}` })}`;
+	const teishi = async () => {
+		const id = await postIssue((await person(5)).page, { title: `課題 ${label}` });
+		// 止める画面は、通報のある投稿から開ける（Issue #320）
+		expect((await reportRequest((await person(5)).page, id, { reason: 'spam' })).status()).toBe(200);
+		return `/kanri/teishi?kind=issue&id=${id}`;
+	};
 	return { person, shitsugi, teishi };
 }
 

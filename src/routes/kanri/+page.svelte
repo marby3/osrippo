@@ -3,6 +3,7 @@
 	import { ja, jaDateTimeFull } from '#lib/copy/ja.ts';
 	import { REVIEW_NOTE_MAX } from '#lib/domain/anomalies.ts';
 	import {
+		isHidden,
 		HIDE_REASONS,
 		HIDEABLE,
 		needsWork,
@@ -131,7 +132,8 @@
 	{#if data.suspensions}
 		<h5>{ja.kanri.steps.stop}</h5>
 		<p class="hint">{ja.kanri.steps.stopHelp}</p>
-		<p><a href="/kanri/teishi?kind={source}&id={id}">{ja.suspension.staff.link}</a></p>
+		<!-- 通報がなく、非表示でもない投稿（?issue= などで開いたもの）からは、止める画面を開けない（Issue #320） -->
+		{#if row.total > 0 || isHidden(status)}<p><a href="/kanri/teishi?kind={source}&id={id}">{ja.suspension.staff.link}</a></p>{:else}<p class="hint">{ja.kanri.steps.stopClosed}</p>{/if}
 		<NameResetLink kind={source} {id} />
 	{/if}
 {/snippet}

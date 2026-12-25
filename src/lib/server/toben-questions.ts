@@ -198,11 +198,11 @@ const authorOf = (kind: TobenTarget, id: number) => (kind === 'question' ? sql`S
 /** 対象の書いた人・状態・回の番号。なければ null */
 async function targetRow(db: Db, kind: TobenTarget, id: number) {
 	if (kind === 'question') {
-		const [row] = await db.select({ userId: tobenQuestions.userId, status: tobenQuestions.moderationStatus, eventId: tobenQuestions.eventId }).from(tobenQuestions).where(eq(tobenQuestions.id, id));
+		const [row] = await db.select({ userId: tobenQuestions.userId, status: tobenQuestions.moderationStatus, eventId: tobenQuestions.eventId, askedBy: tobenQuestions.userId }).from(tobenQuestions).where(eq(tobenQuestions.id, id));
 		return row ?? null;
 	}
 	const [row] = await db
-		.select({ userId: tobenAnswers.userId, status: tobenAnswers.moderationStatus, eventId: tobenQuestions.eventId })
+		.select({ userId: tobenAnswers.userId, status: tobenAnswers.moderationStatus, eventId: tobenQuestions.eventId, askedBy: tobenQuestions.userId })
 		.from(tobenAnswers)
 		.innerJoin(tobenQuestions, eq(tobenQuestions.id, tobenAnswers.questionId))
 		.where(eq(tobenAnswers.id, id));
@@ -274,14 +274,14 @@ export async function changeTobenModeration(db: Db, kind: TobenTarget, id: numbe
 	return true;
 }
 
-/** その質問・答弁を運営として扱えるか：ない番号、自分のもの */
+/** その質問・答弁を運営として扱えるか：ない番号、自分のもの（自分の質問への答弁も含む。Issue #320） */
 export async function tobenStaffAccess(db: Db, kind: TobenTarget, id: number, staff: Staff): Promise<'missing' | 'own' | 'ok'> {
 	const row = await targetRow(db, kind, id);
 	if (!row) return 'missing';
-	return row.userId === staff.userId ? 'own' : 'ok';
+	return row.userId === staff.userId || row.askedBy === staff.userId ? 'own' : 'ok';
 }
 
-/** 運営の画面の一覧：通報を受けた質問と答弁。自動で非表示が先、その中は最後の通報が新しい順に100件。自分のものは除く */
+/** 運営の画面の一覧：通報を受けた質問と答弁。自動で非表示が先、その中は最後の通報が新しい順に100件。自分のものと、自分の質問への答弁は除く */
 export async function reportedToben(db: Db, staff: Staff) {
 	const reasonCount = (r: NamedReportReason) => sql<number>`coalesce(sum(case when ${tobenReports.reason} = ${r} then 1 else 0 end), 0)`;
 	const columns = (kind: TobenTarget) => ({
@@ -329,7 +329,7 @@ export async function reportedToben(db: Db, staff: Staff) {
 			.innerJoin(tobenQuestions, eq(tobenQuestions.id, tobenAnswers.questionId))
 			.innerJoin(tobenEvents, eq(tobenEvents.id, tobenQuestions.eventId))
 			.innerJoin(tobenReports, and(eq(tobenReports.targetKind, 'answer'), eq(tobenReports.targetId, tobenAnswers.id), ne(tobenReports.reason, 'name')))
-			.where(ne(tobenAnswers.userId, staff.userId))
+			.where(and(ne(tobenAnswers.userId, staff.userId), ne(tobenQuestions.userId, staff.userId)))
 			.groupBy(tobenAnswers.id)
 			.orderBy(needsWorkFirst(REPORTED.answer), desc(sql`max(${tobenReports.createdAt})`))
 			.limit(100)

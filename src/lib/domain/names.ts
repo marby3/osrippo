@@ -51,11 +51,13 @@ const CONTAINS = new RegExp(
 		'退会|(?:退かい|たい会)し|たいかいし(?:た|て)',
 		'(?:参|さん)(?:加|かろ?)(?:者|しや)',
 		'(?:管|かん)(?:理|り)(?:者|人|しや|にん)',
-		'公(?:式|しき)'
+		'公(?:式|しき)',
+		// サイトの名前（Issue #320）
+		'立法府'
 	].join('|')
 );
 /** 含んでいれば断る英字（latin でそろえたもの） */
-const CONTAINS_LATIN = /jimukyoku|iinch|iintyo|yuu?shikisha|sankasha|taikaishita|kanri(?:sha|nin)|kokkaigiin|administrat|moderat|officiai/;
+const CONTAINS_LATIN = /jimukyoku|iinch|iintyo|yuu?shikisha|sankasha|taikaishita|kanri(?:sha|nin)|kokkaigiin|administrat|moderat|officiai|osrippo/;
 /** 英字は、0 と 〇 と o、1 と l と i、rn と m の書き分けを除いて比べる */
 const latin = (text: string) => text.replace(/[1l]/g, 'i').replace(/[0〇]/g, 'o').replaceAll('rn', 'm').replaceAll('vv', 'w');
 /** それだけのとき（前後の数字と、付け足しの言葉は除く）に断る言葉。短いので、ほかの名前の一部に入りうる */
