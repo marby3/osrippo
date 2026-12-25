@@ -42,7 +42,7 @@
 		</header>
 	</div>
 
-	<div class="layout">
+	<div class="layout" class:with-toc={data.toc.length > 0}>
 		<!-- 目次は現実の法律と同じ部品（スマホは「目次から探す」で開く。Issue #124） -->
 		{#if data.toc.length}<LawToc items={data.toc} />{/if}
 		<LazyArticles articles={data.articles}>
@@ -195,7 +195,8 @@
 			align-self: center;
 		}
 
-		.layout {
+		/* 目次のない法律は、条文が目次の細い欄に入らないよう、欄を分けない（Issue #303） */
+		.layout.with-toc {
 			display: grid;
 			grid-template-columns: 15rem minmax(0, 1fr);
 			gap: 2.5rem;
