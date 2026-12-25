@@ -189,3 +189,38 @@ test('基準8：読むときの処理が失敗しても、ページの読み込�
 	expect(log).toHaveBeenCalled();
 	log.mockRestore();
 });
+
+// Issue #318
+test('読むときの処理は、新しい結果がなければ書く文を流さない。結果を書いたときと、毎日の処理では知らせが届く', async () => {
+	const s = monthOf('2065-05');
+	const previous = previousOf(s);
+	fixParticipants(s, 0);
+	const bill = addBill(s);
+	const notices = () => sqlite.prepare("SELECT kind FROM notifications WHERE target_id = ? AND kind LIKE 'bill_%'").all(bill).map((r) => r.kind);
+	const writes = async (run: () => Promise<unknown>) => {
+		const prepare = vi.spyOn(sqlite, 'prepare');
+		await run();
+		const seen = prepare.mock.calls.map(([q]) => q).filter((q) => !/^\s*(select|with)\b/i.test(q));
+		prepare.mockRestore();
+		return seen;
+	};
+
+	// 結果を新しく書いた読み手が、知らせも入れる
+	expect((await writes(() => settleOnRead(db, s, previous, after(s)))).length).toBeGreaterThan(0);
+	expect(notices()).toEqual(['bill_lapsed']);
+	expect(await writes(() => settleOnRead(db, s, previous, after(s)))).toEqual([]);
+
+	// 知らせだけ失敗していたら、毎日の処理で届く
+	sqlite.prepare('DELETE FROM notifications WHERE target_id = ?').run(bill);
+	await settleSession(db, s, previous, after(s));
+	expect(notices()).toEqual(['bill_lapsed']);
+});
+
+test('反映の前に失敗していた会期を読み手がやり直したときも、反映の知らせが届く', async () => {
+	const s = monthOf('2066-05');
+	const bill = addBill(s);
+	// 結果は入っていて、反映だけが残っている
+	sqlite.prepare("INSERT INTO bill_results (session_key, bill_id, outcome, yes, no, abstain, ref_yes, ref_no, ref_abstain, participants, quorum, rev, settled_at) VALUES (?, ?, 'passed', 10, 0, 0, 0, 0, 0, 0, 10, 1, 1)").run(s.key, bill);
+	await settleOnRead(db, s, previousOf(s), after(s));
+	expect(sqlite.prepare('SELECT kind FROM notifications WHERE target_id = ?').all(bill).map((r) => r.kind).sort()).toEqual(['bill_adjustment', 'bill_passed']);
+});
