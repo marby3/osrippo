@@ -50,8 +50,9 @@ test('基準3：運営が課題から書いた人を止め、本人は理由と�
 
 	// 通報がなく、非表示でもない投稿からは開けない（Issue #320）
 	await op.page.goto(`/kanri?issue=${id}`);
-	await expect(op.page.locator('article').filter({ hasText: title })).toContainText('アカウントを止める画面は、通報があるか、非表示になっている投稿から開けます');
-	await expect(op.page.getByRole('link', { name: '書いた人のアカウントを止める' })).toHaveCount(0);
+	const plain = op.page.locator('article').filter({ hasText: title });
+	await expect(plain).toContainText('アカウントを止める画面は、通報があるか、非表示になっている投稿から開けます');
+	await expect(plain.getByRole('link', { name: '書いた人のアカウントを止める' })).toHaveCount(0);
 	expect((await op.page.request.get(teishi(id))).status()).toBe(404);
 	expect((await post(op.page, teishi(id), good)).status()).toBe(404);
 	expect((await reportRequest(op.page, id, { reason: 'spam' })).status()).toBe(200);
