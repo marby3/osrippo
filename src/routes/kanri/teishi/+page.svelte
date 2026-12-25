@@ -11,6 +11,11 @@
 	let reason = $state(form?.values.reason ?? '');
 	// svelte-ignore state_referenced_locally
 	let days = $state(form?.values.days ?? '');
+	// value={…} だと、画面の準備が終わる前に書いた文が、準備のときに消える（Issue #308）
+	// svelte-ignore state_referenced_locally
+	let note = $state(form?.values.note ?? '');
+	// svelte-ignore state_referenced_locally
+	let staffNote = $state(form?.values.staffNote ?? '');
 	/** 事例の目安。繰り返しなら1つ上（サーバーの suggestedDays と同じ） */
 	const guide = (key: SuspensionCase) => SUSPENSION_DAYS[Math.min(SUSPENSION_DAYS.indexOf(SUSPENSION_CASES[key]) + (data.repeat ? 1 : 0), SUSPENSION_DAYS.length - 1)];
 	const suggested = $derived(SUSPENSION_CASE_KEYS.some((k) => k === reason) ? String(guide(reason as SuspensionCase)) : null);
@@ -58,9 +63,9 @@
 				{#each SUSPENSION_DAYS as d (d)}<option value={String(d)}>{ja.suspension.days(d)}</option>{/each}
 			</select>
 			<label for="note">{s.note}</label>
-			<textarea id="note" name="note" value={form?.values.note ?? ''} required maxlength={SUSPENSION_NOTE_MAX} rows="3"></textarea>
+			<textarea id="note" name="note" bind:value={note} required maxlength={SUSPENSION_NOTE_MAX} rows="3"></textarea>
 			<label for="staffNote">{s.staffNote}</label>
-			<textarea id="staffNote" name="staffNote" value={form?.values.staffNote ?? ''} required={differs} maxlength={SUSPENSION_NOTE_MAX} rows="3" aria-describedby="staffNote-help"></textarea>
+			<textarea id="staffNote" name="staffNote" bind:value={staffNote} required={differs} maxlength={SUSPENSION_NOTE_MAX} rows="3" aria-describedby="staffNote-help"></textarea>
 			<p id="staffNote-help" class="help">{s.staffNoteHelp}</p>
 			{#if form}<p role="alert">{form.message}</p>{/if}
 			<button>{s.submit}</button>

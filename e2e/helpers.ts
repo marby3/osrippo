@@ -299,3 +299,14 @@ export async function expectNoOverlap(page: Page, state: string) {
 		expect(found, `${state} ${width}`).toEqual({ overlaps: [], wide: false });
 	}
 }
+
+/** 画面のスクリプトを止めておき、release で流す（遅い回線や端末で、準備の前に入れた人の形） */
+export async function holdScripts(page: Page) {
+	let release = () => {};
+	const gate = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/_app/**/*.js', async (route) => {
+		await gate;
+		await route.continue();
+	});
+	return () => release();
+}

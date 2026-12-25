@@ -112,7 +112,8 @@
 				</div>
 				<form method="post" action="?/openPoint" use:enhance>
 					<label for="point-title">{ja.post.points.field}</label>
-					<input id="point-title" name="title" autocomplete="off" aria-describedby="point-title-hint" value={form && 'pointTitle' in form ? form.pointTitle : ''} />
+					<!-- value だと、画面の準備が終わる前に書いた文が、準備のときに消える（Issue #308） -->
+					<input id="point-title" name="title" autocomplete="off" aria-describedby="point-title-hint" defaultValue={form && 'pointTitle' in form ? form.pointTitle : ''} />
 					<p class="note" id="point-title-hint">{ja.post.points.fieldHint(POINT_TITLE_MAX)}</p>
 					<button>{ja.post.points.submit}</button>
 				</form>

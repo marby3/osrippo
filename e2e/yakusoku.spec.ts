@@ -1,6 +1,6 @@
 // Issue #200 β版のお約束と同意（受入基準と決めたことは Issue #198 の「β版のお約束と同意」の節）
 import { expect, test, type APIResponse, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { ORIGIN, loginAs, newUser, postIssue, postIssueRequest, supportRequest } from './helpers';
+import { ORIGIN, loginAs, newUser, postIssue, postIssueRequest, supportRequest, holdScripts } from './helpers';
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -341,17 +341,6 @@ test('#291 基準7：フッターは「きまり」と「このサイト」の2�
 	} else expect(boxes[1].y).toBeGreaterThanOrEqual(boxes[0].y + boxes[0].height);
 	expect(await guest.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
-
-/** 画面のスクリプトを止めておき、release で流す（遅い回線や端末で、準備の前に入れた人の形） */
-async function holdScripts(page: Page) {
-	let release = () => {};
-	const gate = new Promise<void>((resolve) => (release = resolve));
-	await page.route('**/_app/**/*.js', async (route) => {
-		await gate;
-		await route.continue();
-	});
-	return () => release();
-}
 
 test('#290：画面の準備が終わる前に入れた同意のチェックと招待コードが、準備のあとも残る', async ({ browser }, info) => {
 	const u = await person(browser, info.project.name, 'hayai', { agreed: false });
