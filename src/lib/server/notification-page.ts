@@ -1,13 +1,15 @@
 // 通知の一覧と未読の数（Issue #78。設計書 docs/spec/78.md 決めたこと7〜9）
 import { and, count, desc, eq, gt, gte, inArray, isNull, lte, max, ne, sql } from 'drizzle-orm';
 import { amendments, billAdjustments, bills, chairTerms, issues, notificationReads, notifications, posts, solutions, tobenEvents } from '../db/schema';
+import { ja } from '../copy/ja';
 import { ACTING_AFTER } from '../domain/chairs';
 import { PAGE_SIZE } from '../domain/issues';
+import { isHidden } from '../domain/reports';
 import { chairStartsAt, electionSkipped, LAUNCH_ELECTION, launchElectionOn } from '../domain/launch-chair';
 import { hrefOf, targetOf, type NoticeKind, type NotificationKind, type TimedKind } from '../domain/notifications';
 import { sessionAt } from '../domain/session';
 import { shownBillTitle } from './bill-visibility';
-import { lastChairAction } from './chairs';
+import { lastChairAction, staffRoleOf } from './chairs';
 import type { Db } from './law';
 import { roleOf } from './reports';
 import { lockedOut } from './suspensions';
@@ -103,8 +105,8 @@ export type NoticeItem = { kind: NoticeKind; at: number; title: string | null; h
 
 type Row = { id: number; kind: NotificationKind; targetId: number; createdAt: number };
 
-/** 行の対象の題名とリンク先の番号を引く。対象の行がない項目は null */
-async function resolveTargets(db: Db, rows: Row[]) {
+/** 行の対象の題名とリンク先の番号を引く。対象の行がない項目は null。非表示の課題の題名は、課題のページと同じく、書いた本人と運営・委員長・理事（代行を含む）にだけ渡す */
+async function resolveTargets(db: Db, rows: Row[], userId: string, now: number, minutes: number | null) {
 	const idsOf = (target: ReturnType<typeof targetOf>) => [...new Set(rows.filter((r) => targetOf(r.kind) === target).map((r) => r.targetId))];
 	const billIds = idsOf('bill');
 	const issueIds = idsOf('issue');
@@ -112,17 +114,22 @@ async function resolveTargets(db: Db, rows: Row[]) {
 	const postIds = idsOf('post');
 	const amendmentIds = idsOf('amendment');
 	const tobenIds = idsOf('toben');
+	const issueTitle = { title: issues.title, author: issues.userId, status: issues.status };
 	const [billRows, issueRows, solutionRows, postRows, amendmentRows, tobenRows] = await Promise.all([
 		billIds.length ? db.select({ id: bills.id, title: shownBillTitle }).from(bills).where(inArray(bills.id, billIds)) : [],
-		issueIds.length ? db.select({ id: issues.id, title: issues.title }).from(issues).where(inArray(issues.id, issueIds)) : [],
+		issueIds.length ? db.select({ id: issues.id, ...issueTitle }).from(issues).where(inArray(issues.id, issueIds)) : [],
 		solutionIds.length
-			? db.select({ id: solutions.id, issueId: solutions.issueId, title: issues.title }).from(solutions).innerJoin(issues, eq(issues.id, solutions.issueId)).where(inArray(solutions.id, solutionIds))
+			? db.select({ id: solutions.id, issueId: solutions.issueId, ...issueTitle }).from(solutions).innerJoin(issues, eq(issues.id, solutions.issueId)).where(inArray(solutions.id, solutionIds))
 			: [],
 		postIds.length ? db.select({ id: posts.id, billId: posts.billId, title: shownBillTitle }).from(posts).innerJoin(bills, eq(bills.id, posts.billId)).where(inArray(posts.id, postIds)) : [],
 		amendmentIds.length ? db.select({ id: amendments.id, billId: amendments.billId, title: shownBillTitle }).from(amendments).innerJoin(bills, eq(bills.id, amendments.billId)).where(inArray(amendments.id, amendmentIds)) : [],
 		// 答弁イベント（Issue #181）
 		tobenIds.length ? db.select({ id: tobenEvents.id, title: tobenEvents.title }).from(tobenEvents).where(inArray(tobenEvents.id, tobenIds)) : []
 	]);
+	const masked = (i: { author: string; status: (typeof issueRows)[number]['status'] }) => isHidden(i.status) && i.author !== userId;
+	// 役職は、伏せる題名があるときだけ引く
+	const staff = [...issueRows, ...solutionRows].some(masked) && (await staffRoleOf(db, userId, now, minutes)) !== null;
+	const issueTitleOf = (i: Parameters<typeof masked>[0] & { title: string }) => (masked(i) && !staff ? ja.hidden.title : i.title);
 	return (row: Row): { title: string | null; ids: { billId?: number; issueId?: number; tobenId?: number } } | null => {
 		const target = targetOf(row.kind);
 		if (target === 'committee' || target === 'account') return { title: null, ids: {} };
@@ -132,11 +139,11 @@ async function resolveTargets(db: Db, rows: Row[]) {
 		}
 		if (target === 'issue') {
 			const issue = issueRows.find((i) => i.id === row.targetId);
-			return issue ? { title: issue.title, ids: { issueId: issue.id } } : null;
+			return issue ? { title: issueTitleOf(issue), ids: { issueId: issue.id } } : null;
 		}
 		if (target === 'solution') {
 			const solution = solutionRows.find((s) => s.id === row.targetId);
-			return solution ? { title: solution.title, ids: { issueId: solution.issueId } } : null;
+			return solution ? { title: issueTitleOf(solution), ids: { issueId: solution.issueId } } : null;
 		}
 		if (target === 'toben') {
 			const event = tobenRows.find((e) => e.id === row.targetId);
@@ -175,7 +182,7 @@ export async function notificationPage(db: Db, userId: string, now: number, minu
 	// 配列の sort は安定なので、同じ時刻は上の順のまま
 	merged.sort((a, b) => b.at - a.at);
 	const shown = merged.slice(end - PAGE_SIZE, end);
-	const resolve = await resolveTargets(db, shown.flatMap((m) => (m.source === 'row' ? [m.row] : [])));
+	const resolve = await resolveTargets(db, shown.flatMap((m) => (m.source === 'row' ? [m.row] : [])), userId, now, minutes);
 	const items = shown.flatMap((m): NoticeItem[] => {
 		if (m.source === 'timed') {
 			const { kind, at, billId, title } = m.notice;

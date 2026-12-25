@@ -111,6 +111,8 @@ export const actions: Actions = {
 		if (meta.status === 'merged') return fail(403, { message: ja.merge.mergedOp });
 		if (isHidden(meta.status)) return fail(403, { message: ja.report.hiddenIssue });
 		const result = await setSupport(db, guard.actor, id, op, now);
+		// 確かめたあとに、非表示か統合済みになった
+		if (!result.ok && 'reason' in result) return fail(403, { message: (await issueMeta(db, id))?.status === 'merged' ? ja.merge.mergedOp : ja.report.hiddenIssue });
 		if (!result.ok) return fail(429, { message: refusalMessage(result.refusal) });
 		return { supported: result.supported };
 	},

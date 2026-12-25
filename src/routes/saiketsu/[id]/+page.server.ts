@@ -55,8 +55,9 @@ export const actions: Actions = {
 		const { db, bill } = await postableBill(event);
 		const user = event.locals.user;
 		if (!user) redirect(303, `/login?next=${encodeURIComponent(`/saiketsu/${bill.id}`)}`);
-		const now = nowOf(event);
+		// 締切の判定に使う時刻は、中身を受け取り終えてから取る
 		const form = await event.request.formData();
+		const now = nowOf(event);
 		const guard = await writeGuard(event, db, user, now, 'participate', true);
 		if (!guard.ok) return guard.failure;
 		// 止められている人は、停止より前に割り当てられた法案にだけ入れられる（docs/spec/231-b.md の M）

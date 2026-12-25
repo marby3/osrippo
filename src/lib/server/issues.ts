@@ -11,6 +11,7 @@ import {
 	LIMITS,
 	type Refusal
 } from '../domain/limits';
+import { LISTED } from '../domain/reports';
 import type { Db } from './law';
 import { indexTexts, issueMatchSql } from './search';
 import { articlesTouchedBy, issueTexts, saveLawRefs } from './law-refs';
@@ -201,7 +202,7 @@ export async function createIssue(db: Db, actor: Actor, value: IssueInput, now: 
 	return { ok: true as const, id: row.id };
 }
 
-/** 「わかる」を付ける・外す。いまと同じ状態への操作は何もせず、数えない */
+/** 「わかる」を付ける・外す。いまと同じ状態への操作は何もせず、数えない。確かめたあとに課題が非表示か統合済みになっていたら、付けずに closed */
 export async function setSupport(db: Db, actor: Actor, issueId: number, op: 'add' | 'remove', now: number) {
 	const supported = await isSupported(db, issueId, actor.userId);
 	if ((op === 'add') === supported) {
@@ -237,7 +238,16 @@ export async function setSupport(db: Db, actor: Actor, issueId: number, op: 'add
 	if (refusal) return refuse(db, actor, refusal, now);
 
 	if (op === 'add') {
-		await db.insert(issueSupports).values({ issueId, userId: actor.userId, createdAt: now }).onConflictDoNothing();
+		const added = await db
+			.insert(issueSupports)
+			.select(sql`SELECT ${issueId}, ${actor.userId}, ${now} WHERE EXISTS (SELECT 1 FROM issues i WHERE i.id = ${issueId} AND i.status IN (${sql.join(LISTED.map((s) => sql`${s}`), sql`, `)}))`)
+			.onConflictDoNothing()
+			.returning({ issueId: issueSupports.issueId });
+		if (!added.length) {
+			// 同時の要求が先に付けていたら、付いている
+			if (await isSupported(db, issueId, actor.userId)) return { ok: true as const, supported: true, count: await supportCount(db, issueId) };
+			return { ok: false as const, reason: 'closed' as const };
+		}
 	} else {
 		await db
 			.delete(issueSupports)

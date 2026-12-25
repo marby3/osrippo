@@ -558,6 +558,7 @@ test('Issue #318：非表示の課題の題名は、課題を書いた本人と�
 	for (const user of [owner, solver, operator, chair]) put(user, 'solution_hidden', w.addSolution(issue, user));
 	const titles = async (user: string) => (await notificationPage(w.db, user, now, null, 1)).items.filter((i) => i.kind === 'issue_hidden' || i.kind === 'solution_hidden').map((i) => i.title);
 	const T = 'ひみつの題名';
+	expect(await titles(solver)).toEqual([T, T]);
 
 	for (const status of ['auto_hidden', 'hidden']) {
 		w.sqlite.prepare("UPDATE issues SET status = ?, status_actor = 'operator', status_changed_at = 1 WHERE id = ?").run(status, issue);
@@ -568,7 +569,7 @@ test('Issue #318：非表示の課題の題名は、課題を書いた本人と�
 	}
 	// リンク先は変わらない（課題のページが、非表示だと伝える）
 	expect((await notificationPage(w.db, solver, now, null, 1)).items.map((i) => i.href)).toContain(`/kadai/${issue}`);
-	for (const status of ['visible', 'restored', 'merged']) {
+	for (const status of ['restored', 'merged']) {
 		w.sqlite.prepare("UPDATE issues SET status = ?, status_actor = 'operator', status_changed_at = 1 WHERE id = ?").run(status, issue);
 		expect(await titles(solver), status).toEqual([T, T]);
 	}

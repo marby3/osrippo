@@ -45,8 +45,9 @@ export async function amendmentPostAction(event: RequestEvent) {
 	const user = event.locals.user;
 	if (!user) redirect(303, `/login?next=${encodeURIComponent(amendmentsPath(bill.id))}`);
 
-	const now = nowOf(event);
+	// 締切の判定に使う時刻は、中身を受け取り終えてから取る（下の受け付けも同じ）
 	const form = await event.request.formData();
+	const now = nowOf(event);
 	const body = String(form.get('body') ?? '');
 	const reasonRaw = String(form.get('reason') ?? '');
 	const articleRaw = String(form.get('article') ?? '');
@@ -112,8 +113,8 @@ export async function acceptAction(event: RequestEvent) {
 	const { db, bill } = await amendableBill(event);
 	const user = event.locals.user;
 	if (!user) redirect(303, `/login?next=${encodeURIComponent(amendmentsPath(bill.id))}`);
-	const now = nowOf(event);
 	const form = await event.request.formData();
+	const now = nowOf(event);
 	const id = parseIssueId(String(form.get('amendment') ?? ''));
 	const keep = { amendment: id };
 	const guard = await writeGuard(event, db, user, now, 'participate');
@@ -136,8 +137,8 @@ export async function amendmentSupportAction(event: RequestEvent) {
 	const { db, bill } = await amendableBill(event);
 	const user = event.locals.user;
 	if (!user) redirect(303, `/login?next=${encodeURIComponent(amendmentsPath(bill.id))}`);
-	const now = nowOf(event);
 	const form = await event.request.formData();
+	const now = nowOf(event);
 	const id = parseIssueId(String(form.get('amendment') ?? ''));
 	const keep = { amendment: id };
 	const guard = await writeGuard(event, db, user, now, form.get('op') === 'remove' ? 'settle' : 'participate');
@@ -171,8 +172,8 @@ export async function reportAmendmentAction(event: RequestEvent) {
 	const { db, bill } = await amendableBill(event);
 	const user = event.locals.user;
 	if (!user) redirect(303, `/login?next=${encodeURIComponent(amendmentsPath(bill.id))}`);
-	const now = nowOf(event);
 	const form = await event.request.formData();
+	const now = nowOf(event);
 	const field = (name: string) => (form.has(name) ? String(form.get(name)) : null);
 	const id = parseIssueId(field('amendment') ?? '');
 	const guard = await writeGuard(event, db, user, now, 'report');
@@ -195,8 +196,8 @@ export async function amendmentVoteAction(event: RequestEvent) {
 	const { db, bill } = await amendableBill(event);
 	const user = event.locals.user;
 	if (!user) redirect(303, `/login?next=${encodeURIComponent(amendmentsPath(bill.id))}`);
-	const now = nowOf(event);
 	const form = await event.request.formData();
+	const now = nowOf(event);
 	const id = parseIssueId(String(form.get('amendment') ?? ''));
 	const keep = { amendment: id };
 	const guard = await writeGuard(event, db, user, now, 'participate');
