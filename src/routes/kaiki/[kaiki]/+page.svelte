@@ -11,6 +11,8 @@
 	let { data }: PageProps = $props();
 	const t = ja.replay;
 	const name = $derived(ja.toukei.session(data.session));
+	/** 何もないときの文。結果を数え終わるまでは、「ありません」と言い切らない（Issue #311） */
+	const none = (text: string) => (data.counting ? ja.result.counting : text);
 	const keys = ['issues', 'bills', 'points', 'votes', 'ifWorld'] as const;
 </script>
 
@@ -41,19 +43,21 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="empty">{t.noIssues}</p>
+			<p class="empty">{none(t.noIssues)}</p>
 		{/if}
 	</section>
 
 	<section id="kaiki-bills" aria-labelledby="kaiki-bills-heading">
 		<h2 id="kaiki-bills-heading">{t.headings.bills}</h2>
 		{#if data.bills.length}
-			<p>{t.billsSummary(data.bills.length, data.amended)}</p>
+			<!-- 数え終わるまでは、そのときの本数を全体の本数のように出さない -->
+			{#if !data.counting}<p>{t.billsSummary(data.bills.length, data.amended)}</p>{/if}
 			<ul class="plain bills">
 				{#each data.bills as bill (bill.id)}<li><a href="/houan/{bill.id}">{bill.title}</a></li>{/each}
 			</ul>
+			{#if data.counting}<p class="empty">{ja.result.counting}</p>{/if}
 		{:else}
-			<p class="empty">{t.noBills}</p>
+			<p class="empty">{none(t.noBills)}</p>
 		{/if}
 	</section>
 
@@ -73,7 +77,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="empty">{t.noPoints}</p>
+			<p class="empty">{none(t.noPoints)}</p>
 		{/if}
 	</section>
 
@@ -98,9 +102,10 @@
 					</li>
 				{/each}
 			</ul>
+			{#if data.counting}<p class="empty">{ja.result.counting}</p>{/if}
 			<p class="note">{ja.result.notice}{t.stanceNote}</p>
 		{:else}
-			<p class="empty">{t.noBills}</p>
+			<p class="empty">{none(t.noBills)}</p>
 		{/if}
 	</section>
 
@@ -119,7 +124,7 @@
 					<p class="to-law"><a href="/if/hourei/{place.lawId}">{bill.places.length > 1 ? ja.ifLaw.toLawNamed(place.title) : ja.ifLaw.toLaw}</a></p>
 				{/each}
 			{:else}
-				<p class="empty">{t.noChanges}</p>
+				<p class="empty">{none(t.noChanges)}</p>
 			{/each}
 			{#if data.ifMore}<p class="note">{t.moreChanges(data.ifMore)}</p>{/if}
 		</div>

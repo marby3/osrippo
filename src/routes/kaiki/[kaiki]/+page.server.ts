@@ -13,9 +13,10 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
 	const db = drizzle(env.DB);
 	const now = nowOf(event);
-	const session = sessionFromKey(event.params.kaiki, sessionsAt(now).minutes);
+	const { minutes } = sessionsAt(now);
+	const session = sessionFromKey(event.params.kaiki, minutes);
 	if (!session || now < session.endsAt) error(404);
-	const [name, divided, replay] = await Promise.all([committeeNameOf(db, WHOLE_COMMITTEE), dividedCommittees(db), replayOf(db, session)]);
+	const [name, divided, replay] = await Promise.all([committeeNameOf(db, WHOLE_COMMITTEE), dividedCommittees(db), replayOf(db, session, minutes)]);
 	// すべての委員会の会期なので、2つ以上あるときは名前を出さない
 	return { session: session.key, committee: divided.length ? null : name, ...replay };
 };
