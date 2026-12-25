@@ -3,6 +3,7 @@ allowBuilds:
   esbuild: true
 engineStrict: true
 # 依存の取り込みの守り（Issue #317）
+# 急ぎの修正版が7日に満たないときは、minimumReleaseAgeExclude に「名前@版」で足す。trustPolicyExclude も同じ書き方
 minimumReleaseAge: 10080
 trustPolicy: no-downgrade
 blockExoticSubdeps: true

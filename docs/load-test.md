@@ -135,10 +135,10 @@ query ($accountTag: string!, $start: Time!, $end: Time!) {
 
 ```sh
 read -rs CF_API_TOKEN && export CF_API_TOKEN
-printf 'Authorization: Bearer %s\n' "$CF_API_TOKEN" | curl <以下の curl の引数>
+printf 'Authorization: Bearer %s\n' "$CF_API_TOKEN" | curl --header @- <引数>
 ```
 
-- 上の `curl ... --header @- ...` は、2行目の `curl` のあとに続けて書く（`printf` の出力がヘッダーになる）
+- 以下の curl の例は、どれも頭に `printf ... |` を付けてある（`printf` の出力が `--header @-` でヘッダーになる）
 - PowerShell では `$env:CF_API_TOKEN = Read-Host -MaskInput` で入れ、`"Authorization: Bearer $env:CF_API_TOKEN" | curl.exe <以下の引数>`
 - 終わったら `unset CF_API_TOKEN`（PowerShell は `Remove-Item Env:CF_API_TOKEN`）
 
@@ -167,11 +167,11 @@ printf 'Authorization: Bearer %s\n' "$CF_API_TOKEN" | curl <以下の curl の�
    ```
 
    ```sh
-   curl https://api.cloudflare.com/client/v4/analytics/sql --header @- --header "Content-Type: application/json" --data "@rows.json"
+   printf 'Authorization: Bearer %s\n' "$CF_API_TOKEN" | curl https://api.cloudflare.com/client/v4/analytics/sql --header @- --header "Content-Type: application/json" --data "@rows.json"
    ```
 
    - PowerShell では `curl` が別のコマンドを指すことがあるので `curl.exe` と書く
-   - 答えの `data[0]` に `rowsRead`・`rowsWritten`・`queries` が入る。項目名が違うと断られたら、`curl --get https://api.cloudflare.com/client/v4/analytics/sql/introspection --header @- --data-urlencode "account_tag=<アカウントID>" --data-urlencode "dataset_name=events.d1Queries" --data-urlencode "include_columns=true"` で列の名前を確かめる
+   - 答えの `data[0]` に `rowsRead`・`rowsWritten`・`queries` が入る。項目名が違うと断られたら、`printf 'Authorization: Bearer %s\n' "$CF_API_TOKEN" | curl --get https://api.cloudflare.com/client/v4/analytics/sql/introspection --header @- --data-urlencode "account_tag=<アカウントID>" --data-urlencode "dataset_name=events.d1Queries" --data-urlencode "include_columns=true"` で列の名前を確かめる
    - SQL API が使えないときは、GraphQL（`https://api.cloudflare.com/client/v4/graphql`。上の CPU の確かめと同じ呼び方）の `d1AnalyticsAdaptiveGroups`（`sum { rowsRead rowsWritten readQueries }`、`databaseId` で絞る）を集める（時刻の絞り方の項目名は GraphQL の introspection で確かめる）
 
 3. 1回あたりの読んだ行数 = 読んだ行数 ÷ 読んだ回数。下の表に入れる
