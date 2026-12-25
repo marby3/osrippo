@@ -14,6 +14,14 @@
 	// 送ったあとに断られても、書いたものを残す
 	// svelte-ignore state_referenced_locally
 	let kind = $state<string>(failure?.values.kind ?? data.kind ?? '');
+	// value={…} だと、画面の準備が終わる前に書いた文が、準備のときに消える（Issue #308）。
+	// textarea の defaultValue はサーバーの描画に出ないので、bind で受ける
+	// svelte-ignore state_referenced_locally
+	let email = $state(failure?.values.email ?? '');
+	// svelte-ignore state_referenced_locally
+	let target = $state(failure?.values.target ?? '');
+	// svelte-ignore state_referenced_locally
+	let body = $state(failure?.values.body ?? '');
 	let token = $state('');
 	let turnstile = $state<Turnstile>();
 </script>
@@ -32,8 +40,10 @@
 		<form
 			method="post"
 			use:enhance={() =>
-				async ({ update }) => {
+				async ({ result, update }) => {
 					await update({ reset: false });
+					// 受け付けたら空にする。同じ画面をもう一度開いたときに、送ったものを残さない
+					if (result.type === 'success') email = target = body = '';
 					// 断られたときも、トークンはサーバーで使い終わっている
 					turnstile?.reset();
 				}}
@@ -52,16 +62,16 @@
 			{/if}
 
 			<label for="email">{ja.contact.email}</label>
-			<input id="email" name="email" type="email" value={failure?.values.email ?? ''} required maxlength={CONTACT_MAX.email} autocomplete="email" aria-invalid={errors.email ? 'true' : undefined} aria-describedby={errors.email ? 'email-error' : undefined} />
+			<input id="email" name="email" type="email" bind:value={email} required maxlength={CONTACT_MAX.email} autocomplete="email" aria-invalid={errors.email ? 'true' : undefined} aria-describedby={errors.email ? 'email-error' : undefined} />
 			{#if errors.email}<p id="email-error" class="error">{errorText('email')}</p>{/if}
 
 			<label for="target">{ja.contact.target}</label>
-			<input id="target" name="target" value={failure?.values.target ?? ''} required={kind === 'sakujo'} maxlength={CONTACT_MAX.target} aria-invalid={errors.target ? 'true' : undefined} aria-describedby={errors.target ? 'target-help target-error' : 'target-help'} />
+			<input id="target" name="target" bind:value={target} required={kind === 'sakujo'} maxlength={CONTACT_MAX.target} aria-invalid={errors.target ? 'true' : undefined} aria-describedby={errors.target ? 'target-help target-error' : 'target-help'} />
 			<p id="target-help" class="help">{ja.contact.targetHelp}</p>
 			{#if errors.target}<p id="target-error" class="error">{errorText('target')}</p>{/if}
 
 			<label for="body">{ja.contact.body}</label>
-			<textarea id="body" name="body" value={failure?.values.body ?? ''} required maxlength={CONTACT_MAX.body} rows="8" aria-invalid={errors.body ? 'true' : undefined} aria-describedby={errors.body ? 'body-error' : undefined}></textarea>
+			<textarea id="body" name="body" bind:value={body} required maxlength={CONTACT_MAX.body} rows="8" aria-invalid={errors.body ? 'true' : undefined} aria-describedby={errors.body ? 'body-error' : undefined}></textarea>
 			{#if errors.body}<p id="body-error" class="error">{errorText('body')}</p>{/if}
 
 			<Turnstile siteKey={data.siteKey} bind:token bind:this={turnstile} />
