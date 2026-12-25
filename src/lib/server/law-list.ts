@@ -108,8 +108,9 @@ export async function lawCategories(db: Db) {
 
 /** その欄に言葉が入っている。LIKE は使わない：D1 では言葉が50バイト（日本語で16文字）までで、長い法律名を貼るとエラーになる */
 const contains = (column: SQL | SQLiteColumn, word: string) => sql`instr(lower(${column}), ${word}) > 0`;
-/** 法令名から、探す言葉で落としている記号（domain/search.ts の normalizeText）のうち、法令名に出るものを落とす */
-const plainTitle = ['、', '・', '（', '）'].reduce<SQL>((column, mark) => sql`replace(${column}, ${sql.raw(`'${mark}'`)}, '')`, sql`${readableLaws.title}`);
+/** 法令名を、探す言葉（domain/search.ts の normalizeText）とそろえる。法令名に出る記号を落とし、全角の英字（「Ｂ型肝炎」）を半角にする */
+const TITLE_CHARS: [string, string][] = [...['、', '・', '（', '）'].map((c): [string, string] => [c, '']), ...[...'abcdefghijklmnopqrstuvwxyz'].map((c): [string, string] => [String.fromCharCode(c.charCodeAt(0) - 0x61 + 0xff21), c])];
+const plainTitle = TITLE_CHARS.reduce<SQL>((column, [from, to]) => sql`replace(${column}, ${sql.raw(`'${from}'`)}, ${sql.raw(`'${to}'`)})`, sql`${readableLaws.title}`);
 
 /** 法令名・読み・略称・法令番号のどれかに、言葉が入っている（言葉はそろえたあとのもの） */
 function nameMatches(w: Word): SQL {
