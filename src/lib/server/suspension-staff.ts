@@ -137,9 +137,9 @@ export async function liftSuspension(db: Db, id: number, staff: Operator, note: 
 	return true;
 }
 
-/** 止めているアカウントの一覧。人の名前の一覧にはしない（もとの投稿から見る） */
-export const activeSuspensionList = (db: Db, now: number) =>
-	db
+/** 止めているアカウントの一覧。人の名前の一覧にはしない（もとの投稿から見る）。open は、もとの投稿からいまも開けるか */
+export async function activeSuspensionList(db: Db, now: number) {
+	const rows = await db
 		.select({
 			id: suspensions.id,
 			reason: suspensions.reason,
@@ -154,6 +154,8 @@ export const activeSuspensionList = (db: Db, now: number) =>
 		.from(suspensions)
 		.where(suspensionActive(now))
 		.orderBy(desc(suspensions.id));
+	return Promise.all(rows.map(async (r) => ({ ...r, open: await reportedOrHidden(db, r.sourceKind, r.sourceId) })));
+}
 
 /** 公開の記録（/unei）：終わった会期ごとの、止めた件数と解除した件数だけ。新しい順。件数のない会期は出さない */
 export async function suspensionCounts(db: Db, now: number, minutes: number | null): Promise<{ session: string; suspended: number; lifted: number }[]> {

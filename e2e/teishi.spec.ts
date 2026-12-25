@@ -191,6 +191,7 @@ test('信頼の境界：運営のほかは開けず、送っても 404。形の�
 	for (const form of wrong) expect((await post(op.page, teishi(id), { ...good, ...form })).status(), JSON.stringify(form).slice(0, 40)).toBe(400);
 
 	const own = await postIssue(op.page, { title: `運営の課題 ${s.label}` });
+	expect((await reportRequest(bad.page, own, { reason: 'spam' })).status()).toBe(200);
 	expect((await post(op.page, teishi(own), good)).status()).toBe(404);
 	const mods = await postIssue(mod.page, { title: `運営協力者の課題 ${s.label}` });
 	expect((await reportRequest(bad.page, mods, { reason: 'spam' })).status()).toBe(200);

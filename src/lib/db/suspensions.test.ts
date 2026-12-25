@@ -216,6 +216,16 @@ test('Issue #320：非表示になっている投稿は、通報がなくても�
 	}
 });
 
+test('Issue #320：止めているアカウントの一覧は、もとの投稿から開けるかを渡す（戻した投稿は開けないので、リンクにしない）', async () => {
+	const id = plainIssue();
+	const set = (status: string) => run("UPDATE issues SET status = ?, status_actor = 'operator', status_changed_at = 1 WHERE id = ?", status, id);
+	set('hidden');
+	expect(await suspend(db, OP, 'issue', id, value(), NOW)).toMatchObject({ ok: true });
+	expect((await activeSuspensionList(db, NOW)).map((s) => s.open)).toEqual([true]);
+	set('restored');
+	expect((await activeSuspensionList(db, NOW)).map((s) => s.open)).toEqual([false]);
+});
+
 describe('採決', () => {
 	const setup = () => {
 		const bills = [bill(), bill(), bill(), bill()];

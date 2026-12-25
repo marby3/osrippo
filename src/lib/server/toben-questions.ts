@@ -197,6 +197,7 @@ const authorOf = (kind: TobenTarget, id: number) => (kind === 'question' ? sql`S
 
 /** 対象の書いた人・状態・回の番号。なければ null */
 async function targetRow(db: Db, kind: TobenTarget, id: number) {
+	// askedBy は質問した人（質問では、書いた人と同じ）
 	if (kind === 'question') {
 		const [row] = await db.select({ userId: tobenQuestions.userId, status: tobenQuestions.moderationStatus, eventId: tobenQuestions.eventId, askedBy: tobenQuestions.userId }).from(tobenQuestions).where(eq(tobenQuestions.id, id));
 		return row ?? null;

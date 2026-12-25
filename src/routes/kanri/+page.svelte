@@ -441,7 +441,7 @@
 				{#if data.suspensions.length === 0}<p>{ja.suspension.staff.listEmpty}</p>{/if}
 				{#each data.suspensions as row (row.id)}
 					<article>
-						<h4><a href="/kanri/teishi?kind={row.sourceKind}&id={row.sourceId}">{ja.suspension.staff.sources[row.sourceKind]} #{row.sourceId}</a></h4>
+						<h4>{#if row.open}<a href="/kanri/teishi?kind={row.sourceKind}&id={row.sourceId}">{ja.suspension.staff.sources[row.sourceKind]} #{row.sourceId}</a>{:else}{ja.suspension.staff.sources[row.sourceKind]} #{row.sourceId}{/if}</h4>
 						<p class="status">{ja.suspension.cases[row.reason]} {ja.suspension.days(row.days)}</p>
 						<p>{ja.suspension.staff.until(jaDateTimeFull(row.until))}</p>
 						<p class="body">{ja.suspension.staff.noteOf(row.note)}</p>
