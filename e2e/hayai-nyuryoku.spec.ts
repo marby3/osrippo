@@ -18,13 +18,13 @@ function setup(browser: Browser, w: string, group: number) {
 	const month = `${3050 + group * 2 + (w === 'sp' ? 0 : 1)}-05`;
 	const label = `h${group}${w}${Date.now() % 1e8}`;
 	let seq = 0;
-	/** 5月の day 日の人 */
-	const person = async (day: number, role?: 'operator'): Promise<User> => {
+	/** 5月の day 日の人。null は本当の時刻（問い合わせは、送るたびに1日より前の記録を消すので、先の年で送るとほかのテストの上限の数えが消える） */
+	const person = async (day: number | null, role?: 'operator'): Promise<User> => {
 		const ip = `10.${w === 'sp' ? 194 : 195}.${group}.${++seq}`;
-		const now = `${month}-${String(day).padStart(2, '0')}T09:00:00+09:00`;
+		const now: Record<string, string> = day === null ? {} : { 'x-test-now': `${month}-${String(day).padStart(2, '0')}T09:00:00+09:00` };
 		const u = await newUser(browser, { name: `u${seq}-${label}`, ip, days: 40, role });
 		contexts.push(u.context);
-		const send = (headers: Record<string, string>) => u.context.setExtraHTTPHeaders({ 'x-test-ip': ip, 'x-test-now': now, ...headers });
+		const send = (headers: Record<string, string>) => u.context.setExtraHTTPHeaders({ 'x-test-ip': ip, ...now, ...headers });
 		await send({});
 		return { page: u.page, send };
 	};
@@ -79,7 +79,7 @@ async function keptOnServer(page: Page, url: string, form: Fields, fields: Field
 }
 
 test('#308 基準1：お問い合わせで、準備の前に入れたメールアドレス・対象・本文が、準備のあとも残る', async ({ browser }, info) => {
-	const u = await setup(browser, info.project.name, 0).person(5);
+	const u = await setup(browser, info.project.name, 0).person(null);
 	await keptThroughHydration(u.page, '/toiawase', TOIAWASE);
 });
 
@@ -92,8 +92,7 @@ test('#308 基準2：質疑の論点の見出しと、アカウントを止め�
 
 test('#308 基準3：3つの画面とも、送信を断られても書いたものが残る（スクリプトのあるとき・ないとき）', async ({ browser }, info) => {
 	const s = setup(browser, info.project.name, 2);
-	const { page, send } = await s.person(16, 'operator');
-	const open = async (url: string, headers: Record<string, string>, fields: Fields) => {
+	const open = async ({ page, send }: User, url: string, headers: Record<string, string>, fields: Fields) => {
 		await send({});
 		await page.goto(url);
 		await hydrated(page);
@@ -104,16 +103,20 @@ test('#308 基準3：3つの画面とも、送信を断られても書いたも�
 	const abroad = { 'x-test-country': 'US' };
 
 	await test.step('お問い合わせ', async () => {
-		await open('/toiawase', { 'x-test-mail': 'fail' }, TOIAWASE);
+		const guest = await s.person(null);
+		const { page } = guest;
+		await open(guest, '/toiawase', { 'x-test-mail': 'fail' }, TOIAWASE);
 		await page.getByRole('radio', { name: '削除依頼' }).check();
 		await page.getByRole('button', { name: '送る' }).click();
 		await expect(page.getByRole('alert')).toBeVisible();
 		await expectKept(page, TOIAWASE);
 		await keptOnServer(page, '/toiawase', { kind: 'sakujo', ...TOIAWASE, 'cf-turnstile-response': 'test-pass' }, TOIAWASE);
 	});
+	const op = await s.person(16, 'operator');
+	const { page, send } = op;
 	await test.step('論点の見出し', async () => {
 		const url = await s.shitsugi();
-		await open(url, abroad, RONTEN);
+		await open(op, url, abroad, RONTEN);
 		await page.getByRole('button', { name: '論点を立てる' }).click();
 		await expect(page.getByRole('alert')).toBeVisible();
 		await expectKept(page, RONTEN);
@@ -126,11 +129,24 @@ test('#308 基準3：3つの画面とも、送信を断られても書いたも�
 	});
 	await test.step('停止のメモ', async () => {
 		const url = await s.teishi();
-		await open(url, abroad, TEISHI);
+		await open(op, url, abroad, TEISHI);
 		await page.getByLabel('事例').selectOption('spam');
 		await page.getByRole('button', { name: 'アカウントを止める' }).click();
 		await expect(page.getByRole('alert')).toBeVisible();
 		await expectKept(page, TEISHI);
 		await keptOnServer(page, url, { reason: 'spam', days: '1', ...TEISHI }, TEISHI);
 	});
+});
+
+test('#308：お問い合わせを送ったあと、同じ画面をもう一度開くと、前に書いたものは残っていない', async ({ browser }, info) => {
+	const { page } = await setup(browser, info.project.name, 3).person(null);
+	await page.goto('/toiawase');
+	await hydrated(page);
+	await fill(page, TOIAWASE);
+	await page.getByRole('radio', { name: '削除依頼' }).check();
+	await page.getByRole('button', { name: '送る' }).click();
+	await expect(page.getByRole('status')).toContainText('受け付けました');
+	await page.getByRole('contentinfo').getByRole('link', { name: 'お問い合わせ・削除依頼' }).click();
+	await expect(page.locator('#email')).toBeVisible();
+	await expectKept(page, { email: '', target: '', body: '' });
 });

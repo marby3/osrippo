@@ -40,8 +40,10 @@
 		<form
 			method="post"
 			use:enhance={() =>
-				async ({ update }) => {
+				async ({ result, update }) => {
 					await update({ reset: false });
+					// 受け付けたら空にする。同じ画面をもう一度開いたときに、送ったものを残さない
+					if (result.type === 'success') email = target = body = '';
 					// 断られたときも、トークンはサーバーで使い終わっている
 					turnstile?.reset();
 				}}
