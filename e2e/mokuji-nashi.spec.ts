@@ -64,7 +64,7 @@ test('#303 基準2：IF法律は、目次がなければ、条文が本文の幅
 });
 
 test('#303 基準3：目次がある法律は、読める法律もIF法律も、目次が左の欄、条文が右の欄に出る', async ({ page }) => {
-	for (const [path, width] of [[KENPO, 13], [`/if${SHOHISHA}`, 15]] as const) {
+	for (const [path, width] of [[KENPO, 13], [`/if${SHOHISHA}`, 13]] as const) {
 		await page.goto(path);
 		await hydrated(page);
 		const left = await box(page, 'toc');

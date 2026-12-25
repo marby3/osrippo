@@ -9,7 +9,6 @@ const sp = (name: string) => name === 'sp';
 type Box = { x: number; y: number; width: number; height: number };
 const box = async (target: Locator): Promise<Box> => (await target.boundingBox())!;
 const hydrated = (page: Page) => page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
-const switcher = (page: Page) => page.getByRole('navigation', { name: '現実の法律とIF法律' });
 const toc = (page: Page) => page.getByRole('navigation', { name: '目次', exact: true });
 /** CSS 変数を色の値（rgb）にする */
 const color = (page: Page, name: string) =>
@@ -22,39 +21,7 @@ const color = (page: Page, name: string) =>
 		return value;
 	}, name);
 
-test('基準1：PC は切り替えを法令名の行の右に置き、スマホは法令名の上に横いっぱい', async ({ page }, info) => {
-	for (const path of [REAL, IF]) {
-		await page.goto(path);
-		const h1 = await box(page.getByRole('heading', { level: 1 }));
-		const s = await box(switcher(page));
-		if (sp(info.project.name)) {
-			expect(s.y + s.height, path).toBeLessThanOrEqual(h1.y);
-			expect(Math.round(s.width), path).toBe(page.viewportSize()!.width - 32);
-		} else {
-			expect(s.x, path).toBeGreaterThan(h1.x + h1.width);
-			// 法令名の行と高さが重なる
-			expect(s.y, path).toBeLessThan(h1.y + h1.height);
-			expect(s.y + s.height, path).toBeGreaterThan(h1.y);
-			const mine = await box(page.getByRole('banner').getByRole('link', { name: 'わたしの記録', exact: true }));
-			expect(Math.abs(s.x + s.width - (mine.x + mine.width)), path).toBeLessThanOrEqual(1);
-		}
-	}
-});
-
-test('基準2：IF世界を開いているときは「IF世界の法律」を紫の塗りに白い文字、「現実の法律」を白地に灰色の枠', async ({ page }) => {
-	await page.goto(IF);
-	const ifLink = switcher(page).getByRole('link', { name: 'IF法律' });
-	const real = switcher(page).getByRole('link', { name: '現実の法律' });
-	await expect(ifLink).toHaveAttribute('aria-current', 'page');
-	await expect(ifLink).toHaveCSS('background-color', await color(page, '--color-if'));
-	await expect(ifLink).toHaveCSS('color', await color(page, '--color-bg'));
-	await expect(real).toHaveCSS('background-color', await color(page, '--color-bg'));
-	await expect(real).toHaveCSS('border-top-color', await color(page, '--color-input-border'));
-	// 現実の法律を開いているときはいまのまま
-	await page.goto(REAL);
-	await expect(switcher(page).getByRole('link', { name: 'IF法律' })).toHaveCSS('background-color', await color(page, '--color-if-bg'));
-	await expect(switcher(page).getByRole('link', { name: '現実の法律' })).toHaveCSS('border-top-color', await color(page, '--color-base'));
-});
+// 切り替えの置き場所と色（基準1・2）は、3つのタブに変わった（Issue #310。e2e/hourei-tabu.spec.ts）
 
 test('基準3：IF世界の目次は、スマホは「目次から探す」で開き、PC は現実の法律と同じ見た目', async ({ page }, info) => {
 	const name = '第三章　連鎖販売取引';

@@ -393,7 +393,8 @@ export const ja = {
 		/** パンくずの後ろ（そのページの名前）。中身が題名のページは題名を出す */
 		pages: {
 			issue: '課題の詳細',
-			ifLaw: (title: string) => `${title}（IF法律）`
+			ifLaw: (title: string) => `${title}（IF法律）`,
+			compare: (title: string) => `${title}（改正で変わったところ）`
 		}
 	},
 	/** 法律の一覧と検索（/hourei、Issue #163。SpLaws・PcLaws） */
@@ -440,7 +441,7 @@ export const ja = {
 	},
 	law: {
 		pageTitle: (title: string) => `${title}｜オープンソース立法府`,
-		meta: (lawNum: string, asOf: string) => `${lawNum} ・ ${jaDate(asOf)}施行の版`,
+		asOf: (date: string) => `${jaDate(date)}施行の版`,
 		// 1年未満は年数を出さない（2026-11-02 決定）
 		amended: (date: string, years: number) =>
 			years < 1 ? `${jaMonth(date)}に改正` : `${jaMonth(date)}に改正・${years}年変わっていない`,
@@ -453,6 +454,8 @@ export const ja = {
 		scheduled: '施行予定',
 		beforeBaseline: '2017年4月より前の改正は準備中',
 		compareLink: '改正で変わったところ',
+		/** スマホのタブ。幅が足りないので短くする */
+		compareShort: '改正の変更点',
 		toc: '目次',
 		openToc: '目次から探す',
 		band: (titles: string[]) => titles.join('／'),
@@ -1084,7 +1087,8 @@ export const ja = {
 		fictional: '架空の法令',
 		real: '現実の法律',
 		ifWorld: 'IF法律',
-		switchLabel: '現実の法律とIF法律',
+		/** 同じ法律の3つの見方のタブ（Issue #310） */
+		switchLabel: 'この法律の見方',
 		changedBy: 'IF法律で変わりました：',
 		enactedBy: 'IF法律として新しくできました：',
 		repealedBy: 'IF法律では廃止されました：',
@@ -2560,7 +2564,6 @@ export const ja = {
 	},
 	compare: {
 		pageTitle: (title: string) => `${title}の改正で変わったところ｜オープンソース立法府`,
-		heading: '改正で変わったところ',
 		/** 選ぶ欄は改正法の1つだけ。直前の版と比べる（Issue #191） */
 		amendment: '改正法',
 		submit: '見る',

@@ -99,9 +99,9 @@ test('その法令にない版や一番古い版を指定すると 404。古い 
 
 test('法令ページから「改正で変わったところ」へ行ける', async ({ page }) => {
 	await page.goto('/hourei/412AC0000000061');
-	await page.getByRole('link', { name: '改正で変わったところ' }).click();
+	await page.getByRole('navigation', { name: 'この法律の見方' }).getByRole('link', { name: /^改正(で変わったところ|の変更点)$/ }).click();
 	await expect(page).toHaveURL(/\/hourei\/412AC0000000061\/hikaku/);
-	await expect(page.getByRole('heading', { level: 1, name: '改正で変わったところ' })).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1, name: '消費者契約法' })).toBeVisible();
 });
 
 test('ページのスクリプトが動き出す前に選んだ改正法が、消えずに見られる（Issue #17）', async ({ page }) => {

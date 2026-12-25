@@ -1,13 +1,10 @@
 <script lang="ts">
 	// IF世界の法令ページ（SpLaw・PcLaw）。全ページにヘッダーの印と「架空の法令」、noindex。
 	// 改正履歴、変わった記録、2時点の比較は出さない（docs/spec/72.md の G）
-	import Crumbs from '#lib/components/Crumbs.svelte';
-	import DisplaySettings from '#lib/components/DisplaySettings.svelte';
 	import LawParagraphs from '#lib/components/LawParagraphs.svelte';
 	import LazyArticles from '#lib/components/LazyArticles.svelte';
 	import LawScope from '#lib/components/LawScope.svelte';
-	import LawTitle from '#lib/components/LawTitle.svelte';
-	import LawSwitch from '#lib/components/LawSwitch.svelte';
+	import LawHead from '#lib/components/LawHead.svelte';
 	import LawToc from '#lib/components/LawToc.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import type { PageProps } from './$types';
@@ -21,25 +18,14 @@
 </svelte:head>
 
 <main class="frame">
-	<Crumbs current={ja.menu.pages.ifLaw(data.law.title)} />
-	<!-- 切り替えは、スマホは法令名の上、PC は法令名の行の右（SpLaw・PcLaw、Issue #124） -->
-	<div class="law-top">
-		{#if data.real}<LawSwitch lawId={data.law.id} current="if" />{/if}
-		<header>
-			<p class="fictional">{ja.ifLaw.fictional}</p>
-			<!-- 法令名の行の右に「表示の設定」（SpLaw・PcLaw、Issue #129） -->
-			<div class="title-row">
-				<h1><LawTitle title={data.law.title} kana={data.law.titleKana} /></h1>
-				<DisplaySettings />
-			</div>
-			{#if data.law.lawNum}<p class="sub">{data.law.lawNum}</p>{/if}
-			<!-- あらましと疑問は現実の条文の説明なので、ここには出さない（Issue #256） -->
-			{#if data.hasGuide}<p class="sub">{ja.lawGuide.ifNote}</p>{/if}
-			{#if data.repealedBy}<p class="notice">{ja.ifLaw.repealedBy}<a href="/houan/{data.repealedBy.id}">{data.repealedBy.title}</a></p>{/if}
-			{#if data.enactedBy}<p class="notice">{ja.ifLaw.enactedBy}<a href="/houan/{data.enactedBy.id}">{data.enactedBy.title}</a></p>{/if}
-			{#if data.real}<p class="torikomi"><a href="/if/hourei/{data.law.id}/torikomi">{ja.torikomi.heading}</a></p>{/if}
-			{#if data.real}<LawScope lawId={data.law.id} count={data.articles.length} world="if" />{/if}
-		</header>
+	<LawHead law={data.law} current="if" tabs={data.real} />
+	<div class="notes">
+		<!-- あらましと疑問は現実の条文の説明なので、ここには出さない（Issue #256） -->
+		{#if data.hasGuide}<p class="sub">{ja.lawGuide.ifNote}</p>{/if}
+		{#if data.repealedBy}<p class="notice">{ja.ifLaw.repealedBy}<a href="/houan/{data.repealedBy.id}">{data.repealedBy.title}</a></p>{/if}
+		{#if data.enactedBy}<p class="notice">{ja.ifLaw.enactedBy}<a href="/houan/{data.enactedBy.id}">{data.enactedBy.title}</a></p>{/if}
+		{#if data.real}<p class="torikomi"><a href="/if/hourei/{data.law.id}/torikomi">{ja.torikomi.heading}</a></p>{/if}
+		{#if data.real}<LawScope lawId={data.law.id} count={data.articles.length} world="if" />{/if}
 	</div>
 
 	<div class="layout" class:with-toc={data.toc.length > 0}>
@@ -64,37 +50,8 @@
 </main>
 
 <style>
-	.title-row {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 1rem;
-	}
-
-	/* 長い読み仮名があっても縮める（縮まないと、「表示の設定」が右にはみ出す） */
-	.title-row h1 {
-		min-width: 0;
-	}
-
 	main {
 		padding: 1rem;
-	}
-
-	.fictional {
-		display: inline-block;
-		margin: 0;
-		padding: 0 0.5rem;
-		border: 1px solid var(--color-if);
-		border-radius: var(--radius-s);
-		color: var(--color-if);
-		font-size: var(--font-size-sub);
-		font-weight: bold;
-	}
-
-	h1 {
-		margin: 0.5rem 0 0;
-		font-size: var(--font-size-page-title);
-		overflow-wrap: anywhere;
 	}
 
 	.sub {
@@ -168,37 +125,11 @@
 	}
 
 	@media (min-width: 64rem) {
-		/* 切り替えは法令名の行の右 */
-		.law-top {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto;
-			column-gap: 2rem;
-			align-items: start;
-		}
-
-		/* 「架空の法令」の札の下の法令名の行にそろえるため、header の中身を表の行として並べる */
-		header {
-			display: contents;
-		}
-
-		/* 中には別の部品（LawScope）もある */
-		header > :global(*) {
-			grid-column: 1;
-		}
-
-		.fictional {
-			justify-self: start;
-		}
-
-		.law-top > :global(nav) {
-			grid-area: 2 / 2;
-			align-self: center;
-		}
-
 		/* 目次のない法律は、条文が目次の細い欄に入らないよう、欄を分けない（Issue #303） */
 		.layout.with-toc {
 			display: grid;
-			grid-template-columns: 15rem minmax(0, 1fr);
+			/* 目次の幅は現実の法律と同じ（Issue #310） */
+			grid-template-columns: 13rem minmax(0, 1fr);
 			gap: 2.5rem;
 			margin-top: 1rem;
 		}
