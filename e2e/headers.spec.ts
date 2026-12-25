@@ -84,7 +84,7 @@ test('#329 基準1：ページの nonce は開くたびに変わり、ページ�
 		const res = await request.get(path);
 		const nonce = nonceOf(res);
 		expect(nonce, path).toBeTruthy();
-		const scripts = (await res.text()).match(/<script\b[^>]*>/g) ?? [];
+		const scripts = (await res.text()).match(/<script\b[^>]*>/gi) ?? [];
 		expect(scripts.length, path).toBeGreaterThan(0);
 		for (const tag of scripts) expect(tag, path).toContain(`nonce="${nonce}"`);
 		nonces.push(nonce);
