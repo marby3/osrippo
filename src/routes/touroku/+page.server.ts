@@ -6,7 +6,7 @@ import { ja } from '#lib/copy/ja.ts';
 import { AGREEMENT_VERSION, isCurrentAgreement, readAgreement } from '#lib/domain/agreement.ts';
 import { openProviders, parseProvider, safeNext, signupClosed } from '#lib/domain/auth.ts';
 import { isInviteCode, normalizeInviteCode } from '#lib/domain/invites.ts';
-import { AGREEMENT_COOKIE, INVITE_COOKIE } from '#lib/server/auth.ts';
+import { AGREEMENT_COOKIE, INVITE_COOKIE, LAST_LOGIN_COOKIE } from '#lib/server/auth.ts';
 import { inviteRequired } from '#lib/server/invites.ts';
 import { forgetSignup, goToProvider, refuseSender, signInPath } from '#lib/server/sign-in.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -30,6 +30,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies, setHeaders })
 	forgetSignup(cookies);
 	const { next, provider } = startOf(url);
 	const closed = signupClosed(env.SIGNUP_CLOSED);
+	const last = parseProvider(cookies.get(LAST_LOGIN_COOKIE) ?? null, openProviders(env));
 	const needsInvite = !closed && (await inviteRequired(drizzle(env.DB)));
 	setHeaders({ 'cache-control': 'private, no-store' });
 	return {
@@ -43,6 +44,8 @@ export const load: PageServerLoad = async ({ locals, url, cookies, setHeaders })
 		inviteRequired: needsInvite,
 		/** 新しい登録を止めているか。登録の操作を出さない（docs/spec/230.md の4） */
 		signupClosed: closed,
+		/** このブラウザで前回使った提供元が、いまの提供元と違うとき（docs/spec/339.md） */
+		last: last === provider ? null : last,
 		siteKey: env.TURNSTILE_SITE_KEY
 	};
 };

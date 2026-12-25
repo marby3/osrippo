@@ -149,7 +149,7 @@ test('#230 基準3：LINE を隠し、登録を止めたサーバーでは、LIN
 	await expect(main).toContainText('いま、新しい登録を止めています。');
 	await expect(main.getByRole('button')).toHaveCount(0);
 	await expect(main.getByRole('textbox')).toHaveCount(0);
-	const sent = await page.request.post('/touroku?p=google', { form: { agree: 'beta-5', records: 'beta-5', invite: 'ABCDEFGHJKLM', 'cf-turnstile-response': 'test-pass' }, headers: { origin, accept: 'text/html' }, maxRedirects: 0 });
+	const sent = await page.request.post('/touroku?p=google', { form: { agree: 'beta-6', records: 'beta-6', invite: 'ABCDEFGHJKLM', 'cf-turnstile-response': 'test-pass' }, headers: { origin, accept: 'text/html' }, maxRedirects: 0 });
 	expect(sent.status()).toBe(403);
 	// LINE を隠しているので、LINE の登録の画面はない
 	await page.goto('/touroku?p=line');

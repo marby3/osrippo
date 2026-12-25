@@ -35,6 +35,13 @@
 		{:else}
 			<p><Sentences text={t.notYet(data.provider) + t.how(data.inviteRequired)} /></p>
 		{/if}
+		<!-- 前回と違う方法で来たとき、別のアカウントを作る前に知らせる（Issue #339） -->
+		{#if data.last}
+			<div class="last">
+				<p><Sentences text={t.lastUsed(data.last, data.signupClosed)} /></p>
+				<a href="/login{query && `?${query}`}">{t.backToLast(data.last)}</a>
+			</div>
+		{/if}
 	</div>
 	<div class="act">
 		<!-- 登録を止めているあいだは、登録の操作を出さない（送られて断った文は、上の知らせと同じなので出さない） -->
@@ -98,6 +105,13 @@
 		align-content: start;
 	}
 
+	.last {
+		padding: 0.75rem 1rem 0.25rem;
+		border: 1px solid var(--color-caution);
+		border-radius: var(--radius-m);
+		background: var(--color-caution-bg);
+	}
+
 	.field {
 		display: grid;
 		gap: 0.25rem;
@@ -128,6 +142,7 @@
 	}
 
 	.sub,
+	.last a,
 	.read a {
 		display: inline-flex;
 		align-items: center;

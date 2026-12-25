@@ -37,6 +37,9 @@ export type AuthEnv = {
 	SIGNUP_CLOSED?: string;
 };
 
+/** 前回使ったログイン方法の Cookie の名前（docs/spec/339.md）。値は提供元の名前だけ。画面に印を付けるためで、認証には使わない */
+export const LAST_LOGIN_COOKIE = 'last_login';
+
 /** 招待コードの Cookie の名前（ログインの画面で入れ、登録の hook で読む。設計書 docs/spec/199.md 決めたこと2・3） */
 export const INVITE_COOKIE = 'invite';
 
@@ -237,7 +240,10 @@ export function authOptions(env: AuthEnv) {
 					// 登録のある人が /touroku から入ったときも、入れたコードと同意を残さない（docs/spec/275.md 決めたこと4）
 					after: async (_, ctx) => {
 						const event = currentEvent();
-						if (event) for (const name of [INVITE_COOKIE, AGREEMENT_COOKIE]) if (event.cookies.get(name) !== undefined) clearCookie(event, ctx, name);
+						if (!event) return;
+						for (const name of [INVITE_COOKIE, AGREEMENT_COOKIE]) if (event.cookies.get(name) !== undefined) clearCookie(event, ctx, name);
+						const provider = PROVIDERS.find((p) => event.url.pathname === callbackPath(p));
+						if (provider) ctx?.setCookie(LAST_LOGIN_COOKIE, provider, { path: '/', maxAge: 31_536_000, httpOnly: true, secure: true, sameSite: 'lax' });
 					}
 				}
 			},

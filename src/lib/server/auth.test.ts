@@ -64,6 +64,8 @@ function d1Of(sqlite: DatabaseSync) {
 let sqlite: DatabaseSync;
 let db: ReturnType<typeof openMemoryDb>['db'];
 let jar: Map<string, string>;
+/** 提供元から戻ったときに返った Set-Cookie */
+let sent: string[] = [];
 beforeEach(() => {
 	({ sqlite, db } = openMemoryDb());
 	sqlite.exec(`INSERT INTO user (id, name, email, created_at, updated_at) VALUES ('op', '運営1', 'o@test.invalid', 0, 0); INSERT INTO invites (code, created_by, created_at) VALUES ('${CODE}', 'op', 0)`);
@@ -153,7 +155,8 @@ async function comeBack(provider: Provider, authorize: URL, now: string, sub: st
 		const event = eventOf(`/api/auth/callback/${provider}?code=c&state=${authorize.searchParams.get('state')}`, now);
 		// 本物と同じ入口（src/hooks.server.ts）を通す
 		const res = await handle({ event: event as never, resolve: async () => new Response('ほかの経路', { status: 500 }) });
-		for (const line of res.headers.getSetCookie()) {
+		sent = res.headers.getSetCookie();
+		for (const line of sent) {
 			const [, name, value] = /^([^=]+)=([^;]*)/.exec(line)!;
 			setCookie(name, decodeURIComponent(value), /max-age=0/i.test(line) ? { maxAge: 0 } : {});
 		}
@@ -652,7 +655,7 @@ describe('Issue #291：3つの文書と、票と立場の記録への同意', ()
 			[{ agree: AGREEMENT_VERSION, invite: CODE }, { agreeError: null, recordsError: ja.agreement.recordsRequired, agreed: true, records: false }],
 			[{ records: AGREEMENT_VERSION, invite: CODE }, { agreeError: ja.agreement.agreeRequired, recordsError: null, agreed: false, records: true }],
 			[{ ...all, records: 'on' }, { recordsError: ja.agreement.recordsRequired }],
-			[{ ...all, records: 'beta-4' }, { recordsError: ja.agreement.recordsRequired }]
+			[{ ...all, records: 'beta-5' }, { recordsError: ja.agreement.recordsRequired }]
 		];
 		for (const [form, data] of cases) {
 			expect(await press('google', OPEN, form)).toMatchObject({ status: 400, data });
@@ -668,7 +671,7 @@ describe('Issue #291：3つの文書と、票と立場の記録への同意', ()
 		await comeBack('google', (await press('google', OPEN, { ...agree, invite: CODE })) as URL, OPEN, 'a');
 		const login = async () => comeBack('google', (await press('google', OPEN)) as URL, OPEN, 'a');
 		expect(await login()).toBe('/watashi');
-		sqlite.exec("UPDATE agreements SET version = 'beta-4'");
+		sqlite.exec("UPDATE agreements SET version = 'beta-5'");
 		expect(await login()).toBe('/yakusoku?next=%2Fwatashi&login=1');
 		// 登録の画面から入ったときも同じ（登録の hook が動かないので、ここで記録する）
 		expect(await comeBack('google', (await press('google', OPEN, { ...agree, invite: CODE })) as URL, OPEN, 'a')).toBe('/yakusoku?next=%2Fwatashi&login=1');
@@ -780,5 +783,51 @@ describe('Issue #266：GitHub', () => {
 		const at = await comeBack('github', new URL('https://github.com/?state=shiranai'), OPEN, '42424242');
 		log.mockRestore();
 		expect(at).toMatch(/^\/login\?p=github&error=/);
+	});
+});
+
+// Issue #339：前回使ったログイン方法（設計書 docs/spec/339.md）
+describe('Issue #339：前回使ったログイン方法', () => {
+	const LAST = 'last_login';
+	const enter = async (p: Provider, form: Record<string, string> = {}) => comeBack(p, (await press(p, OPEN, form)) as URL, OPEN, '42424242');
+
+	test('基準1・3：登録とログインで、提供元の名前だけを1年残す。断られたときは書かない', async () => {
+		expect(await enter('line')).toMatch(/error=/);
+		expect(jar.has(LAST)).toBe(false);
+		await requireInvite(false);
+		expect(await enter('google', agree)).toBe('/watashi');
+		expect(jar.get(LAST)).toBe('google');
+		const [line, ...more] = sent.filter((c) => c.startsWith(`${LAST}=`));
+		expect(more).toEqual([]);
+		for (const part of [/^last_login=google;/, /Max-Age=31536000/i, /HttpOnly/i, /Secure/i, /SameSite=Lax/i, /Path=\//i]) expect(line).toMatch(part);
+		expect((await page(OPEN)).last).toBe('google');
+		// 2回目のログインと、ほかの方法での登録で書き直す
+		jar.delete(LAST);
+		expect(await enter('google')).toBe('/watashi');
+		expect(jar.get(LAST)).toBe('google');
+		expect(await enter('github', agree)).toBe('/watashi');
+		expect(jar.get(LAST)).toBe('github');
+	});
+
+	test('基準2：前回と違う方法で登録の画面に来たときだけ、前回の方法を渡す。登録は止めない', async () => {
+		await requireInvite(false);
+		expect((await registerPage('?p=google')).last).toBeNull();
+		jar.set(LAST, 'google');
+		expect((await registerPage('?p=google')).last).toBeNull();
+		expect((await registerPage('?p=github&next=%2Fkadai')).last).toBe('google');
+		expect(await enter('github', agree)).toBe('/watashi');
+	});
+
+	test('基準4・5：隠している方法、書き換えられた値、値のないときは、何も出さない', async () => {
+		expect((await page(OPEN)).last).toBeNull();
+		for (const value of ['', 'GOOGLE', 'yahoo', '__proto__', '<b>x</b>', 'google ']) {
+			jar.set(LAST, value);
+			expect((await page(OPEN)).last, value).toBeNull();
+			expect((await registerPage('?p=github')).last, value).toBeNull();
+		}
+		jar.set(LAST, 'line');
+		held.env.LINE_LOGIN = '0';
+		expect((await page(OPEN)).last).toBeNull();
+		expect((await registerPage('?p=github')).last).toBeNull();
 	});
 });

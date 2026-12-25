@@ -1651,6 +1651,8 @@ export const ja = {
 		/** 隠している提供元に送られた（Issue #230・#266、設計書 docs/spec/230.md） */
 		closed: (name: string) => `いま、${name}ではログインできません。`,
 		sameButton: '次回も同じボタンを使ってください。別のボタンで入ると、別のアカウントになります。',
+		/** 前回使ったボタンの札（Issue #339） */
+		lastUsed: '前回使用',
 		/** PC の幅のときだけ出す */
 		lineQr: 'パソコンのLINEは、QRコードログインが簡単です。',
 		/** 新しい登録を止めているあいだ */
@@ -1664,6 +1666,10 @@ export const ja = {
 		heading: 'はじめての方の登録',
 		notYet: (provider: keyof typeof PROVIDER_NAMES) => `この${PROVIDER_NAMES[provider]}アカウントは、まだ登録されていません。`,
 		how: (invite: boolean) => (invite ? '招待コードを入れると、参加できます。' : 'β版のきまりに同意すると、参加できます。'),
+		/** 前回と違う方法で来た人に、登録の前に知らせる（Issue #339） */
+		lastUsed: (last: keyof typeof PROVIDER_NAMES, closed: boolean) =>
+			`このブラウザでは、前回${PROVIDER_NAMES[last]}でログインしています。登録済みの方は、${PROVIDER_NAMES[last]}でログインしてください。${closed ? '' : 'このまま登録すると、別のアカウントになります。'}`,
+		backToLast: (last: keyof typeof PROVIDER_NAMES) => `${PROVIDER_NAMES[last]}でログインする`,
 		inviteLabel: '招待コード',
 		inviteHelp: '配られた12文字の英数字です。',
 		inviteMissing: '招待コードを入れてください。',
