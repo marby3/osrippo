@@ -38,7 +38,7 @@
 		<!-- 前回と違う方法で来たとき、別のアカウントを作る前に知らせる（Issue #339） -->
 		{#if data.last}
 			<div class="last">
-				<p><Sentences text={t.lastUsed(data.last)} /></p>
+				<p><Sentences text={t.lastUsed(data.last, data.signupClosed)} /></p>
 				<a href="/login{query && `?${query}`}">{t.backToLast(data.last)}</a>
 			</div>
 		{/if}

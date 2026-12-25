@@ -802,6 +802,7 @@ describe('Issue #339：前回使ったログイン方法', () => {
 		for (const part of [/^last_login=google;/, /Max-Age=31536000/i, /HttpOnly/i, /Secure/i, /SameSite=Lax/i, /Path=\//i]) expect(line).toMatch(part);
 		expect((await page(OPEN)).last).toBe('google');
 		// 2回目のログインと、ほかの方法での登録で書き直す
+		jar.delete(LAST);
 		expect(await enter('google')).toBe('/watashi');
 		expect(jar.get(LAST)).toBe('google');
 		expect(await enter('github', agree)).toBe('/watashi');

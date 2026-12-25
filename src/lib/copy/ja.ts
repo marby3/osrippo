@@ -1667,7 +1667,8 @@ export const ja = {
 		notYet: (provider: keyof typeof PROVIDER_NAMES) => `この${PROVIDER_NAMES[provider]}アカウントは、まだ登録されていません。`,
 		how: (invite: boolean) => (invite ? '招待コードを入れると、参加できます。' : 'β版のきまりに同意すると、参加できます。'),
 		/** 前回と違う方法で来た人に、登録の前に知らせる（Issue #339） */
-		lastUsed: (last: keyof typeof PROVIDER_NAMES) => `このブラウザでは、前回${PROVIDER_NAMES[last]}でログインしています。登録済みの方は、${PROVIDER_NAMES[last]}でログインしてください。このまま登録すると、別のアカウントになります。`,
+		lastUsed: (last: keyof typeof PROVIDER_NAMES, closed: boolean) =>
+			`このブラウザでは、前回${PROVIDER_NAMES[last]}でログインしています。登録済みの方は、${PROVIDER_NAMES[last]}でログインしてください。${closed ? '' : 'このまま登録すると、別のアカウントになります。'}`,
 		backToLast: (last: keyof typeof PROVIDER_NAMES) => `${PROVIDER_NAMES[last]}でログインする`,
 		inviteLabel: '招待コード',
 		inviteHelp: '配られた12文字の英数字です。',
