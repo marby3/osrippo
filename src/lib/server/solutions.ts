@@ -16,7 +16,7 @@ import { solutionSearchSources } from '../domain/search';
 import { PRESS_KINDS, refuse, type Actor } from './issues';
 import type { Db } from './law';
 import { notify } from './notifications';
-import { reportsInDay, type Role } from './reports';
+import { saveReport, type Role } from './reports';
 import { indexTexts } from './search';
 import { articlesTouchedBy, saveLawRefs } from './law-refs';
 import { checkColumns, needsWorkFirst, neverChecked, type ReportedColumns } from './needs-work';
@@ -176,20 +176,16 @@ export async function reportSolution(
 	now: number
 ) {
 	if ((await reportedSolutionIds(db, actor.userId, [solutionId])).length > 0) return { ok: true as const, already: true };
-	if ((await reportsInDay(db, actor.userId, now)) >= LIMITS.reportPerDay) return refuse(db, actor, { kind: 'report-day' }, now);
-	const inserted = await db
-		.insert(solutionReports)
-		.values({
-			solutionId,
-			userId: actor.userId,
-			reason: value.reason,
-			note: value.note,
-			counted: countsTowardHide(value.reason, actor.registeredAt, now),
-			createdAt: now
-		})
-		.onConflictDoNothing()
-		.returning({ id: solutionReports.id });
-	if (inserted.length === 0) return { ok: true as const, already: true };
+	const saved = await saveReport(db, solutionReports, and(eq(solutionReports.solutionId, solutionId), eq(solutionReports.userId, actor.userId)), {
+		solutionId,
+		userId: actor.userId,
+		reason: value.reason,
+		note: value.note,
+		counted: countsTowardHide(value.reason, actor.registeredAt, now),
+		createdAt: now
+	});
+	if (saved === 'limit') return refuse(db, actor, { kind: 'report-day' }, now);
+	if (saved === 'already') return { ok: true as const, already: true };
 	// 数に入る通報が3件以上で、表示中（visible）の解決策だけを自動で非表示にする。記録はトリガーが書く
 	const hidden = await db
 		.update(solutions)

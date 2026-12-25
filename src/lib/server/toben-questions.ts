@@ -8,7 +8,7 @@ import { tobenState, type TobenState } from '../domain/toben';
 import { refuse, type Actor } from './issues';
 import type { BatchDb, Db } from './law';
 import { notify } from './notifications';
-import { reportsInDay, type Role } from './reports';
+import { saveReport, type Role } from './reports';
 import { personOf, verifiedColumns, verifiedJoin, verifiedTable } from './verifications';
 import { checkColumns, needsWorkFirst, neverChecked, type ReportedColumns } from './needs-work';
 
@@ -236,13 +236,9 @@ export async function reportToben(db: Db, actor: Actor, target: { kind: TobenTar
 	if (isHidden(row.status)) return { ok: false as const, reason: 'hidden' as const };
 	const mine = and(eq(tobenReports.targetKind, target.kind), eq(tobenReports.targetId, target.id), eq(tobenReports.userId, actor.userId));
 	if ((await db.select({ id: tobenReports.id }).from(tobenReports).where(mine)).length > 0) return { ok: true as const, already: true };
-	if ((await reportsInDay(db, actor.userId, now)) >= LIMITS.reportPerDay) return { ...(await refuse(db, actor, { kind: 'report-day' }, now)), reason: 'limit' as const };
-	const inserted = await db
-		.insert(tobenReports)
-		.values({ targetKind: target.kind, targetId: target.id, userId: actor.userId, reason: value.reason, note: value.note, counted: countsTowardHide(value.reason, actor.registeredAt, now), createdAt: now })
-		.onConflictDoNothing()
-		.returning({ id: tobenReports.id });
-	if (!inserted.length) return { ok: true as const, already: true };
+	const saved = await saveReport(db, tobenReports, mine, { targetKind: target.kind, targetId: target.id, userId: actor.userId, reason: value.reason, note: value.note, counted: countsTowardHide(value.reason, actor.registeredAt, now), createdAt: now });
+	if (saved === 'limit') return { ...(await refuse(db, actor, { kind: 'report-day' }, now)), reason: 'limit' as const };
+	if (saved === 'already') return { ok: true as const, already: true };
 	const table = tableOf(target.kind);
 	// 非表示にする文と記録を1つの batch に（片方だけ書かれないように）
 	const results = (await (db as BatchDb).batch([

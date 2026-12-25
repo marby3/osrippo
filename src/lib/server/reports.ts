@@ -1,5 +1,5 @@
 // 通報と非表示、運営の画面と記録の DB（設計書 docs/spec/28.md）
-import { and, count, countDistinct, desc, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, count, countDistinct, desc, eq, getTableColumns, gt, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { amendmentReports, billReports, commentaryReports, issueSupports, tobenReports, issues, moderationLogs, postReports, reports, solutionReports, user, type ROLES, type STAFF_ROLES } from '../db/schema';
 import { PAGE_SIZE } from '../domain/issues';
 import { preselectSimilar, rankSimilar } from '../domain/similar';
@@ -39,40 +39,47 @@ export async function hasReported(db: Db, issueId: number, userId: string) {
 	return row.n > 0;
 }
 
-/** 直近24時間の通報の数。どの種類の通報も合わせて数える（設計書 docs/spec/36.md 決めたこと2、docs/spec/80.md の決定C） */
+/** 1日の上限に合わせて数える通報の表。どの種類の通報も合わせて数える（設計書 docs/spec/36.md 決めたこと2、docs/spec/80.md の決定C、docs/spec/231.md の D） */
+const REPORT_TABLES = [reports, solutionReports, postReports, amendmentReports, commentaryReports, billReports, tobenReports] as const;
+type ReportTable = (typeof REPORT_TABLES)[number];
+
+/** 直近24時間の通報の数（どの種類も合わせて） */
 export async function reportsInDay(db: Db, userId: string, now: number) {
-	const [issueReports] = await db
-		.select({ n: count() })
-		.from(reports)
-		.where(and(eq(reports.userId, userId), gt(reports.createdAt, now - DAY)));
-	const [solutionReportCount] = await db
-		.select({ n: count() })
-		.from(solutionReports)
-		.where(and(eq(solutionReports.userId, userId), gt(solutionReports.createdAt, now - DAY)));
-	const [postReportCount] = await db
-		.select({ n: count() })
-		.from(postReports)
-		.where(and(eq(postReports.userId, userId), gt(postReports.createdAt, now - DAY)));
-	const [amendmentReportCount] = await db
-		.select({ n: count() })
-		.from(amendmentReports)
-		.where(and(eq(amendmentReports.userId, userId), gt(amendmentReports.createdAt, now - DAY)));
-	// 専門家の解説の通報も同じ上限に数える（Issue #152）
-	const [commentaryReportCount] = await db
-		.select({ n: count() })
-		.from(commentaryReports)
-		.where(and(eq(commentaryReports.userId, userId), gt(commentaryReports.createdAt, now - DAY)));
-	// 法案の通報も同じ上限に数える（docs/spec/231.md の D）
-	const [billReportCount] = await db
-		.select({ n: count() })
-		.from(billReports)
-		.where(and(eq(billReports.userId, userId), gt(billReports.createdAt, now - DAY)));
-	// 答弁イベントの質問と答弁の通報も同じ上限に数える（Issue #181）
-	const [tobenReportCount] = await db
-		.select({ n: count() })
-		.from(tobenReports)
-		.where(and(eq(tobenReports.userId, userId), gt(tobenReports.createdAt, now - DAY)));
-	return issueReports.n + solutionReportCount.n + postReportCount.n + amendmentReportCount.n + commentaryReportCount.n + tobenReportCount.n + billReportCount.n;
+	let n = 0;
+	for (const table of REPORT_TABLES) {
+		const [row] = await db
+			.select({ n: count() })
+			.from(table as typeof reports)
+			.where(and(eq(table.userId, userId), gt(table.createdAt, now - DAY)));
+		n += row.n;
+	}
+	return n;
+}
+
+/**
+ * 通報の行を入れる。1日の上限は、同時の要求で抜けないように、入れる文の中で数える。mine は、その人のその投稿への通報の条件。
+ * 入らなかったときは、もう通報していれば already、そうでなければ limit
+ */
+export async function saveReport<T extends ReportTable>(db: Db, table: T, mine: SQL | undefined, values: Omit<T['$inferInsert'], 'id'> & { userId: string; createdAt: number }): Promise<'saved' | 'already' | 'limit'> {
+	const given = values as Record<string, unknown>;
+	// 列の順は、drizzle が insert … select に書く順（表の定義の順）と同じ
+	const row = sql.join(
+		Object.entries(getTableColumns(table)).map(([key, column]) => (given[key] == null ? sql`NULL` : sql`${sql.param(given[key], column)}`)),
+		sql`, `
+	);
+	const inDay = sql.join(
+		REPORT_TABLES.map((t) => sql`(SELECT count(*) FROM ${t} WHERE ${t.userId} = ${values.userId} AND ${t.createdAt} > ${values.createdAt - DAY})`),
+		sql` + `
+	);
+	const target = table as unknown as typeof reports;
+	const inserted = await db
+		.insert(target)
+		.select(sql`SELECT ${row} WHERE ${inDay} < ${LIMITS.reportPerDay}`)
+		.onConflictDoNothing()
+		.returning({ id: target.id });
+	if (inserted.length) return 'saved';
+	const [known] = await db.select({ n: count() }).from(target).where(mine);
+	return known.n > 0 ? 'already' : 'limit';
 }
 
 /** 通報する。2回目は何もせず already。保存したら自動非表示を確かめる */
@@ -84,21 +91,16 @@ export async function reportIssue(
 	now: number
 ) {
 	if (await hasReported(db, issueId, actor.userId)) return { ok: true as const, already: true };
-	if ((await reportsInDay(db, actor.userId, now)) >= LIMITS.reportPerDay) return refuse(db, actor, { kind: 'report-day' }, now);
-
-	const inserted = await db
-		.insert(reports)
-		.values({
-			issueId,
-			userId: actor.userId,
-			reason: value.reason,
-			note: value.note,
-			counted: countsTowardHide(value.reason, actor.registeredAt, now),
-			createdAt: now
-		})
-		.onConflictDoNothing()
-		.returning({ id: reports.id });
-	if (inserted.length === 0) return { ok: true as const, already: true };
+	const saved = await saveReport(db, reports, and(eq(reports.issueId, issueId), eq(reports.userId, actor.userId)), {
+		issueId,
+		userId: actor.userId,
+		reason: value.reason,
+		note: value.note,
+		counted: countsTowardHide(value.reason, actor.registeredAt, now),
+		createdAt: now
+	});
+	if (saved === 'limit') return refuse(db, actor, { kind: 'report-day' }, now);
+	if (saved === 'already') return { ok: true as const, already: true };
 
 	// 数に入る通報が3件以上で、表示中（visible）の課題だけを自動で非表示にする。記録はトリガーが書く
 	const hidden = await db

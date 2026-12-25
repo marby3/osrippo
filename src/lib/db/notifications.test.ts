@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test } from 'vitest';
+import { ja } from '../copy/ja';
 import { HIDEABLE, RESTORABLE } from '../domain/reports';
 import { sessionAt, type Session } from '../domain/session';
 import { billById, draftInputOf, proposeBill, saveDraft } from '../server/bills';
@@ -10,7 +11,7 @@ import { decideCosponsor, leaveCosponsor, requestCosponsor } from '../server/cos
 import { setEvaluation } from '../server/evaluations';
 import { notifyConflicts, saveAdjustedBill } from '../server/if-world';
 import { consentMerge, createMerge } from '../server/merge';
-import { timedNotices } from '../server/notification-page';
+import { notificationPage, timedNotices } from '../server/notification-page';
 import { notifyBillOutcomes } from '../server/notifications';
 import { changeStatus, mergeIssue, reportIssue } from '../server/reports';
 import { decideReview, settleSession } from '../server/results';
@@ -541,4 +542,35 @@ test('基準8：時刻から求めるもの：採決と選挙の開始、自分�
 	w.addTerm(r, w.addUser(), 'chair', 0, r.startsAt + 1);
 	w.addTerm(r, d4, 'director', 1);
 	expect(await timed(d4, r.startsAt + 8 * DAY)).toEqual([]);
+});
+
+test('Issue #318：非表示の課題の題名は、課題を書いた本人と運営・委員長の知らせにだけ出る', async () => {
+	const w = world();
+	const now = jst('2050-03-10T00:00:00');
+	const [owner, solver, operator, chair] = [w.addUser(), w.addUser(), w.addUser(), w.addUser()];
+	w.sqlite.prepare("UPDATE user SET role = 'moderator' WHERE id = ?").run(operator);
+	w.addTerm(sessionAt(now, null), chair, 'chair', 0);
+	const issue = w.addIssue(owner);
+	w.sqlite.prepare("UPDATE issues SET title = 'ひみつの題名' WHERE id = ?").run(issue);
+	const put = (user: string, kind: string, target: number) => w.sqlite.prepare('INSERT INTO notifications (user_id, kind, target_id, ref_id, created_at) VALUES (?, ?, ?, 0, 1)').run(user, kind, target);
+	put(owner, 'issue_hidden', issue);
+	put(solver, 'issue_hidden', issue);
+	for (const user of [owner, solver, operator, chair]) put(user, 'solution_hidden', w.addSolution(issue, user));
+	const titles = async (user: string) => (await notificationPage(w.db, user, now, null, 1)).items.filter((i) => i.kind === 'issue_hidden' || i.kind === 'solution_hidden').map((i) => i.title);
+	const T = 'ひみつの題名';
+	expect(await titles(solver)).toEqual([T, T]);
+
+	for (const status of ['auto_hidden', 'hidden']) {
+		w.sqlite.prepare("UPDATE issues SET status = ?, status_actor = 'operator', status_changed_at = 1 WHERE id = ?").run(status, issue);
+		expect(await titles(owner), status).toEqual([T, T]);
+		expect(await titles(operator), status).toEqual([T]);
+		expect(await titles(chair), status).toEqual([T]);
+		expect(await titles(solver), status).toEqual([ja.hidden.title, ja.hidden.title]);
+	}
+	// リンク先は変わらない（課題のページが、非表示だと伝える）
+	expect((await notificationPage(w.db, solver, now, null, 1)).items.map((i) => i.href)).toContain(`/kadai/${issue}`);
+	for (const status of ['restored', 'merged']) {
+		w.sqlite.prepare("UPDATE issues SET status = ?, status_actor = 'operator', status_changed_at = 1 WHERE id = ?").run(status, issue);
+		expect(await titles(solver), status).toEqual([T, T]);
+	}
 });

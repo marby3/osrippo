@@ -6,7 +6,6 @@ import { billProgress, referralSession } from '../domain/bills';
 import { evaluationOpen } from '../domain/evaluations';
 import { PAGE_SIZE } from '../domain/issues';
 import { QUESTION_PAGE_SIZE } from '../domain/posts';
-import { LIMITS } from '../domain/limits';
 import { countsTowardHide, HIDE_THRESHOLD, isHidden, POST_HIDDEN, POST_SHOWN, type HideReason, type IssueStatus, type SolutionReportReason } from '../domain/reports';
 import { shownBillTitle } from './bill-visibility';
 import { staffRoleOf } from './chairs';
@@ -14,7 +13,7 @@ import { refuse, type Actor } from './issues';
 import type { BatchDb, Db } from './law';
 import { notify } from './notifications';
 import { POST_HIDDEN_SQL, POST_SHOWN_SQL } from './post-status';
-import { reportsInDay, type Role } from './reports';
+import { saveReport, type Role } from './reports';
 import { involvedInBill, involvedSql, partyToBill } from './results';
 import { checkColumns, needsWorkFirst, neverChecked, type ReportedColumns } from './needs-work';
 
@@ -50,15 +49,10 @@ export async function reportPost(db: Db, actor: Actor, target: { id: number; bil
 	if (isHidden(post.status) || (post.parentStatus !== null && isHidden(post.parentStatus))) return { ok: false as const, reason: 'hidden' as const };
 	const mine = and(eq(postReports.postId, target.id), eq(postReports.userId, actor.userId));
 	if ((await db.select({ id: postReports.id }).from(postReports).where(mine)).length > 0) return { ok: true as const, already: true };
-	if ((await reportsInDay(db, actor.userId, now)) >= LIMITS.reportPerDay) return { ...(await refuse(db, actor, { kind: 'report-day' }, now)), reason: 'limit' as const };
-
 	const counted = countsTowardHide(value.reason, actor.registeredAt, now) && !(await partyToBill(db, post.billId, actor.userId));
-	const inserted = await db
-		.insert(postReports)
-		.values({ postId: target.id, userId: actor.userId, reason: value.reason, note: value.note, counted, createdAt: now })
-		.onConflictDoNothing()
-		.returning({ id: postReports.id });
-	if (inserted.length === 0) return { ok: true as const, already: true };
+	const saved = await saveReport(db, postReports, mine, { postId: target.id, userId: actor.userId, reason: value.reason, note: value.note, counted, createdAt: now });
+	if (saved === 'limit') return { ...(await refuse(db, actor, { kind: 'report-day' }, now)), reason: 'limit' as const };
+	if (saved === 'already') return { ok: true as const, already: true };
 
 	// 数に入る通報が3件以上で、表示中（visible）の投稿だけを自動で非表示にする。記録はトリガーが書く
 	const hidden = await db

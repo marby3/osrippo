@@ -29,8 +29,9 @@ export type BillFormFailure = { values: BillFormValues; errors?: BillFormErrors;
 /** edit は直す法案（呼ぶ側が、提出者で下書きか要調整であることを確かめたもの）。null なら新しく作る */
 export async function submitBill(event: RequestEvent, user: { id: string; createdAt: Date }, edit: (NonNullable<Bill> & { adjusting: boolean }) | null) {
 	const db = drizzle(env.DB);
-	const now = nowOf(event);
+	// 締切の判定に使う時刻は、中身を受け取り終えてから取る（下の受け付けも同じ）
 	const form = await event.request.formData();
+	const now = nowOf(event);
 	const values = readBillForm(form);
 	const refuse = (status: number, data: Omit<BillFormFailure, 'values'>) => fail(status, { values, ...data } satisfies BillFormFailure);
 
@@ -100,8 +101,8 @@ async function billGuard(event: RequestEvent, db: Db, bill: NonNullable<Bill>, n
 
 export async function supportAction(event: RequestEvent) {
 	const { db, bill } = await billOf(event);
-	const now = nowOf(event);
 	const form = await event.request.formData();
+	const now = nowOf(event);
 	const op = form.get('op');
 	const checked = await billGuard(event, db, bill, now, op !== 'remove', op === 'remove' ? 'settle' : 'participate');
 	if (checked.failure) return checked.failure;
@@ -122,8 +123,8 @@ type CosponsorOp = (typeof COSPONSOR_OPS)[number];
 /** 共同提出者の操作（docs/spec/76.md 決めたこと7）。相手は行の番号で指し、他人の内部IDをページに載せない */
 export async function cosponsorAction(event: RequestEvent) {
 	const { db, bill } = await billOf(event);
-	const now = nowOf(event);
 	const form = await event.request.formData();
+	const now = nowOf(event);
 	const op = String(form.get('op') ?? '');
 	// 申し出だけが新しい参加。取り消し・承認・辞退・離脱・外すは、すでにある関係の後始末
 	const checked = await billGuard(event, db, bill, now, op === 'request', op === 'request' ? 'participate' : 'settle');
@@ -160,8 +161,8 @@ export async function cosponsorAction(event: RequestEvent) {
 /** 撤回の同意と取り消し（docs/spec/76.md 決めたこと12） */
 export async function withdrawAction(event: RequestEvent) {
 	const { db, bill } = await billOf(event);
-	const now = nowOf(event);
 	const form = await event.request.formData();
+	const now = nowOf(event);
 	// 撤回の同意は、提出者と共同提出者の務め（議員になっても果たせるように）
 	const checked = await billGuard(event, db, bill, now, false, 'settle');
 	if (checked.failure) return checked.failure;
@@ -180,8 +181,8 @@ export async function withdrawAction(event: RequestEvent) {
 /** 統合案の操作（docs/spec/76.md 決めたこと13）。どの法案かは URL の番号で決まる */
 export async function mergeAction(event: RequestEvent) {
 	const { db, bill } = await billOf(event);
-	const now = nowOf(event);
 	const form = await event.request.formData();
+	const now = nowOf(event);
 	const op = form.get('op');
 	const checked = await billGuard(event, db, bill, now, op === 'create', op === 'create' ? 'participate' : 'settle');
 	if (checked.failure) return checked.failure;
@@ -231,8 +232,8 @@ export async function reportBillAction(event: RequestEvent) {
 	const { db, bill } = await billOf(event);
 	const user = event.locals.user;
 	if (!user) redirect(303, `/login?next=${encodeURIComponent(`/houan/${bill.id}`)}`);
-	const now = nowOf(event);
 	const form = await event.request.formData();
+	const now = nowOf(event);
 	const field = (name: string) => (form.has(name) ? String(form.get(name)) : null);
 	const guard = await writeGuard(event, db, user, now, 'report');
 	if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, reportBill: true as const });
@@ -250,11 +251,12 @@ export async function reportBillAction(event: RequestEvent) {
 
 export async function proposeAction(event: RequestEvent) {
 	const { db, bill } = await billOf(event);
+	const form = await event.request.formData();
 	const now = nowOf(event);
 	const checked = await billGuard(event, db, bill, now, true, 'participate');
 	if (checked.failure) return checked.failure;
 	// 読んだ版（docs/spec/76.md 決めたこと9）。編集する人が複数なので、提出者が読んでいない版を発議しない
-	const rev = parseIssueId(String((await event.request.formData()).get('rev') ?? ''));
+	const rev = parseIssueId(String(form.get('rev') ?? ''));
 	if (rev === null) return fail(400, { message: ja.bill.formInvalid });
 	const { session, previous, minutes } = sessionsAt(now);
 	// 可決しても必ず要調整か廃案になる下書きは断る（docs/spec/72.md の E と B4）
