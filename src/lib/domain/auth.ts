@@ -14,7 +14,9 @@ export function safeNext(next: string | null | undefined, origin: string): strin
 	return url.pathname + url.search + url.hash;
 }
 
-export type Provider = 'google' | 'line';
+/** ログインに使う提供元。ボタンを出す順でもある */
+export const PROVIDERS = ['google', 'line', 'github'] as const;
+export type Provider = (typeof PROVIDERS)[number];
 
 /**
  * LINE のログインを使えるか（wrangler.jsonc の vars の LINE_LOGIN。設計書 docs/spec/230.md の2）。"1" のときだけ。
@@ -22,11 +24,23 @@ export type Provider = 'google' | 'line';
  */
 export const lineLoginOpen = (value: string | undefined): boolean => value === '1';
 
-/** いま使える提供元。ログインのボタンは、この順に、この数で形を決めて出す（Issue #287） */
-export const openProviders = (line: boolean): Provider[] => ['google', ...(line ? (['line'] as const) : [])];
+/** 提供元を使えるかを決める設定（wrangler.jsonc の vars と、秘密の値） */
+export type ProviderSettings = { LINE_LOGIN?: string; GITHUB_LOGIN?: string; GITHUB_CLIENT_ID?: string; GITHUB_CLIENT_SECRET?: string };
+
+/**
+ * GitHub のログインを使えるか（設計書 docs/spec/266.md の2）。"1" で、鍵がそろっているときだけ。
+ * 鍵は secrets.required に入れていない（隠したまま先にデプロイできるように）ので、ここで確かめる
+ */
+export const githubLoginOpen = (s: ProviderSettings): boolean => s.GITHUB_LOGIN === '1' && Boolean(s.GITHUB_CLIENT_ID && s.GITHUB_CLIENT_SECRET);
+
+/** いま使える提供元。始めること、戻ること、ボタンのどれも、これで決める。ボタンは、この順に、この数で形を決めて出す（Issue #287） */
+export function openProviders(s: ProviderSettings): Provider[] {
+	const open: Record<Provider, boolean> = { google: true, line: lineLoginOpen(s.LINE_LOGIN), github: githubLoginOpen(s) };
+	return PROVIDERS.filter((p) => open[p]);
+}
 
 /** URL の値から提供元を決める（Issue #275）。使える提供元の名前そのものだけを通し、ほかは null */
-export const parseProvider = (value: string | null, line: boolean): Provider | null => (value === 'google' || (value === 'line' && line) ? value : null);
+export const parseProvider = (value: string | null, open: Provider[]): Provider | null => open.find((p) => p === value) ?? null;
 
 /** 新しい登録を止めているか（wrangler secret put で入れる SIGNUP_CLOSED。設計書 docs/spec/230.md の4）。"1" のときだけ */
 export const signupClosed = (value: string | undefined): boolean => value === '1';
@@ -40,6 +54,12 @@ export function subjectOf(idToken: string | undefined): string | null {
 	} catch {
 		return null;
 	}
+}
+
+/** GitHub の GET /user の応答から、利用者の番号だけを読む。正の整数でなければ null（ユーザー名は変えられるので使わない。Issue #266） */
+export function githubSubject(body: unknown): string | null {
+	const id = typeof body === 'object' && body !== null ? (body as { id?: unknown }).id : undefined;
+	return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? String(id) : null;
 }
 
 /**
@@ -64,7 +84,7 @@ export function profileToUser<P extends { sub: string }>(provider: Provider, pro
 	return { name: '参加者', email: `${provider}-${profile.sub}@users.invalid`, image: undefined, emailVerified: false };
 }
 
-/** 退会した人の架空のメールの頭（書くのは退会の SQL。src/lib/db/taikai.ts）。提供元のメールは「google-」「line-」で始まるので、重ならない */
+/** 退会した人の架空のメールの頭（書くのは退会の SQL。src/lib/db/taikai.ts）。提供元のメールは「google-」「line-」「github-」で始まるので、重ならない */
 export const WITHDRAWN_EMAIL = 'taikai-';
 
 /** 「参加者」＋6桁（100000〜999999）の表示名。既にあれば5回まで振り直す */

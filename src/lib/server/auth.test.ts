@@ -4,6 +4,7 @@ import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { AGREEMENT_VERSION } from '../domain/agreement';
+import type { Provider } from '../domain/auth';
 import { ja } from '../copy/ja';
 import { openMemoryDb } from '../db/memory';
 import { setInviteRequired } from './invites';
@@ -79,7 +80,10 @@ beforeEach(() => {
 		LINE_CLIENT_SECRET: 'l-secret',
 		TURNSTILE_SITE_KEY: 'site',
 		TEST_LOGIN: '1',
-		LINE_LOGIN: '1'
+		LINE_LOGIN: '1',
+		GITHUB_LOGIN: '1',
+		GITHUB_CLIENT_ID: 'h-client',
+		GITHUB_CLIENT_SECRET: 'h-secret'
 	});
 });
 
@@ -107,7 +111,7 @@ function eventOf(path: string, now: string, form?: Record<string, string>) {
 }
 type Refused = { status: number; data: { message: string } };
 /** ボタンを押す。招待コードか同意を入れたときは、はじめての方の登録の画面（/touroku）から。行き先の URL か、断られた理由を返す */
-async function press(provider: 'google' | 'line', now: string, form: Record<string, string> = {}): Promise<URL | Refused> {
+async function press(provider: Provider, now: string, form: Record<string, string> = {}): Promise<URL | Refused> {
 	const registering = 'agree' in form || 'invite' in form;
 	const values = { 'cf-turnstile-response': 'test-pass', ...form };
 	try {
@@ -134,12 +138,15 @@ async function throughConsent(to: string, now: string): Promise<string> {
 	}
 }
 /** 提供元から戻る。トークンの応答には、頼んだ権限で返るもの（sub だけ）を入れる。戻り先を返す */
-async function comeBack(provider: 'google' | 'line', authorize: URL, now: string, sub: string): Promise<string> {
+async function comeBack(provider: Provider, authorize: URL, now: string, sub: string, github?: () => Response | Promise<Response>): Promise<string> {
 	const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
 	const idToken = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub, aud: 'client', exp: 9_999_999_999 })}.x`;
 	const asked: string[] = [];
 	vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
-		asked.push(String(input instanceof Request ? input.url : input));
+		const url = String(input instanceof Request ? input.url : input);
+		asked.push(url);
+		if (url.startsWith('https://api.github.com/')) return github ? github() : Response.json(githubUser(Number(sub)));
+		if (provider === 'github') return Response.json({ access_token: 'secret-access', token_type: 'bearer', scope: '' });
 		return Response.json({ access_token: 'secret-access', refresh_token: 'secret-refresh', id_token: idToken, token_type: 'Bearer', expires_in: 3600 });
 	});
 	try {
@@ -150,13 +157,16 @@ async function comeBack(provider: 'google' | 'line', authorize: URL, now: string
 			const [, name, value] = /^([^=]+)=([^;]*)/.exec(line)!;
 			setCookie(name, decodeURIComponent(value), /max-age=0/i.test(line) ? { maxAge: 0 } : {});
 		}
-		// トークンを受け取るほかに、提供元へ聞きに行かない
-		expect(asked.length).toBeLessThanOrEqual(1);
+		// トークンを受け取るほかに、提供元へ聞きに行かない（GitHub は、番号を GET /user の1回だけで読む。メールは聞かない）
+		expect(asked.length).toBeLessThanOrEqual(provider === 'github' ? 2 : 1);
+		if (asked[1]) expect(asked[1]).toBe('https://api.github.com/user');
 		return await throughConsent(res.headers.get('location') ?? `status ${res.status}`, now);
 	} finally {
 		vi.unstubAllGlobals();
 	}
 }
+/** GET /user の応答。頼まなくても、公開のプロフィールは返る */
+const githubUser = (id: unknown) => ({ id, login: 'himitsu-login', node_id: 'himitsu-node', name: 'himitsu-name', email: 'himitsu@example.test', avatar_url: 'https://avatars.example.test/himitsu' });
 const rows = (sql: string) => JSON.parse(JSON.stringify(sqlite.prepare(sql).all()));
 const people = () => rows("SELECT email FROM user WHERE id <> 'op' ORDER BY email").map((r: { email: string }) => r.email);
 const agree = { agree: AGREEMENT_VERSION, records: AGREEMENT_VERSION };
@@ -194,13 +204,13 @@ test.each(['google', 'line'] as const)('メールも名前も返らなくても�
 
 test('基準3：LINE_LOGIN が "1" のときだけ LINE で入れる。ほかの値と書き忘れでは、ボタンを出さず、送信も、戻ってきた人も断る', async () => {
 	await requireInvite(false);
-	expect((await page(OPEN)).providers).toEqual(['google', 'line']);
+	expect((await page(OPEN)).providers).toEqual(['google', 'line', 'github']);
 	const started = (await press('line', OPEN, agree)) as URL;
 	expect(started.host).toBe('access.line.me');
 	for (const value of [undefined, '', '0', 'true', ' 1']) {
 		held.env.LINE_LOGIN = value;
-		expect((await page(OPEN)).providers, String(value)).toEqual(['google']);
-		expect(await press('line', OPEN), String(value)).toMatchObject({ status: 403, data: { message: ja.login.lineClosed } });
+		expect((await page(OPEN)).providers, String(value)).toEqual(['google', 'github']);
+		expect(await press('line', OPEN), String(value)).toMatchObject({ status: 403, data: { message: ja.login.closed('LINE') } });
 		// 登録の画面は、ログインの画面へ戻す
 		expect(((await press('line', OPEN, agree)) as URL).pathname, String(value)).toBe('/login');
 		expect(await sentTo('/touroku?p=line&next=%2Fwatashi'), String(value)).toBe('/login?next=%2Fwatashi');
@@ -642,7 +652,7 @@ describe('Issue #291：3つの文書と、票と立場の記録への同意', ()
 			[{ agree: AGREEMENT_VERSION, invite: CODE }, { agreeError: null, recordsError: ja.agreement.recordsRequired, agreed: true, records: false }],
 			[{ records: AGREEMENT_VERSION, invite: CODE }, { agreeError: ja.agreement.agreeRequired, recordsError: null, agreed: false, records: true }],
 			[{ ...all, records: 'on' }, { recordsError: ja.agreement.recordsRequired }],
-			[{ ...all, records: 'beta-3' }, { recordsError: ja.agreement.recordsRequired }]
+			[{ ...all, records: 'beta-4' }, { recordsError: ja.agreement.recordsRequired }]
 		];
 		for (const [form, data] of cases) {
 			expect(await press('google', OPEN, form)).toMatchObject({ status: 400, data });
@@ -658,10 +668,117 @@ describe('Issue #291：3つの文書と、票と立場の記録への同意', ()
 		await comeBack('google', (await press('google', OPEN, { ...agree, invite: CODE })) as URL, OPEN, 'a');
 		const login = async () => comeBack('google', (await press('google', OPEN)) as URL, OPEN, 'a');
 		expect(await login()).toBe('/watashi');
-		sqlite.exec("UPDATE agreements SET version = 'beta-3'");
+		sqlite.exec("UPDATE agreements SET version = 'beta-4'");
 		expect(await login()).toBe('/yakusoku?next=%2Fwatashi&login=1');
 		// 登録の画面から入ったときも同じ（登録の hook が動かないので、ここで記録する）
 		expect(await comeBack('google', (await press('google', OPEN, { ...agree, invite: CODE })) as URL, OPEN, 'a')).toBe('/yakusoku?next=%2Fwatashi&login=1');
 		expect(usedCount()).toBe(1);
+	});
+});
+
+// Issue #266：GitHub のログイン（設計書 docs/spec/266.md）
+describe('Issue #266：GitHub', () => {
+	const everything = () =>
+		rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+			.filter((t: { name: string }) => !/^(?:search_trigram|search_bigram|readable_search)(?:_|$)/.test(t.name)) // 全文検索の索引（本文だけ）
+			.flatMap((t: { name: string }) => rows(`SELECT * FROM "${t.name}"`))
+			.map((r: object) => JSON.stringify(r)).join('\n');
+	const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+	const go = async (form: Record<string, string> = {}, github?: () => Response | Promise<Response>, now = OPEN) => comeBack('github', (await press('github', now, form)) as URL, now, '42424242', github);
+
+	test('基準1・2：登録、ログアウト、2回目で同じアカウントに戻る。権限を求めず、番号のほかは何も残らない', async () => {
+		await requireInvite(false);
+		const to = (await press('github', OPEN, agree)) as URL;
+		expect(to.origin + to.pathname).toBe('https://github.com/login/oauth/authorize');
+		expect(to.searchParams.get('scope') ?? '').toBe('');
+		expect(to.searchParams.get('redirect_uri')).toBe(`${ORIGIN}/api/auth/callback/github`);
+		expect(to.searchParams.get('code_challenge_method')).toBe('S256');
+		expect(await comeBack('github', to, OPEN, '42424242')).toBe('/watashi');
+		jar.clear();
+		expect(await go()).toBe('/watashi');
+		expect(people()).toEqual([`github-${keyOf('github', '42424242')}@users.invalid`]);
+		expect(rows('SELECT provider_id, account_id, access_token, refresh_token, id_token, scope FROM account')).toEqual([{ provider_id: 'github', account_id: keyOf('github', '42424242'), access_token: null, refresh_token: null, id_token: null, scope: expect.toSatisfy((v) => !v) }]);
+		const all = everything();
+		expect(all).toContain(keyOf('github', '42424242'));
+		expect(all).not.toMatch(/himitsu|secret-access|42424242\b(?<!h1-[0-9a-f]*)/);
+	});
+
+	test('基準3：GET /user が失敗したときと、id の形が違うときは、登録もログインもせず、始めた画面へ戻る', async () => {
+		await requireInvite(false);
+		const log = quiet();
+		const bad: [string, () => Response | Promise<Response>][] = [
+			['500', () => Response.json(githubUser(42424242), { status: 500 })],
+			['401', () => Response.json({ message: 'himitsu' }, { status: 401 })],
+			['JSON でない', () => new Response('<html>himitsu')],
+			['null', () => Response.json(null)],
+			['つながらない', () => Promise.reject(new TypeError('fetch failed himitsu'))],
+			...['42424242', 0, -1, 1.5, 2 ** 53, null, undefined, true, { a: 1 }, [42424242]].map((id): [string, () => Response] => [`id：${JSON.stringify(id)}`, () => Response.json(githubUser(id))])
+		];
+		for (const [why, answer] of bad) {
+			expect(await go(agree, answer), why).toMatch(/^\/touroku\?p=github&next=%2Fwatashi&error=/);
+			expect(await go({}, answer), why).toMatch(/^\/login\?p=github&next=%2Fwatashi&error=/);
+		}
+		// 記録に、応答の中身もトークンも書かない
+		expect(inspect(log.mock.calls, { depth: 9 })).not.toMatch(/himitsu|secret-access/);
+		log.mockRestore();
+		expect(people()).toEqual([]);
+		expect(rows('SELECT count(*) AS n FROM session')).toEqual([{ n: 0 }]);
+	});
+
+	test('基準4：GITHUB_LOGIN が "1" で、鍵がそろったときだけ使える。隠しているあいだは、始めることも、戻ることも断る', async () => {
+		await requireInvite(false);
+		const hide: [string, unknown][] = [...[undefined, '', '0', 'true', ' 1'].map((v): [string, unknown] => ['GITHUB_LOGIN', v]), ['GITHUB_CLIENT_ID', undefined], ['GITHUB_CLIENT_ID', ''], ['GITHUB_CLIENT_SECRET', undefined], ['GITHUB_CLIENT_SECRET', '']];
+		for (const [key, value] of hide) {
+			const why = `${key}=${String(value)}`;
+			const kept = held.env[key];
+			const started = (await press('github', OPEN, agree)) as URL;
+			held.env[key] = value;
+			expect((await page(OPEN)).providers, why).toEqual(['google', 'line']);
+			expect(await press('github', OPEN), why).toMatchObject({ status: 403, data: { message: ja.login.closed('GitHub') } });
+			expect(await sentTo('/touroku?p=github&next=%2Fwatashi'), why).toBe('/login?next=%2Fwatashi');
+			// 隠す前に押した人が戻ってきても、登録しない
+			const log = quiet();
+			expect(await comeBack('github', started, OPEN, '42424242'), why).toMatch(/error=/);
+			log.mockRestore();
+			held.env[key] = kept;
+		}
+		expect(people()).toEqual([]);
+		expect((await page(OPEN)).providers).toEqual(['google', 'line', 'github']);
+	});
+
+	test('基準5：招待コード、同意、登録の停止、確認、国外からの制限が、ほかの経路と同じに働く', async () => {
+		// 登録のない人がログインから入ると、登録の画面へ
+		expect(await sentTo((await go()).replace(ORIGIN, ''))).toBe('/touroku?p=github&next=%2Fwatashi');
+		expect(await registerPage('?p=github')).toMatchObject({ provider: 'github', inviteRequired: true });
+		expect(await press('github', OPEN, { ...agree, invite: '' })).toMatchObject({ status: 400 });
+		expect(await press('github', OPEN, { invite: CODE })).toMatchObject({ status: 400 });
+		expect(await go({ ...agree, invite: 'ZZZZZZZZZZZZ' })).toMatch(/^\/touroku\?p=github.*error=invite_required/);
+		expect(await press('github', OPEN, { 'cf-turnstile-response': 'warui' })).toMatchObject({ status: 400, data: { message: ja.guard.turnstileFailed } });
+		for (const page of ['/login?/github', '/touroku?p=github']) {
+			const abroad = eventOf(page, OPEN, { ...agree, invite: CODE, 'cf-turnstile-response': 'test-pass' });
+			abroad.request.headers.set('x-test-country', 'US');
+			const refused = page.startsWith('/login') ? await actions.github(abroad as never) : await touroku.actions.default(abroad as never);
+			expect(refused, page).toMatchObject({ status: 403, data: { message: ja.guard.outsideJapan } });
+		}
+		held.env.SIGNUP_CLOSED = '1';
+		expect(await go()).toMatch(/^\/login\?p=github.*error=signup_closed/);
+		expect(usedCount()).toBe(0);
+		delete held.env.SIGNUP_CLOSED;
+		expect(people()).toEqual([]);
+		expect(await go({ ...agree, invite: CODE })).toBe('/watashi');
+		expect(usedCount()).toBe(1);
+		// 登録した人は、登録を止めていても入れる
+		held.env.SIGNUP_CLOSED = '1';
+		expect(await go()).toBe('/watashi');
+		// 同じ番号でも、ほかの提供元とは別の人
+		expect(keyOf('github', '42424242')).not.toBe(keyOf('google', '42424242'));
+	});
+
+	test('途中の状態がなくなって戻っても、GitHub のログインの画面に着く', async () => {
+		const log = quiet();
+		await press('github', OPEN);
+		const at = await comeBack('github', new URL('https://github.com/?state=shiranai'), OPEN, '42424242');
+		log.mockRestore();
+		expect(at).toMatch(/^\/login\?p=github&error=/);
 	});
 });

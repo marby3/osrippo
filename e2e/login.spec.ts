@@ -25,7 +25,7 @@ async function authorizeUrl(page: Page, button: string, action: string): Promise
 	return new URL(res.headers()['location']);
 }
 
-test('基準1：Google・LINE の認可の URL へ、client_id と戻り先付きで送られる', async ({ page }) => {
+test('基準1：Google・LINE・GitHub の認可の URL へ、client_id と戻り先付きで送られる', async ({ page }) => {
 	const google = await authorizeUrl(page, 'Googleでログイン', 'google');
 	expect(google.host).toBe('accounts.google.com');
 	expect(google.searchParams.get('client_id')).toBe('test-google-client');
@@ -38,6 +38,13 @@ test('基準1：Google・LINE の認可の URL へ、client_id と戻り先付�
 	expect(line.searchParams.get('client_id')).toBe('test-line-client');
 	expect(line.searchParams.get('redirect_uri')).toBe('http://localhost:4173/api/auth/callback/line');
 	expect(line.searchParams.get('scope')).toBe('openid');
+
+	// GitHub には、何も頼まない（Issue #266）
+	const github = await authorizeUrl(page, 'GitHubでログイン', 'github');
+	expect(github.host).toBe('github.com');
+	expect(github.searchParams.get('client_id')).toBe('test-github-client');
+	expect(github.searchParams.get('redirect_uri')).toBe('http://localhost:4173/api/auth/callback/github');
+	expect(github.searchParams.get('scope') ?? '').toBe('');
 });
 
 test('基準2：テスト用のログインで入ると表示名が出て、ログアウトするとログインに送られる', async ({ page }, info) => {
@@ -122,13 +129,16 @@ test('#230 基準3：LINE を隠し、登録を止めたサーバーでは、LIN
 	await expect(page.getByText('いま、新しい登録を止めています。すでにアカウントのある方は、いままでどおりログインできます。')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Googleでログイン' })).toBeVisible();
 	const html = await main.innerHTML();
-	for (const word of ['LINE', '招待コード', '同意します', '次回も同じボタン']) expect(html.includes(word), word).toBe(false);
+	for (const word of ['LINE', 'GitHub', '招待コード', '同意します', '次回も同じボタン']) expect(html.includes(word), word).toBe(false);
 
 	const post = (action: string) =>
 		page.request.post(`/login?/${action}`, { form: { next: '/', 'cf-turnstile-response': 'test-pass' }, headers: { origin, accept: 'text/html' }, maxRedirects: 0 });
 	const refused = await post('line');
 	expect(refused.status()).toBe(403);
 	expect(await refused.text()).toContain('いま、LINEではログインできません。');
+	const github = await post('github');
+	expect(github.status()).toBe(403);
+	expect(await github.text()).toContain('いま、GitHubではログインできません。');
 
 	// 登録を断られて戻ったときの理由
 	await page.goto('/login?p=google&error=signup_closed');
@@ -139,7 +149,7 @@ test('#230 基準3：LINE を隠し、登録を止めたサーバーでは、LIN
 	await expect(main).toContainText('いま、新しい登録を止めています。');
 	await expect(main.getByRole('button')).toHaveCount(0);
 	await expect(main.getByRole('textbox')).toHaveCount(0);
-	const sent = await page.request.post('/touroku?p=google', { form: { agree: 'beta-4', records: 'beta-4', invite: 'ABCDEFGHJKLM', 'cf-turnstile-response': 'test-pass' }, headers: { origin, accept: 'text/html' }, maxRedirects: 0 });
+	const sent = await page.request.post('/touroku?p=google', { form: { agree: 'beta-5', records: 'beta-5', invite: 'ABCDEFGHJKLM', 'cf-turnstile-response': 'test-pass' }, headers: { origin, accept: 'text/html' }, maxRedirects: 0 });
 	expect(sent.status()).toBe(403);
 	// LINE を隠しているので、LINE の登録の画面はない
 	await page.goto('/touroku?p=line');

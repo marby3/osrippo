@@ -1,6 +1,6 @@
 // Issue #23 ログイン：戻り先の判定、プロフィールから作る利用者、トークンを残さない
 import { describe, expect, test } from 'vitest';
-import { pickDisplayName, profileToUser, safeNext, withoutTokens } from './auth';
+import { githubSubject, openProviders, parseProvider, pickDisplayName, profileToUser, safeNext, withoutTokens } from './auth';
 
 const ORIGIN = 'http://localhost:4173';
 
@@ -73,5 +73,26 @@ test('基準6：提供元のトークン類を保存しない', () => {
 		idToken: null,
 		accessTokenExpiresAt: null,
 		refreshTokenExpiresAt: null
+	});
+});
+
+describe('Issue #266：使える提供元と、GitHub の番号', () => {
+	const full = { LINE_LOGIN: '1', GITHUB_LOGIN: '1', GITHUB_CLIENT_ID: 'a', GITHUB_CLIENT_SECRET: 'b' };
+	test('設定が "1" のものだけ。GitHub は、鍵が片方でもなければ使えない', () => {
+		expect(openProviders(full)).toEqual(['google', 'line', 'github']);
+		expect(openProviders({})).toEqual(['google']);
+		expect(openProviders({ ...full, LINE_LOGIN: 'true' })).toEqual(['google', 'github']);
+		for (const missing of [{ GITHUB_LOGIN: undefined }, { GITHUB_LOGIN: '1 ' }, { GITHUB_CLIENT_ID: '' }, { GITHUB_CLIENT_SECRET: undefined }]) expect(openProviders({ ...full, ...missing })).toEqual(['google', 'line']);
+	});
+
+	test('URL の値は、使える提供元の名前そのものだけを通す', () => {
+		expect(parseProvider('github', openProviders(full))).toBe('github');
+		expect(parseProvider('github', openProviders({}))).toBeNull();
+		for (const value of [null, '', 'GitHub', 'github ', 'constructor', '0']) expect(parseProvider(value, openProviders(full))).toBeNull();
+	});
+
+	test('GitHub の番号は、正の整数だけ', () => {
+		expect(githubSubject({ id: 583231, login: 'x' })).toBe('583231');
+		for (const body of [null, undefined, 'x', [], {}, { id: '583231' }, { id: 0 }, { id: -1 }, { id: 1.5 }, { id: 2 ** 53 }, { id: NaN }]) expect(githubSubject(body)).toBeNull();
 	});
 });

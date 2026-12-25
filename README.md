@@ -21,7 +21,7 @@ pnpm dev
 - `pnpm dev` のあと、`http://localhost:5173/` を開くと、法律や課題のページを見られます
 - ページを見るだけなら、ここまでで足ります。ログインと投稿には、`.dev.vars` に次の値も要ります
   - `BETTER_AUTH_SECRET`、`ACCOUNT_ID_SECRET`（32文字以上）、`IP_HASH_SECRET`：それぞれ別のでたらめな値。`openssl rand -hex 32` を3回流して作れます
-  - `GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET`、または `LINE_CLIENT_ID` と `LINE_CLIENT_SECRET`：自分で取ったログイン用の鍵
+  - `GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET`、`LINE_CLIENT_ID` と `LINE_CLIENT_SECRET`、`GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET` のどれか：自分で取ったログイン用の鍵
 - `.dev.vars` はコミットしないでください
 
 ### 法律の全文（約2,100本）を取り込む
@@ -52,7 +52,7 @@ pnpm sync:readable
 | IF法律 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja) |
 | 現実の法令の本文（`tests/fixtures/egov/` のデータを含む） | 著作権の対象外（著作権法13条） |
 | このサービスのロゴ（`src/lib/assets/logo.svg`・`static/apple-touch-icon.png`） | AGPL-3.0 と CC BY 4.0 の対象外。改造版を公開するときは、自分のロゴに差し替えてください。このサービスの紹介・説明のためなら、そのままの形で自由に使えます |
-| 第三者のロゴと商標（`src/lib/assets/` の Google・LINE のロゴ） | このリポジトリのライセンスの対象外。それぞれの権利者の条件に従ってください |
+| 第三者のロゴと商標（`src/lib/assets/` の Google・LINE・GitHub のロゴ） | このリポジトリのライセンスの対象外。それぞれの権利者の条件に従ってください |
 | 第三者のプログラム（`worker-configuration.d.ts` に入っている Cloudflare などの型の定義） | そのファイルに書かれたライセンス（Apache License 2.0） |
 
 - CC BY 4.0 のものを使うときのクレジットは、投稿と IF法律が「オープンソース立法府 投稿者一同」、文書が「オープンソース立法府」です

@@ -77,6 +77,17 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 
 プロバイダーの名前は、利用者の同意の画面に出る。個人の名前にしない。
 
+### A3b. GitHub のログインのアプリを作る（2つ。12/25 に済み）
+
+GitHub の Settings → Developer settings → OAuth Apps で、2つ作る。ワイルドカードは使わない。
+
+| 名前 | Authorization callback URL |
+| --- | --- |
+| ステージング用 | `https://osrippo-staging.marbyxmax10.workers.dev/api/auth/callback/github` |
+| 本番用 | `https://os-rippo.jp/api/auth/callback/github` |
+
+Client ID と Client secret は、パスワード管理ソフトに置く。
+
 ### A4. 弁護士に書類を渡す
 
 1. **目的**：12月中に、規約とプライバシーポリシーを載せられるようにする（#236）
@@ -396,6 +407,24 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
    4. LINE が通ったら、LINE Developers でチャネルを「公開済み」にする（**戻せない**ので、通ったあとで）
 3. **成功**：2回目のログインで、それぞれ同じ表示名になる。窓口のメールが Gmail に届く
 4. **失敗したとき**：止まった画面の画像と、そのときの URL の `?` より前（コードは隠す）。LINE だけが通らないときは、「LINE は隠す」と伝える（`LINE_LOGIN` を `"0"` にして出し直す。**ほかの人が LINE で登録する前に**決める）
+
+### C8b. GitHub のログインを出す（ユーザーと Claude。12/27 の夜〜30。[266.md](spec/266.md)）
+
+最初のデプロイでは、GitHub を隠したまま出す（`GITHUB_LOGIN` は `"0"`）。先に**ステージングで同じことを通してから**、本番で行う（ステージングは `GITHUB_LOGIN` が `"1"` なので、鍵を入れればボタンが出る。命令は `--env staging`）。
+
+1. **目的**：本物の GitHub でログインできることを確かめてから、ボタンを出す
+2. **すること**
+   1. ユーザーが、鍵を1つずつ入れる。値を聞かれたら貼る（画面には出ない。**チャットに貼らない**）
+
+      ```sh
+      npx wrangler secret put GITHUB_CLIENT_ID --env production
+      npx wrangler secret put GITHUB_CLIENT_SECRET --env production
+      ```
+
+   2. Claude が、`wrangler.jsonc` の本番の `GITHUB_LOGIN` を `"1"` にする PR を出し、ユーザーの確認のあとデプロイする（まだ一般公開の前なので、ボタンを出してから試してよい）
+   3. ユーザーが、`/kanri` で招待コードを1つ作り、ログアウトしてから、「GitHub」→「はじめての方の登録」の画面でコードを入れて登録 → ログアウト → もう一度ログイン
+3. **成功**：GitHub の画面で、何も権限を求められない（公開の情報だけ、と出る）。2回目のログインで、同じ表示名になる
+4. **失敗したとき**：止まった画面の画像と、そのときの URL の `?` より前。直せなければ `GITHUB_LOGIN` を `"0"` に戻して出し直す（**ほかの人が GitHub で登録する前に**決める）
 
 ### C9. 確かめ（Claude）
 
