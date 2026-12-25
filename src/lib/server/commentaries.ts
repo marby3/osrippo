@@ -1,13 +1,12 @@
 // 専門家の解説（Issue #152。#147 の決めること19）。通報で見えなくなる条件は質疑・修正案と同じ（HIDE_THRESHOLD、countsTowardHide、関わった人を数えない）
 import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { billModerationLogs, bills, commentaryReports, expertCommentaries, user } from '../db/schema';
-import { LIMITS } from '../domain/limits';
 import { countsTowardHide, HIDE_THRESHOLD, isHidden, type HideReason, type IssueStatus, type NamedReportReason } from '../domain/reports';
 import { billIdShown, shownBillTitle } from './bill-visibility';
 import { refuse, type Actor } from './issues';
 import type { BatchDb, Db } from './law';
 import { notify } from './notifications';
-import { reportsInDay, type Role } from './reports';
+import { saveReport, type Role } from './reports';
 import { involvedSql } from './results';
 import { personOf, verifiedColumns, verifiedJoin, verifiedTable } from './verifications';
 import { checkColumns, needsWorkFirst, neverChecked, type ReportedColumns } from './needs-work';
@@ -107,13 +106,9 @@ export async function reportCommentary(db: Db, actor: Actor, target: { id: numbe
 	if (isHidden(row.status)) return { ok: false as const, reason: 'hidden' as const };
 	const mine = and(eq(commentaryReports.commentaryId, target.id), eq(commentaryReports.userId, actor.userId));
 	if ((await db.select({ id: commentaryReports.id }).from(commentaryReports).where(mine)).length > 0) return { ok: true as const, already: true };
-	if ((await reportsInDay(db, actor.userId, now)) >= LIMITS.reportPerDay) return { ...(await refuse(db, actor, { kind: 'report-day' }, now)), reason: 'limit' as const };
-	const inserted = await db
-		.insert(commentaryReports)
-		.values({ commentaryId: target.id, userId: actor.userId, reason: value.reason, note: value.note, counted: countsTowardHide(value.reason, actor.registeredAt, now), createdAt: now })
-		.onConflictDoNothing()
-		.returning({ id: commentaryReports.id });
-	if (!inserted.length) return { ok: true as const, already: true };
+	const saved = await saveReport(db, commentaryReports, mine, { commentaryId: target.id, userId: actor.userId, reason: value.reason, note: value.note, counted: countsTowardHide(value.reason, actor.registeredAt, now), createdAt: now });
+	if (saved === 'limit') return { ...(await refuse(db, actor, { kind: 'report-day' }, now)), reason: 'limit' as const };
+	if (saved === 'already') return { ok: true as const, already: true };
 	// 非表示にする文と記録を1つの batch に（片方だけ書かれないように）。記録は今回の非表示が書いた行（状態と時刻）からだけ作る
 	const results = (await (db as BatchDb).batch([
 		db

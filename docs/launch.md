@@ -294,9 +294,10 @@ Issue #203。設計は [spec/203.md](spec/203.md)。**2026-12-27 に本番を上
 2. **すること**：Cloudflare の画面 → `os-rippo.jp` → Security → Security rules → Rate limiting rules。式（Edit expression）に次を貼る。同じ IP から **10秒に20回**を超えたら **Block**、10秒
 
    ```
-   (http.request.uri.path in {"/login" "/toiawase" "/kadai/nita" "/kensaku" "/houan/kaku/kaiketsu"})
+   (http.request.uri.path in {"/login" "/touroku" "/toiawase" "/kadai" "/kadai/nita" "/hourei" "/kensaku" "/houan/kaku/kaiketsu" "/login/__data.json" "/touroku/__data.json" "/toiawase/__data.json" "/kadai/__data.json" "/hourei/__data.json" "/kensaku/__data.json"})
    ```
 
+   - `in` は完全一致。`/kadai` と書いても `/kadai/123` は数えない（意図どおり）
    - ボット対策（Bot Fight Mode）は、オンにしない
 3. **成功**：規則が1つ、「Active」で並ぶ
 4. **失敗したとき**：画面の画像

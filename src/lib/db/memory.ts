@@ -42,3 +42,16 @@ export function openMemoryDb() {
 	) as unknown as BatchDb;
 	return { sqlite, db };
 }
+
+/** 手元の SQLite を D1 の形で見せる（drizzle-orm/d1 が使う分だけ） */
+export function d1Of(sqlite: DatabaseSync) {
+	const statement = (sql: string, params: unknown[]) => {
+		const rows = (arrays: boolean) => {
+			const s = sqlite.prepare(sql);
+			s.setReturnArrays(arrays);
+			return s.all(...(params as []));
+		};
+		return { bind: (...p: unknown[]) => statement(sql, p), all: async () => ({ results: rows(false) }), raw: async () => rows(true), run: async () => ({ results: rows(false), success: true, meta: {} }) };
+	};
+	return { prepare: (sql: string) => statement(sql, []), batch: async (list: { all: () => Promise<unknown> }[]) => Promise.all(list.map((s) => s.all())) };
+}

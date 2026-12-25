@@ -156,6 +156,7 @@ const electionFail = (status: number, message: string, electionId: number | null
 /** 選挙を登録する（Issue #151）。運営だけ */
 async function electionAdd(event: RequestEvent) {
 	const { db, staff } = await verifierOf(event);
+	if (!allowedCountry(clientOf(event).country)) return electionFail(403, ja.guard.outsideJapan);
 	const form = await event.request.formData();
 	const field = (name: string) => (form.has(name) ? String(form.get(name)) : null);
 	const parsed = parseElection({ name: field('name'), notice: field('notice'), vote: field('vote') });
@@ -167,6 +168,7 @@ async function electionAdd(event: RequestEvent) {
 /** 始まる前の選挙を取り消す */
 async function electionRemove(event: RequestEvent) {
 	const { db } = await verifierOf(event);
+	if (!allowedCountry(clientOf(event).country)) return electionFail(403, ja.guard.outsideJapan);
 	const id = parseIssueId(String((await event.request.formData()).get('election') ?? ''));
 	if (id === null) return electionFail(400, ja.kanri.invalid);
 	const refused = await removeElection(db as BatchDb, id, nowOf(event));
@@ -177,6 +179,7 @@ async function electionRemove(event: RequestEvent) {
 /** 立候補した有識者に印を付ける */
 async function electionCandidate(event: RequestEvent) {
 	const { db } = await verifierOf(event);
+	if (!allowedCountry(clientOf(event).country)) return electionFail(403, ja.guard.outsideJapan);
 	const form = await event.request.formData();
 	const id = parseIssueId(String(form.get('election') ?? ''));
 	if (id === null) return electionFail(400, ja.kanri.invalid);

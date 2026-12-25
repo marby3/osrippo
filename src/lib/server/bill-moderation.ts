@@ -2,7 +2,6 @@
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { billRelations, billReports, bills } from '../db/schema';
 import { billAutoHideOpen } from '../domain/bills';
-import { LIMITS } from '../domain/limits';
 import { countsTowardHide, HIDE_THRESHOLD, isHidden, type HideReason, type IssueStatus, type NamedReportReason } from '../domain/reports';
 import { sessionAt } from '../domain/session';
 import { shownBillTitle } from './bill-visibility';
@@ -11,7 +10,7 @@ import type { StaffRole } from './chairs';
 import { refuse, type Actor } from './issues';
 import type { Db } from './law';
 import { notify } from './notifications';
-import { reportsInDay, roleOf } from './reports';
+import { roleOf, saveReport } from './reports';
 import { involvedInBill, involvedSql } from './results';
 import { checkColumns, needsWorkFirst, neverChecked, type ReportedColumns } from './needs-work';
 
@@ -59,14 +58,9 @@ export async function reportBill(db: Db, actor: Actor, billId: number, value: { 
 	if (row.userId === actor.userId) return { ok: false as const, reason: 'own' as const };
 	if (isHidden(row.moderationStatus)) return { ok: false as const, reason: 'hidden' as const };
 	if (await hasReportedBill(db, billId, actor.userId)) return { ok: true as const, already: true };
-	if ((await reportsInDay(db, actor.userId, now)) >= LIMITS.reportPerDay) return { ...(await refuse(db, actor, { kind: 'report-day' }, now)), reason: 'limit' as const };
-
-	const inserted = await db
-		.insert(billReports)
-		.values({ billId, userId: actor.userId, reason: value.reason, note: value.note, counted: countsTowardHide(value.reason, actor.registeredAt, now), rev: row.rev, createdAt: now })
-		.onConflictDoNothing()
-		.returning({ id: billReports.id });
-	if (inserted.length === 0) return { ok: true as const, already: true };
+	const saved = await saveReport(db, billReports, and(eq(billReports.billId, billId), eq(billReports.userId, actor.userId)), { billId, userId: actor.userId, reason: value.reason, note: value.note, counted: countsTowardHide(value.reason, actor.registeredAt, now), rev: row.rev, createdAt: now });
+	if (saved === 'limit') return { ...(await refuse(db, actor, { kind: 'report-day' }, now)), reason: 'limit' as const };
+	if (saved === 'already') return { ok: true as const, already: true };
 
 	if (billAutoHideOpen(now, sessionAt(now, minutes))) {
 		const hidden = await db

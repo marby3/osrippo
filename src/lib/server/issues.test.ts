@@ -143,3 +143,17 @@ test('基準8：アカウントの違反が24時間に3回で、そのアカウ�
 	for (let i = 0; i < 3; i++) await setSupport(db, c, created.id, 'add', T0 + 10 + i);
 	expect(await activeBan(db, c.userId, T0 + 20)).toBe(T0 + 12 + DAY);
 });
+
+// Issue #318
+test('「わかる」は、付ける時点で一覧に出ている課題にだけ付く。付かなければ数えない', async () => {
+	const created = await post(actor('ip-0'), T0);
+	if (!created.ok) throw new Error('課題を作れない');
+	const added = () => count("SELECT (SELECT count(*) FROM issue_supports) + (SELECT count(*) FROM actions WHERE kind = 'support_add') AS n");
+	for (const status of ['auto_hidden', 'hidden', 'merged']) {
+		sqlite.prepare("UPDATE issues SET status = ?, status_actor = 'operator', status_changed_at = 1 WHERE id = ?").run(status, created.id);
+		expect(await setSupport(db, actor(`ip-${status}`), created.id, 'add', T0 + 1), status).toEqual({ ok: false, reason: 'closed' });
+		expect(added(), status).toBe(0);
+	}
+	sqlite.prepare("UPDATE issues SET status = 'restored', status_actor = 'operator', status_changed_at = 1 WHERE id = ?").run(created.id);
+	expect(await setSupport(db, actor(), created.id, 'add', T0 + 2)).toMatchObject({ ok: true, supported: true, count: 1 });
+});

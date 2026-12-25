@@ -4,7 +4,6 @@ import { amendmentReports, amendments, bills } from '../db/schema';
 import { autoHideClosesAt } from '../domain/amendments';
 import { articlePlace, referralSession } from '../domain/bills';
 import { articleLabel, type Paragraph } from '../domain/law';
-import { LIMITS } from '../domain/limits';
 import { countsTowardHide, HIDE_THRESHOLD, isHidden, POST_HIDDEN, type HideReason, type IssueStatus, type SolutionReportReason } from '../domain/reports';
 import { amendmentLawTitleSql, shownAmendmentCaption } from './amendments';
 import { shownBillTitle } from './bill-visibility';
@@ -13,7 +12,7 @@ import { staffRoleOf } from './chairs';
 import { refuse, type Actor } from './issues';
 import type { Db } from './law';
 import { notify } from './notifications';
-import { reportsInDay, type Role } from './reports';
+import { saveReport, type Role } from './reports';
 import { involvedSql } from './results';
 import { checkColumns, needsWorkFirst, neverChecked, type ReportedColumns } from './needs-work';
 
@@ -65,14 +64,9 @@ export async function reportAmendment(db: Db, actor: Actor, target: { id: number
 	if (isHidden(row.moderationStatus)) return { ok: false as const, reason: 'hidden' as const };
 	const mine = and(eq(amendmentReports.amendmentId, target.id), eq(amendmentReports.userId, actor.userId));
 	if ((await db.select({ id: amendmentReports.id }).from(amendmentReports).where(mine)).length > 0) return { ok: true as const, already: true };
-	if ((await reportsInDay(db, actor.userId, now)) >= LIMITS.reportPerDay) return { ...(await refuse(db, actor, { kind: 'report-day' }, now)), reason: 'limit' as const };
-
-	const inserted = await db
-		.insert(amendmentReports)
-		.values({ amendmentId: target.id, userId: actor.userId, reason: value.reason, note: value.note, counted: countsTowardHide(value.reason, actor.registeredAt, now), revision: row.revision, createdAt: now })
-		.onConflictDoNothing()
-		.returning({ id: amendmentReports.id });
-	if (inserted.length === 0) return { ok: true as const, already: true };
+	const saved = await saveReport(db, amendmentReports, mine, { amendmentId: target.id, userId: actor.userId, reason: value.reason, note: value.note, counted: countsTowardHide(value.reason, actor.registeredAt, now), revision: row.revision, createdAt: now });
+	if (saved === 'limit') return { ...(await refuse(db, actor, { kind: 'report-day' }, now)), reason: 'limit' as const };
+	if (saved === 'already') return { ok: true as const, already: true };
 
 	// 記録はトリガーが書く
 	const hidden = await db

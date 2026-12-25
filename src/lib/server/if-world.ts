@@ -397,9 +397,9 @@ async function applyBill(db: BatchDb, session: Session, bill: { id: number; rev:
 
 /**
  * 可決した法案を発議の早い順に反映する（docs/spec/72.md 決めたこと5）。呼ぶ側がすべての結果が入ったことを確かめる。
- * 1本が失敗したら止めて投げ直す（後の法案を先に反映すると順が逆になり、取り消せない）
+ * 1本が失敗したら止めて投げ直す（後の法案を先に反映すると順が逆になり、取り消せない）。扱った法案の数を返す
  */
-export async function applySession(db: BatchDb, session: Session, minutes: number | null, now: number) {
+export async function applySession(db: BatchDb, session: Session, minutes: number | null, now: number): Promise<number> {
 	const pending = await db
 		.select({ id: bills.id, rev: billResults.rev, proposedAt: bills.proposedAt })
 		.from(billResults)
@@ -417,6 +417,7 @@ export async function applySession(db: BatchDb, session: Session, minutes: numbe
 		)
 		.orderBy(asc(bills.proposedAt), asc(bills.id));
 	for (const bill of pending) await applyBill(db, session, bill, minutes, now);
+	return pending.length;
 }
 
 /** 1つの法令を、その会期の最終日までに施行された版まで取り込む。途中に条件を満たさない版があれば、その後ろは取り込まない */

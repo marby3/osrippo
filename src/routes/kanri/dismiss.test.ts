@@ -1,7 +1,7 @@
 // Issue #297：「問題なし」の受け付けの確かめ（設計書 docs/spec/297.md）。書き方と同時の操作は src/lib/db/report-checks.test.ts
-import type { DatabaseSync } from 'node:sqlite';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { SUSPENSION_SOURCES, type SuspensionSource } from '#lib/domain/suspensions.ts';
+import { d1Of } from '#lib/db/memory.ts';
 import { NOW, S, world } from '#lib/db/staff-world.ts';
 
 const held = vi.hoisted(() => {
@@ -12,19 +12,6 @@ const held = vi.hoisted(() => {
 });
 const { actions } = await import('./+page.server');
 const { staffWorkCount } = await import('#lib/server/staff-work.ts');
-
-/** 手元の SQLite を D1 の形で見せる（drizzle-orm/d1 が使う分だけ） */
-function d1Of(sqlite: DatabaseSync) {
-	const statement = (sql: string, params: unknown[]) => {
-		const rows = (arrays: boolean) => {
-			const s = sqlite.prepare(sql);
-			s.setReturnArrays(arrays);
-			return s.all(...(params as []));
-		};
-		return { bind: (...p: unknown[]) => statement(sql, p), all: async () => ({ results: rows(false) }), raw: async () => rows(true), run: async () => ({ results: rows(false), success: true, meta: {} }) };
-	};
-	return { prepare: (sql: string) => statement(sql, []), batch: async (list: { all: () => Promise<unknown> }[]) => Promise.all(list.map((s) => s.all())) };
-}
 
 let w: ReturnType<typeof world>;
 beforeEach(() => {

@@ -102,9 +102,10 @@ async function settleBill(db: BatchDb, session: Session, billId: number, partici
  * 会期の処理。結果のない法案を発議の早い順に処理する。何度呼んでも結果は変わらない。
  * 締切から1分は何もしない。1本が失敗しても残りを続け、最後にまとめて投げ直す。
  * すべての結果が入ったら、可決した法案を IF世界に反映する（docs/spec/72.md 決めたこと5）。minutes は開発用の短い会期（Cron は null）。
- * 反映まで終えたら true（そのあとで現実の改正を取り込んでよい）
+ * 反映まで終えたら true（そのあとで現実の改正を取り込んでよい）。
+ * onRead は読むときの処理：この実行で結果も反映も増えなければ、知らせの文を流さない（開くたびに DB に書かない）。知らせだけ失敗していた分は Cron が届ける
  */
-export async function settleSession(db: BatchDb, session: Session, previous: Session, now: number, minutes: number | null = null): Promise<boolean> {
+export async function settleSession(db: BatchDb, session: Session, previous: Session, now: number, minutes: number | null = null, onRead = false): Promise<boolean> {
 	if (now < session.endsAt + SETTLE_GRACE) return false;
 	const unsettled = () =>
 		db
@@ -133,15 +134,15 @@ export async function settleSession(db: BatchDb, session: Session, previous: Ses
 	if (failed.length) throw new AggregateError(causes, `会期 ${session.key} の法案 ${failed.join(', ')} を処理できませんでした`);
 	// 修正案の処理が重なって結果を書かなかった法案があれば、次の実行に任せる
 	if (pending.length && (await unsettled()).length) return false;
-	await applySession(db, session, minutes, now);
-	await notifyBillOutcomes(db, session.key, now);
+	const applied = await applySession(db, session, minutes, now);
+	if (!onRead || pending.length || applied) await notifyBillOutcomes(db, session.key, now);
 	return true;
 }
 
 /** 読むときの処理。失敗してもページは出す。次に読まれたときか次の Cron でやり直す */
 export async function settleOnRead(db: BatchDb, session: Session, previous: Session, now: number, minutes: number | null = null): Promise<void> {
 	try {
-		await settleSession(db, session, previous, now, minutes);
+		await settleSession(db, session, previous, now, minutes, true);
 	} catch (e) {
 		logFailure('読むときの会期の処理に失敗しました', e);
 	}
