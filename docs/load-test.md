@@ -6,7 +6,7 @@ Issue #201（#190 の決めたこと6、#198 の「負荷試験」）。β の�
 
 ## 合否
 
-`pnpm test:load -- --base <URL>` が、Docker の k6（`grafana/k6:2.4.0`）で `load/load.js` を流す。終了コードは、合格 0、不合格 1、流せなかった 2（引数の誤り、Docker がない、k6 のエラー）。
+`pnpm test:load -- --base <URL>` が、Docker の k6（`grafana/k6:2.4.0`。digest で固定）で `load/load.js` を流す。終了コードは、合格 0、不合格 1、流せなかった 2（引数の誤り、Docker がない、k6 のエラー）。
 
 | 条件 | k6 の thresholds |
 | --- | --- |
@@ -126,8 +126,21 @@ query ($accountTag: string!, $start: Time!, $end: Time!) {
 ```
 
 - `scriptName` は、ステージングの Worker の名前（ダッシュボードの Workers の一覧で確かめる）
-- `https://api.cloudflare.com/client/v4/graphql` に、ヘッダー `Authorization: Bearer <API トークン>` を付けて POST する。本文は `{"query": "<上の1行にしたもの>", "variables": {"accountTag": "<アカウントID>", "start": "<始まり>", "end": "<終わり>"}}`
+- `https://api.cloudflare.com/client/v4/graphql` に、ヘッダー `Authorization: Bearer <API トークン>` を付けて POST する（トークンの渡し方は、下の「API トークンの渡し方」）。本文は `{"query": "<上の1行にしたもの>", "variables": {"accountTag": "<アカウントID>", "start": "<始まり>", "end": "<終わり>"}}`
 - `status` ごとの `requests` が出る。`exceededResources` の行がないか、0なら合格。`cpuTimeP50`・`cpuTimeP99`（マイクロ秒）は見積もりに使う
+
+## API トークンの渡し方
+
+トークンを、コマンドの引数や履歴に残さない。シェルごとに1回、画面に出さずに変数へ入れ、ヘッダーは標準入力から渡す（下の curl の `--header @-`）。
+
+```sh
+read -rs CF_API_TOKEN && export CF_API_TOKEN
+printf 'Authorization: Bearer %s\n' "$CF_API_TOKEN" | curl <以下の curl の引数>
+```
+
+- 上の `curl ... --header @- ...` は、2行目の `curl` のあとに続けて書く（`printf` の出力がヘッダーになる）
+- PowerShell では `$env:CF_API_TOKEN = Read-Host -MaskInput` で入れ、`"Authorization: Bearer $env:CF_API_TOKEN" | curl.exe <以下の引数>`
+- 終わったら `unset CF_API_TOKEN`（PowerShell は `Remove-Item Env:CF_API_TOKEN`）
 
 ## 画面ごとの読んだ行数を測る
 
@@ -154,11 +167,11 @@ query ($accountTag: string!, $start: Time!, $end: Time!) {
    ```
 
    ```sh
-   curl https://api.cloudflare.com/client/v4/analytics/sql --header "Authorization: Bearer <API トークン>" --header "Content-Type: application/json" --data "@rows.json"
+   curl https://api.cloudflare.com/client/v4/analytics/sql --header @- --header "Content-Type: application/json" --data "@rows.json"
    ```
 
    - PowerShell では `curl` が別のコマンドを指すことがあるので `curl.exe` と書く
-   - 答えの `data[0]` に `rowsRead`・`rowsWritten`・`queries` が入る。項目名が違うと断られたら、`curl --get https://api.cloudflare.com/client/v4/analytics/sql/introspection --header "Authorization: Bearer <API トークン>" --data-urlencode "account_tag=<アカウントID>" --data-urlencode "dataset_name=events.d1Queries" --data-urlencode "include_columns=true"` で列の名前を確かめる
+   - 答えの `data[0]` に `rowsRead`・`rowsWritten`・`queries` が入る。項目名が違うと断られたら、`curl --get https://api.cloudflare.com/client/v4/analytics/sql/introspection --header @- --data-urlencode "account_tag=<アカウントID>" --data-urlencode "dataset_name=events.d1Queries" --data-urlencode "include_columns=true"` で列の名前を確かめる
    - SQL API が使えないときは、GraphQL（`https://api.cloudflare.com/client/v4/graphql`。上の CPU の確かめと同じ呼び方）の `d1AnalyticsAdaptiveGroups`（`sum { rowsRead rowsWritten readQueries }`、`databaseId` で絞る）を集める（時刻の絞り方の項目名は GraphQL の introspection で確かめる）
 
 3. 1回あたりの読んだ行数 = 読んだ行数 ÷ 読んだ回数。下の表に入れる

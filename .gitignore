@@ -29,3 +29,6 @@ vite.config.ts.timestamp-*
 
 # 負荷試験の要約（Issue #201）
 /load/out
+
+# レビューの作業ファイル
+/.review/

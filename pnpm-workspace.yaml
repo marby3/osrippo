@@ -2,3 +2,12 @@ allowBuilds:
   workerd: true
   esbuild: true
 engineStrict: true
+# 依存の取り込みの守り（Issue #317）
+minimumReleaseAge: 10080
+trustPolicy: no-downgrade
+blockExoticSubdeps: true
+strictDepBuilds: true
+# 信頼の水準が下がった版のうち、いまの lock にあるものだけを版つきで外す（新しい版は止まる）
+trustPolicyExclude:
+  - chokidar@4.0.3
+  - undici-types@6.21.0

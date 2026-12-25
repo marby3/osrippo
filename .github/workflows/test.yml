@@ -31,5 +31,7 @@ jobs:
       # pnpm は package.json の packageManager の版
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      # 本番の依存の、重い（high 以上）穴がないこと
+      - run: pnpm audit --prod --audit-level high
       - run: pnpm check
       - run: pnpm test

@@ -8,8 +8,8 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-/** k6 の版を固定する（版が変わると要約の形や閾値の書き方が変わることがある） */
-const K6_IMAGE = 'grafana/k6:2.4.0';
+/** k6 の版を固定する（版が変わると要約の形や閾値の書き方が変わることがある）。タグが付け替えられても変わらないよう digest も付ける */
+const K6_IMAGE = 'grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276';
 /** k6 が thresholds を満たさなかったときの終了コード */
 const K6_THRESHOLDS_FAILED = 99;
 
