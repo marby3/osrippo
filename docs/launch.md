@@ -88,6 +88,10 @@ GitHub の Settings → Developer settings → OAuth Apps で、2つ作る。ワ
 
 Client ID と Client secret は、パスワード管理ソフトに置く。
 
+### A3c. Yahoo! JAPAN のログインのアプリを作る（2つ。12/25 に済み）
+
+Yahoo!デベロッパーネットワークの「アプリケーションの管理」で2つ作る。コールバックURLは、ステージング用が `https://osrippo-staging.marbyxmax10.workers.dev/api/auth/callback/yahoo`、本番用が `https://os-rippo.jp/api/auth/callback/yahoo`。
+
 ### A4. 弁護士に書類を渡す
 
 1. **目的**：12月中に、規約とプライバシーポリシーを載せられるようにする（#236）
@@ -408,9 +412,11 @@ Client ID と Client secret は、パスワード管理ソフトに置く。
 3. **成功**：2回目のログインで、それぞれ同じ表示名になる。窓口のメールが Gmail に届く
 4. **失敗したとき**：止まった画面の画像と、そのときの URL の `?` より前（コードは隠す）。LINE だけが通らないときは、「LINE は隠す」と伝える（`LINE_LOGIN` を `"0"` にして出し直す。**ほかの人が LINE で登録する前に**決める）
 
-### C8b. GitHub のログインを出す（ユーザーと Claude。12/27 の夜〜30。[266.md](spec/266.md)）
+### C8b. GitHub と Yahoo! JAPAN ID のログインを出す（ユーザーと Claude。12/27 の夜〜30。[266.md](spec/266.md)）
 
 最初のデプロイでは、GitHub を隠したまま出す（`GITHUB_LOGIN` は `"0"`）。先に**ステージングで同じことを通してから**、本番で行う（ステージングは `GITHUB_LOGIN` が `"1"` なので、鍵を入れればボタンが出る。命令は `--env staging`）。
+
+Yahoo! JAPAN ID も同じ手順で行う（[253.md](spec/253.md)）。アイコンはリポジトリにないので、デプロイの前に `~/.osrippo/yahoo-icon/` から `src/lib/assets/yahoo.svg` へ写す。下の `GITHUB_` を `YAHOO_` に読み替える。
 
 1. **目的**：本物の GitHub でログインできることを確かめてから、ボタンを出す
 2. **すること**

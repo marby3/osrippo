@@ -45,6 +45,12 @@ test('基準1：Google・LINE・GitHub の認可の URL へ、client_id と戻�
 	expect(github.searchParams.get('client_id')).toBe('test-github-client');
 	expect(github.searchParams.get('redirect_uri')).toBe('http://localhost:4173/api/auth/callback/github');
 	expect(github.searchParams.get('scope') ?? '').toBe('');
+
+	const yahoo = await authorizeUrl(page, 'Yahoo! JAPAN IDでログイン', 'yahoo');
+	expect(yahoo.host).toBe('auth.login.yahoo.co.jp');
+	expect(yahoo.searchParams.get('client_id')).toBe('test-yahoo-client');
+	expect(yahoo.searchParams.get('redirect_uri')).toBe('http://localhost:4173/api/auth/callback/yahoo');
+	expect(yahoo.searchParams.get('scope')).toBe('openid');
 });
 
 test('基準2：テスト用のログインで入ると表示名が出て、ログアウトするとログインに送られる', async ({ page }, info) => {
@@ -129,7 +135,7 @@ test('#230 基準3：LINE を隠し、登録を止めたサーバーでは、LIN
 	await expect(page.getByText('いま、新しい登録を止めています。すでにアカウントのある方は、いままでどおりログインできます。')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Googleでログイン' })).toBeVisible();
 	const html = await main.innerHTML();
-	for (const word of ['LINE', 'GitHub', '招待コード', '同意します', '次回も同じボタン']) expect(html.includes(word), word).toBe(false);
+	for (const word of ['LINE', 'GitHub', 'Yahoo', '招待コード', '同意します', '次回も同じボタン']) expect(html.includes(word), word).toBe(false);
 
 	const post = (action: string) =>
 		page.request.post(`/login?/${action}`, { form: { next: '/', 'cf-turnstile-response': 'test-pass' }, headers: { origin, accept: 'text/html' }, maxRedirects: 0 });

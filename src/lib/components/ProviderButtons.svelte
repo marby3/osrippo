@@ -10,7 +10,7 @@
 		disabled,
 		last = null
 	}: {
-		providers: { key: string; name: string; logo: string }[];
+		providers: { key: string; name: string; logo?: string }[];
 		/** そのボタンの宛先 */
 		action: (key: string) => string;
 		/** そのボタンの説明の id */
@@ -26,7 +26,7 @@
 	{#each providers as p (p.key)}
 		<!-- 読み上げの名前は、いつも「〜でログイン」 -->
 		<button formaction={action(p.key)} {disabled} aria-describedby={[p.key === last && 'last-used', describedby(p.key)].filter(Boolean).join(' ') || undefined} aria-label={many || p.key === last ? ja.login.with(p.name) : undefined}
-			><img src={p.logo} alt="" aria-hidden="true" /><span>{many ? p.name : ja.login.with(p.name)}</span>{#if p.key === last}<span id="last-used" class="last">{ja.login.lastUsed}</span>{/if}</button
+			>{#if p.logo}<img src={p.logo} alt="" aria-hidden="true" />{/if}<span>{many ? p.name : ja.login.with(p.name)}</span>{#if p.key === last}<span id="last-used" class="last">{ja.login.lastUsed}</span>{/if}</button
 		>
 	{/each}
 </div>
@@ -66,7 +66,7 @@
 
 	/* ロゴは文字の大きさに合わせる（表示の設定で文字を大きくしたときも） */
 	img {
-		width: 1.25em;
+		width: auto;
 		height: 1.25em;
 		flex: none;
 	}

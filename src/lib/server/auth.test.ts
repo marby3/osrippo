@@ -85,7 +85,10 @@ beforeEach(() => {
 		LINE_LOGIN: '1',
 		GITHUB_LOGIN: '1',
 		GITHUB_CLIENT_ID: 'h-client',
-		GITHUB_CLIENT_SECRET: 'h-secret'
+		GITHUB_CLIENT_SECRET: 'h-secret',
+		YAHOO_LOGIN: '1',
+		YAHOO_CLIENT_ID: 'y-client',
+		YAHOO_CLIENT_SECRET: 'y-secret'
 	});
 });
 
@@ -139,14 +142,17 @@ async function throughConsent(to: string, now: string): Promise<string> {
 		return next;
 	}
 }
+/** Yahoo! のトークンの窓口へ送ったもの */
+let tokenRequest: Request | undefined;
 /** 提供元から戻る。トークンの応答には、頼んだ権限で返るもの（sub だけ）を入れる。戻り先を返す */
-async function comeBack(provider: Provider, authorize: URL, now: string, sub: string, github?: () => Response | Promise<Response>): Promise<string> {
+async function comeBack(provider: Provider, authorize: URL, now: string, sub: string, github?: () => Response | Promise<Response>, claims: object = provider === 'yahoo' ? { iss: 'https://auth.login.yahoo.co.jp/yconnect/v2', aud: ['y-client'] } : {}): Promise<string> {
 	const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
-	const idToken = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub, aud: 'client', exp: 9_999_999_999 })}.x`;
+	const idToken = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub, aud: 'client', exp: 9_999_999_999, ...claims })}.x`;
 	const asked: string[] = [];
-	vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+	vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = String(input instanceof Request ? input.url : input);
 		asked.push(url);
+		if (provider === 'yahoo') tokenRequest = new Request(input as string, init);
 		if (url.startsWith('https://api.github.com/')) return github ? github() : Response.json(githubUser(Number(sub)));
 		if (provider === 'github') return Response.json({ access_token: 'secret-access', token_type: 'bearer', scope: '' });
 		return Response.json({ access_token: 'secret-access', refresh_token: 'secret-refresh', id_token: idToken, token_type: 'Bearer', expires_in: 3600 });
@@ -207,12 +213,12 @@ test.each(['google', 'line'] as const)('メールも名前も返らなくても�
 
 test('基準3：LINE_LOGIN が "1" のときだけ LINE で入れる。ほかの値と書き忘れでは、ボタンを出さず、送信も、戻ってきた人も断る', async () => {
 	await requireInvite(false);
-	expect((await page(OPEN)).providers).toEqual(['google', 'line', 'github']);
+	expect((await page(OPEN)).providers).toEqual(['google', 'line', 'github', 'yahoo']);
 	const started = (await press('line', OPEN, agree)) as URL;
 	expect(started.host).toBe('access.line.me');
 	for (const value of [undefined, '', '0', 'true', ' 1']) {
 		held.env.LINE_LOGIN = value;
-		expect((await page(OPEN)).providers, String(value)).toEqual(['google', 'github']);
+		expect((await page(OPEN)).providers, String(value)).toEqual(['google', 'github', 'yahoo']);
 		expect(await press('line', OPEN), String(value)).toMatchObject({ status: 403, data: { message: ja.login.closed('LINE') } });
 		// 登録の画面は、ログインの画面へ戻す
 		expect(((await press('line', OPEN, agree)) as URL).pathname, String(value)).toBe('/login');
@@ -479,7 +485,7 @@ describe('Issue #275：ログインと、はじめての方の登録', () => {
 	});
 
 	test('信頼の境界：知らない提供元はログインの画面へ戻し、行き先は外へ出さず、理由の値は画面のデータに入れない', async () => {
-		for (const p of ['', 'GOOGLE', 'yahoo', 'google ', '__proto__', '<b>x</b>']) {
+		for (const p of ['', 'GOOGLE', 'Yahoo', 'google ', '__proto__', '<b>x</b>']) {
 			expect(await sentTo(`/touroku?p=${encodeURIComponent(p)}&next=%2Fkadai`), p).toBe('/login?next=%2Fkadai');
 			expect(await sentTo(`/login?p=${encodeURIComponent(p)}&error=agreement_required`), p).toBeNull();
 			// 送り直すときの理由は決まった語にし、届いた値を引き継がない
@@ -736,7 +742,7 @@ describe('Issue #266：GitHub', () => {
 			const kept = held.env[key];
 			const started = (await press('github', OPEN, agree)) as URL;
 			held.env[key] = value;
-			expect((await page(OPEN)).providers, why).toEqual(['google', 'line']);
+			expect((await page(OPEN)).providers, why).toEqual(['google', 'line', 'yahoo']);
 			expect(await press('github', OPEN), why).toMatchObject({ status: 403, data: { message: ja.login.closed('GitHub') } });
 			expect(await sentTo('/touroku?p=github&next=%2Fwatashi'), why).toBe('/login?next=%2Fwatashi');
 			// 隠す前に押した人が戻ってきても、登録しない
@@ -746,7 +752,7 @@ describe('Issue #266：GitHub', () => {
 			held.env[key] = kept;
 		}
 		expect(people()).toEqual([]);
-		expect((await page(OPEN)).providers).toEqual(['google', 'line', 'github']);
+		expect((await page(OPEN)).providers).toEqual(['google', 'line', 'github', 'yahoo']);
 	});
 
 	test('基準5：招待コード、同意、登録の停止、確認、国外からの制限が、ほかの経路と同じに働く', async () => {
@@ -819,7 +825,7 @@ describe('Issue #339：前回使ったログイン方法', () => {
 
 	test('基準4・5：隠している方法、書き換えられた値、値のないときは、何も出さない', async () => {
 		expect((await page(OPEN)).last).toBeNull();
-		for (const value of ['', 'GOOGLE', 'yahoo', '__proto__', '<b>x</b>', 'google ']) {
+		for (const value of ['', 'GOOGLE', 'facebook', '__proto__', '<b>x</b>', 'google ']) {
 			jar.set(LAST, value);
 			expect((await page(OPEN)).last, value).toBeNull();
 			expect((await registerPage('?p=github')).last, value).toBeNull();
@@ -828,5 +834,72 @@ describe('Issue #339：前回使ったログイン方法', () => {
 		held.env.LINE_LOGIN = '0';
 		expect((await page(OPEN)).last).toBeNull();
 		expect((await registerPage('?p=github')).last).toBeNull();
+	});
+});
+
+// Issue #253：Yahoo! JAPAN ID のログイン（設計書 docs/spec/253.md）
+describe('Issue #253：Yahoo! JAPAN ID', () => {
+	const SUB = 'KVNE5DZLWIYHIMITSUURJOOEU';
+	const go = async (form: Record<string, string> = {}, sub: unknown = SUB, claims?: object) => comeBack('yahoo', (await press('yahoo', OPEN, form)) as URL, OPEN, sub as string, undefined, claims);
+	const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+
+	test('基準1：登録、ログアウト、2回目で同じアカウントに戻る。求めるのは openid だけで、番号もトークンも残らない', async () => {
+		await requireInvite(false);
+		const to = (await press('yahoo', OPEN, agree)) as URL;
+		expect(to.origin + to.pathname).toBe('https://auth.login.yahoo.co.jp/yconnect/v2/authorization');
+		expect(Object.fromEntries(['scope', 'client_id', 'redirect_uri', 'code_challenge_method', 'bail', 'response_type'].map((k) => [k, to.searchParams.get(k)]))).toEqual({ scope: 'openid', client_id: 'y-client', redirect_uri: `${ORIGIN}/api/auth/callback/yahoo`, code_challenge_method: 'S256', bail: '1', response_type: 'code' });
+		expect(await comeBack('yahoo', to, OPEN, SUB)).toBe('/watashi');
+		// 鍵は Basic 認証で送り、本文には入れない
+		expect(tokenRequest!.url).toBe('https://auth.login.yahoo.co.jp/yconnect/v2/token');
+		expect(tokenRequest!.headers.get('authorization')).toBe(`Basic ${Buffer.from('y-client:y-secret').toString('base64')}`);
+		expect(await tokenRequest!.text()).not.toContain('y-secret');
+		const last = jar.get('last_login');
+		expect(last).toBe('yahoo');
+		jar.clear();
+		expect(await go()).toBe('/watashi');
+		expect(people()).toEqual([`yahoo-${keyOf('yahoo', SUB)}@users.invalid`]);
+		expect(rows('SELECT provider_id, account_id, access_token, refresh_token, id_token FROM account')).toEqual([{ provider_id: 'yahoo', account_id: keyOf('yahoo', SUB), access_token: null, refresh_token: null, id_token: null }]);
+		for (const table of ['user', 'account', 'session', 'verification']) expect(JSON.stringify(rows(`SELECT * FROM ${table}`))).not.toMatch(/HIMITSU|secret-access|secret-refresh/);
+	});
+
+	test('番号の形、発行元、宛先が違う応答では、登録もログインもしない（信頼の境界）', async () => {
+		await requireInvite(false);
+		const log = quiet();
+		const iss = 'https://auth.login.yahoo.co.jp/yconnect/v2';
+		for (const [sub, claims] of [['', undefined], [5, undefined], [null, undefined], [SUB, { iss: 'https://evil.example', aud: ['y-client'] }], [SUB, { iss: `${iss}/`, aud: ['y-client'] }], [SUB, { iss, aud: ['hoka'] }], [SUB, { iss, aud: undefined }], [SUB, {}]] as const) {
+			expect(await go(agree, sub, claims), JSON.stringify([sub, claims])).toMatch(/^\/touroku\?p=yahoo&next=%2Fwatashi&error=/);
+		}
+		// aud が配列でなくても、自分の番号なら通す
+		expect(await go(agree, SUB, { iss, aud: 'y-client' })).toBe('/watashi');
+		log.mockRestore();
+		expect(people()).toHaveLength(1);
+	});
+
+	test('基準2：YAHOO_LOGIN が "1" で、鍵がそろったときだけ。隠しているあいだは、始めることも戻ることも断る', async () => {
+		await requireInvite(false);
+		for (const [key, value] of [['YAHOO_LOGIN', undefined], ['YAHOO_LOGIN', '0'], ['YAHOO_LOGIN', 'true'], ['YAHOO_CLIENT_ID', ''], ['YAHOO_CLIENT_SECRET', undefined]] as const) {
+			const kept = held.env[key];
+			const started = (await press('yahoo', OPEN, agree)) as URL;
+			held.env[key] = value;
+			expect((await page(OPEN)).providers).toEqual(['google', 'line', 'github']);
+			expect(await press('yahoo', OPEN)).toMatchObject({ status: 403, data: { message: 'いま、Yahoo! JAPAN IDではログインできません。' } });
+			expect(await sentTo('/touroku?p=yahoo&next=%2Fwatashi')).toBe('/login?next=%2Fwatashi');
+			const log = quiet();
+			expect(await comeBack('yahoo', started, OPEN, SUB)).toMatch(/error=/);
+			log.mockRestore();
+			held.env[key] = kept;
+		}
+		expect(people()).toEqual([]);
+	});
+
+	test('基準3：登録のない人は登録の画面へ。招待コード、同意、登録の停止が、ほかと同じに働く。同意しなければ戻る', async () => {
+		expect(await sentTo((await go()).replace(ORIGIN, ''))).toBe('/touroku?p=yahoo&next=%2Fwatashi');
+		expect(await go({ ...agree, invite: 'ZZZZZZZZZZZZ' })).toMatch(/^\/touroku\?p=yahoo.*error=invite_required/);
+		held.env.SIGNUP_CLOSED = '1';
+		expect(await go()).toMatch(/^\/login\?p=yahoo.*error=signup_closed/);
+		delete held.env.SIGNUP_CLOSED;
+		expect(usedCount()).toBe(0);
+		expect(await go({ ...agree, invite: CODE })).toBe('/watashi');
+		expect(usedCount()).toBe(1);
 	});
 });

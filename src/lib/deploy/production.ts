@@ -55,6 +55,7 @@ export function productionProblems(config: unknown, now: number): string[] {
 		[p.preview_urls !== false, 'preview_urls を false にしてください'],
 		[!(p.routes?.length === 1 && p.routes[0].pattern === DOMAIN && p.routes[0].custom_domain === true), `ドメイン（routes）は ${DOMAIN} だけにしてください`],
 		[!['0', '1'].includes(vars.LINE_LOGIN), 'LINE_LOGIN を "1"（出す）か "0"（隠す）にしてください'],
+		[!['0', '1'].includes(vars.YAHOO_LOGIN), 'YAHOO_LOGIN を "1"（出す）か "0"（隠す）にしてください'],
 		[!['0', '1'].includes(vars.GITHUB_LOGIN), 'GITHUB_LOGIN を "1"（出す）か "0"（隠す）にしてください'],
 		[badNoindex(vars.NOINDEX, now), 'NOINDEX は、一般公開の前は公開の時刻ちょうど（"2027-01-01T00:00:00+09:00"）、公開のあとは消すか、過ぎた日時にしてください'],
 		[!(p.triggers?.crons?.length === 1 && p.triggers.crons[0] === CRON), `会期の終わりの処理の時刻（triggers.crons）は "${CRON}" だけにしてください`],

@@ -35,6 +35,8 @@
 			// 手元の .dev.vars から読ませるために書く（ここにない名前は読まれない）。ステージングと本番の一覧には入れない：鍵がなくても、隠したまま出せるように（docs/spec/266.md の2）
 			"GITHUB_CLIENT_ID",
 			"GITHUB_CLIENT_SECRET",
+			"YAHOO_CLIENT_ID",
+			"YAHOO_CLIENT_SECRET",
 			// 課題の投稿（設計書 docs/spec/25.md 決めたこと8・9・14）
 			"TURNSTILE_SECRET_KEY",
 			"IP_HASH_SECRET",
@@ -50,7 +52,9 @@
 		// ここは 0 のまま（--env を付け忘れたデプロイで出さないため）。手元は .dev.vars、画面のテストは scripts/preview-test.ts で 1 にする
 		"LINE_LOGIN": "0",
 		// GitHub も同じ（docs/spec/266.md の2）。"1" でも、鍵（GITHUB_CLIENT_ID・GITHUB_CLIENT_SECRET）がなければ出さない
-		"GITHUB_LOGIN": "0"
+		"GITHUB_LOGIN": "0",
+		// Yahoo! JAPAN ID も同じ（docs/spec/253.md）
+		"YAHOO_LOGIN": "0"
 	},
 	// 問い合わせの窓口（Issue #231。設計書 docs/spec/231-b.md の E）。宛先は個人のアドレスなので、ここには書かず、秘密の値 CONTACT_TO で渡す
 	"send_email": [
@@ -93,7 +97,8 @@
 				// 検索に載せない（Issue #156）。すべての応答に X-Robots-Tag: noindex, nofollow を付ける。本番は、下のとおり日時を書く
 				"NOINDEX": "1",
 				"LINE_LOGIN": "1",
-				"GITHUB_LOGIN": "1"
+				"GITHUB_LOGIN": "1",
+				"YAHOO_LOGIN": "1"
 			},
 			"triggers": {
 				"crons": ["1 15 * * *"]
@@ -135,7 +140,8 @@
 				"NOINDEX": "2027-01-01T00:00:00+09:00",
 				"LINE_LOGIN": "1",
 				// 本物で通ってから "1" にする
-				"GITHUB_LOGIN": "0"
+				"GITHUB_LOGIN": "0",
+				"YAHOO_LOGIN": "0"
 			},
 			// console に書いたものだけを残す。invocation_logs は、開いた URL などが残るので入れない
 			"observability": {
