@@ -7,7 +7,8 @@
 		providers,
 		action,
 		describedby,
-		disabled
+		disabled,
+		last = null
 	}: {
 		providers: { key: string; name: string; logo: string }[];
 		/** そのボタンの宛先 */
@@ -15,6 +16,8 @@
 		/** そのボタンの説明の id */
 		describedby: (key: string) => string | undefined;
 		disabled: boolean;
+		/** 前回使ったもの（Issue #339） */
+		last?: string | null;
 	} = $props();
 	const many = $derived(providers.length >= 3);
 </script>
@@ -22,8 +25,8 @@
 <div class="providers" class:many>
 	{#each providers as p (p.key)}
 		<!-- 読み上げの名前は、いつも「〜でログイン」 -->
-		<button formaction={action(p.key)} {disabled} aria-describedby={describedby(p.key)} aria-label={many ? ja.login.with(p.name) : undefined}
-			><img src={p.logo} alt="" aria-hidden="true" /><span>{many ? p.name : ja.login.with(p.name)}</span></button
+		<button formaction={action(p.key)} {disabled} aria-describedby={[p.key === last && 'last-used', describedby(p.key)].filter(Boolean).join(' ') || undefined} aria-label={many || p.key === last ? ja.login.with(p.name) : undefined}
+			><img src={p.logo} alt="" aria-hidden="true" /><span>{many ? p.name : ja.login.with(p.name)}</span>{#if p.key === last}<span id="last-used" class="last">{ja.login.lastUsed}</span>{/if}</button
 		>
 	{/each}
 </div>
@@ -46,6 +49,15 @@
 		color: var(--color-text);
 		font: inherit;
 		font-weight: bold;
+	}
+
+	/* 前回使ったもの。枠と文字で示す */
+	.last {
+		padding: 0 0.5rem;
+		border: 1px solid currentColor;
+		border-radius: var(--radius-pill);
+		font-size: var(--font-size-min);
+		white-space: nowrap;
 	}
 
 	button:disabled {

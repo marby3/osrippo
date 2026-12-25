@@ -171,3 +171,25 @@ test('#275 基準2・3・6：登録の画面は、使った提供元のボタン
 		await expect(main.getByRole('link', { name: '別の方法でログインする' })).toHaveAttribute('href', '/login?next=%2Fkadai');
 	}
 });
+
+test('#339 基準1・2：前回使ったボタンに「前回使用」が出る。違う方法で登録の画面に来ると、前回の方法を知らせる。どちらも、はみ出さない', async ({ page, context }) => {
+	await stubTurnstile(page);
+	await context.addCookies([{ name: 'last_login', value: 'google', url: 'http://localhost:4173', httpOnly: true, sameSite: 'Lax' }]);
+	await open(page);
+	await expect(google(page).getByText('前回使用', { exact: true })).toBeVisible();
+	await expect(google(page)).toHaveAccessibleDescription(/^前回使用 次回も同じボタン/);
+	await expect(page.getByText('前回使用', { exact: true })).toHaveCount(1);
+	const [button, other] = [(await google(page).boundingBox())!, (await line(page).boundingBox())!];
+	expect(Math.abs(button.height - other.height)).toBeLessThanOrEqual(1);
+	const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+	expect(await fits()).toBe(true);
+
+	await page.goto('/touroku?p=github&next=%2Fkadai');
+	const main = page.getByRole('main');
+	await expect(main.getByText('このブラウザでは、前回Googleでログインしています。')).toBeVisible();
+	await expect(main.getByRole('button', { name: 'GitHubで登録する' })).toBeVisible();
+	expect(await fits()).toBe(true);
+	await main.getByRole('link', { name: 'Googleでログインする' }).click();
+	await page.waitForURL((u) => u.pathname + u.search === '/login?next=%2Fkadai');
+	await expect(google(page).getByText('前回使用', { exact: true })).toBeVisible();
+});

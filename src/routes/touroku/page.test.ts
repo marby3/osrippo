@@ -6,8 +6,8 @@ import Login from '../login/+page.svelte';
 import ProviderButtons from '#lib/components/ProviderButtons.svelte';
 import Touroku from './+page.svelte';
 
-const register = { next: '/', provider: 'google', failed: null, invite: '', agreed: false, agreementVersion: 'v', inviteRequired: true, signupClosed: false, siteKey: 'k' };
-const login = { next: '/', failed: null, signupClosed: false, providers: ['google', 'line'], inviteRequired: true, siteKey: 'k' };
+const register = { next: '/', provider: 'google', failed: null, invite: '', agreed: false, agreementVersion: 'v', inviteRequired: true, signupClosed: false, siteKey: 'k', last: null };
+const login = { next: '/', failed: null, last: null as string | null, signupClosed: false, providers: ['google', 'line'], inviteRequired: true, siteKey: 'k' };
 const html = (page: unknown, data: object, form: object | null = null) => render(page as never, { props: { data, form, params: {} } as never }).body;
 const describedBy = (body: string, tag: RegExp) => /aria-describedby="([^"]*)"/.exec(tag.exec(body)?.[0] ?? '')?.[1];
 
@@ -68,4 +68,29 @@ test('#287 基準1：登録を止めている知らせも、文の切れ目で�
 	const sentences = ja.login.signupClosed.match(/[^。]+。/g)!;
 	expect(sentences.length).toBeGreaterThan(1);
 	for (const body of [html(Login, { ...login, signupClosed: true }), html(Touroku, { ...register, signupClosed: true })]) for (const s of sentences) expect(body).toMatch(new RegExp(`<span[^>]*>${s}</span>`));
+});
+
+test('#339 基準1：前回使ったボタンにだけ「前回使用」が付く。読み上げの名前は変えず、説明の先頭に入る。2つの形と3つの形の両方', () => {
+	for (const providers of [['google', 'line'], ['google', 'line', 'github']]) {
+		const plain = html(Login, { ...login, providers });
+		expect(plain).not.toContain(ja.login.lastUsed);
+		const body = html(Login, { ...login, providers, last: 'line' });
+		expect(body.split(`>${ja.login.lastUsed}<`)).toHaveLength(2);
+		const [line, google] = [/<button[^>]*formaction="\?\/line"[^>]*>[\s\S]*?<\/button>/.exec(body)![0], /<button[^>]*formaction="\?\/google"[^>]*>[\s\S]*?<\/button>/.exec(body)![0]];
+		expect(line).toContain(ja.login.lastUsed);
+		expect(line).toContain('aria-label="LINEでログイン"');
+		expect(describedBy(body, /<button[^>]*formaction="\?\/line"[^>]*>/)).toBe('last-used same-button line-qr');
+		expect(google).not.toContain(ja.login.lastUsed);
+		expect(describedBy(body, /<button[^>]*formaction="\?\/google"[^>]*>/)).toBe('same-button');
+	}
+});
+
+test('#339 基準2：前回と違う方法なら、登録の前に知らせ、行き先を保ってログインに戻れる。登録の操作は残る', () => {
+	expect(html(Touroku, register)).not.toContain('前回');
+	for (const signupClosed of [false, true]) {
+		const body = html(Touroku, { ...register, provider: 'github', last: 'google', next: '/kadai', signupClosed });
+		expect(body).toContain('このブラウザでは、前回Googleでログインしています。');
+		expect(body).toMatch(/<a[^>]*href="\/login\?next=%2Fkadai"[^>]*>Googleでログインする<\/a>/);
+		if (!signupClosed) expect(body.indexOf('前回Google')).toBeLessThan(body.indexOf('GitHubで登録する'));
+	}
 });

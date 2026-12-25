@@ -4,6 +4,7 @@ import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '#lib/copy/ja.ts';
 import { openProviders, parseProvider, PROVIDERS, safeNext, signupClosed, type Provider } from '#lib/domain/auth.ts';
+import { LAST_LOGIN_COOKIE } from '#lib/server/auth.ts';
 import { inviteRequired } from '#lib/server/invites.ts';
 import { forgetSignup, goToProvider, refuseSender, signInPath } from '#lib/server/sign-in.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -30,6 +31,8 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		inviteRequired: !closed && (await inviteRequired(drizzle(env.DB))),
 		/** ボタンを出す提供元（LINE と GitHub は隠すことがある。docs/spec/230.md の2、266.md の2） */
 		providers: open,
+		/** このブラウザで前回使った提供元。分からないか、いま使えなければ null（docs/spec/339.md） */
+		last: parseProvider(cookies.get(LAST_LOGIN_COOKIE) ?? null, open),
 		siteKey: env.TURNSTILE_SITE_KEY
 	};
 };

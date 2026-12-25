@@ -41,6 +41,7 @@
 			action={(key) => `?/${key}${query}`}
 			describedby={(key) => (several ? (key === 'line' ? 'same-button line-qr' : 'same-button') : undefined)}
 			disabled={!token}
+			last={data.last}
 		/>
 		<Turnstile siteKey={data.siteKey} action="login" size="flexible" bind:token />
 	</form>
