@@ -1033,6 +1033,22 @@ describe('Issue #269：ログイン方法を足す', () => {
 		expect(() => insert('x2', me(), 'line', 'hoka')).toThrow(/UNIQUE/);
 	});
 
+	test('基準3：足した方法で入り直しても、同じ1人として扱う。停止も、投稿の数えも、どの方法で入っても同じ', async () => {
+		expect(await enter('google', agree)).toBe('/watashi');
+		const id = me();
+		expect(await link('github')).toBe(LINKED('github'));
+		sqlite.exec(`INSERT INTO suspensions (user_id, reason, days, note, source_kind, source_id, created_at, until, actor_user_id) VALUES ('${id}', 'spam', 7, 'x', 'issue', 1, 0, 9999999999999, 'op')`);
+		for (const by of ['github', 'google'] as const) {
+			jar.clear();
+			expect(await enter(by)).toBe('/watashi');
+			// 書き込みの前の確かめ（writeGuard）は、どの投稿と票でも、この人の番号で見る
+			const event = await signedIn('/watashi?/name', { name: 'あたらしい名前' });
+			expect((event.locals.user as { id: string }).id, by).toBe(id);
+			expect(await watashi.actions.name(event as never), by).toMatchObject({ status: 403 });
+		}
+		expect(people()).toHaveLength(1);
+	});
+
 	test('信頼の境界：ログインしていない、知らない・隠している提供元、止められている人は断る。URL を作っても「足しました」とは出ない', async () => {
 		await expect(watashi.actions.tasu(eventOf('/watashi?/tasu', OPEN, { provider: 'github' }) as never)).rejects.toMatchObject({ location: '/login?next=%2Fwatashi%3F%2Ftasu' });
 		expect(await enter('google', agree)).toBe('/watashi');

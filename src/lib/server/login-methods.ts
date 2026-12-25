@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { account } from '../db/schema';
 import { PROVIDERS, type Provider } from '../domain/auth';
 import type { Db } from './law';
+import { logFailure } from './log';
 import { notify, oneUser } from './notifications';
 
 /** ログインしてから、足せるあいだ */
@@ -21,5 +22,10 @@ export async function hasLoginMethod(db: Db, userId: string, provider: string): 
 
 /** ログイン方法が増えたことを知らせる。登録のときの1つ目では知らせない。対象は提供元の番号（1から） */
 export async function notifyLoginAdded(db: Db, userId: string, provider: string, now: number): Promise<void> {
-	if ((await loginMethods(db, userId)).length > 1) await notify(db, oneUser(userId), 'account_login_added', PROVIDERS.indexOf(provider as Provider) + 1, now, now);
+	// 知らせられなくても、足すことと登録は失敗させない
+	try {
+		if ((await loginMethods(db, userId)).length > 1) await notify(db, oneUser(userId), 'account_login_added', PROVIDERS.indexOf(provider as Provider) + 1, now, now);
+	} catch (e) {
+		logFailure('ログイン方法が増えたことを知らせられませんでした', e);
+	}
 }

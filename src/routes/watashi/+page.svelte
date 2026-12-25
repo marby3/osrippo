@@ -143,8 +143,9 @@
 				{/each}
 			</ul>
 		</form>
-		{#if data.login.addable.length && !data.login.fresh}<p class="sub">{t.stale}</p>{/if}
-		<p class="sub">{t.noRemove}</p>
+		{#if data.login.addable.length && data.suspension}<p class="sub">{t.stopped}</p>
+		{:else if data.login.addable.length && !data.login.fresh}<p class="sub">{t.stale}</p>{/if}
+		<p class="sub">{t.noRemove}<a href="/toiawase">{t.unknown}</a></p>
 	</section>
 
 	<nav class="links" aria-label={ja.watashi.heading}>
@@ -256,6 +257,7 @@
 	.records {
 		grid-area: records;
 		display: grid;
+		align-content: start;
 		row-gap: 2rem;
 	}
 

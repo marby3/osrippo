@@ -51,8 +51,4 @@ test('信頼の境界：知らない提供元と、ログインしていない�
 	// Better Auth の「つなぐ」の道は、外から呼べない
 	expect((await page.request.post('/api/auth/link-social', { data: { provider: 'github' }, headers: { origin: ORIGIN } })).status()).toBe(404);
 	expect((await page.request.post('/api/auth/unlink-account', { data: { providerId: 'github' }, headers: { origin: ORIGIN } })).status()).toBe(404);
-	if (process.env.HOHO_SHOTS) {
-		await page.goto('/watashi');
-		await page.screenshot({ path: `${process.env.HOHO_SHOTS}/watashi-${info.project.name}.png`, fullPage: true });
-	}
 });
