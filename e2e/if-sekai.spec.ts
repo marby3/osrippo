@@ -158,6 +158,8 @@ test('基準4：IF世界の法令ページに帯・架空の法令・noindex・�
 	await expect(v.page.getByText('架空の法令').first()).toBeVisible();
 	await expect(articleOf(v.page, '第1条')).toContainText(`${s.label}を守る`);
 	await expect(v.page.getByRole('link', { name: '現実の法律' })).toHaveCount(0);
+	// ほかの見方がないので、タブごと出さない（Issue #310）
+	await expect(v.page.getByRole('navigation', { name: 'この法律の見方' })).toHaveCount(0);
 });
 
 test('基準5：書く画面の条文が IF世界の最新から始まり、架空の法令と出る。開いたあと IF世界が変わると保存を断る。変更点のタブの「いま」は基にした版の条', async ({ browser }, info) => {

@@ -230,8 +230,11 @@ export async function comparePage(db: Db, lawId: string, kaisei?: string | null)
 		title: r.amendmentLawTitle ?? '',
 		scheduled: r.status === 'scheduled'
 	});
+	const current = await currentRevision(db, lawId);
 	const page = {
-		law: { id: law.id, title: law.title },
+		law: { id: law.id, title: law.title, titleKana: law.titleKana, lawNum: law.lawNum },
+		/** いま効力のある版の施行日（上の部分を法令のページとそろえる。Issue #310） */
+		current: current ? { enforcementDate: current.enforcementDate } : null,
 		// 前の版がない一番古い版は選べない。新しい順
 		amendments: revisions.slice(1).map(version).reverse()
 	};
@@ -241,7 +244,6 @@ export async function comparePage(db: Db, lawId: string, kaisei?: string | null)
 		i = revisions.findIndex((r) => r.id === kaisei);
 		if (i < 1) return undefined;
 	} else {
-		const current = await currentRevision(db, lawId);
 		if (!current) return undefined;
 		i = revisions.findIndex((r) => r.id === current.id);
 		if (i < 0) return undefined;

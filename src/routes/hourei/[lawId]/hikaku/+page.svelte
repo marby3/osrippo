@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Crumbs from '#lib/components/Crumbs.svelte';
+	import LawHead from '#lib/components/LawHead.svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { ja } from '#lib/copy/ja.ts';
 	import DiffText from '#lib/components/DiffText.svelte';
@@ -22,9 +22,7 @@
 </svelte:head>
 
 <main class="frame">
-	<Crumbs current={ja.compare.heading} />
-	<p class="sub"><a href="/hourei/{data.law.id}">{data.law.title}</a></p>
-	<h1>{ja.compare.heading}</h1>
+	<LawHead law={data.law} current="compare" asOf={data.current?.enforcementDate} />
 
 	{#if data.compared}
 		{@const { before, after, changes } = data.compared}
@@ -84,12 +82,6 @@
 		padding: 1rem;
 	}
 
-	h1 {
-		margin: 0 0 1rem;
-		font-size: var(--font-size-page-title);
-	}
-
-	.sub,
 	.note {
 		color: var(--color-text-sub);
 		font-size: var(--font-size-sub);

@@ -1,14 +1,11 @@
 <script lang="ts">
-	import Crumbs from '#lib/components/Crumbs.svelte';
 	import { ja, jaDate } from '#lib/copy/ja.ts';
 	import { fullYears } from '#lib/domain/law/display.ts';
 	import DiffText from '#lib/components/DiffText.svelte';
-	import DisplaySettings from '#lib/components/DisplaySettings.svelte';
 	import LawParagraphs from '#lib/components/LawParagraphs.svelte';
 	import LazyArticles from '#lib/components/LazyArticles.svelte';
 	import LawScope from '#lib/components/LawScope.svelte';
-	import LawTitle from '#lib/components/LawTitle.svelte';
-	import LawSwitch from '#lib/components/LawSwitch.svelte';
+	import LawHead from '#lib/components/LawHead.svelte';
 	import LawToc from '#lib/components/LawToc.svelte';
 	import LawGuide from '#lib/components/LawGuide.svelte';
 	import ReadableLaw from './ReadableLaw.svelte';
@@ -99,22 +96,11 @@
 <ReadableLaw {data} />
 {:else}
 <main class="frame">
-	<Crumbs current={data.law.title} />
-	<!-- 切り替えは、スマホは法令名の上、PC は法令名の行の右（SpLaw・PcLaw、Issue #124） -->
-	<div class="law-top">
-		<LawSwitch lawId={data.law.id} current="real" />
-		<header class="law-head">
-			<!-- 法令名の行の右に「表示の設定」（SpLaw・PcLaw、Issue #129） -->
-			<div class="title-row">
-				<h1><LawTitle title={data.law.title} kana={data.law.titleKana} /></h1>
-				<DisplaySettings />
-			</div>
-			<p class="sub">{ja.law.meta(data.law.lawNum, data.current.enforcementDate)}</p>
-			<LawScope lawId={data.law.id} count={data.articles.length} />
-			<p><a href="/hourei/{data.law.id}/hikaku">{ja.law.compareLink}</a></p>
-			<!-- 全文検索の入口（設計書 docs/spec/38.md 決めたこと7） -->
-			<p><a href="/kensaku">{ja.search.entry}</a></p>
-		</header>
+	<LawHead law={data.law} current="real" asOf={data.current.enforcementDate} />
+	<div class="notes">
+		<LawScope lawId={data.law.id} count={data.articles.length} />
+		<!-- 全文検索の入口（設計書 docs/spec/38.md 決めたこと7） -->
+		<p><a href="/kensaku">{ja.search.entry}</a></p>
 	</div>
 
 	<div class="layout">
@@ -189,32 +175,15 @@
 {/if}
 
 <style>
-	.title-row {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 1rem;
-	}
-
-	/* 長い読み仮名があっても縮める（縮まないと、「表示の設定」が右にはみ出す） */
-	.title-row h1 {
-		min-width: 0;
-	}
-
 	main {
 		padding: 1rem;
-	}
-
-	h1 {
-		margin: 0;
-		font-size: var(--font-size-page-title);
 	}
 
 	h2 {
 		font-size: var(--font-size-body);
 	}
 
-	.law-head {
+	.notes {
 		margin-bottom: 1.5rem;
 	}
 
@@ -319,22 +288,6 @@
 
 	/* PC：記録は右の欄に出す */
 	@media (min-width: 64rem) {
-		/* 切り替えは法令名の行の右 */
-		.law-top {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto;
-			column-gap: 2rem;
-			align-items: start;
-		}
-
-		.law-top > :global(nav) {
-			grid-area: 1 / 2;
-		}
-
-		.law-head {
-			grid-area: 1 / 1;
-		}
-
 		.layout {
 			display: grid;
 			grid-template-columns: 13rem minmax(0, 1fr) 20rem;

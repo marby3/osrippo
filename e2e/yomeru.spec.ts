@@ -7,7 +7,7 @@ test('基準3：読める法律のページに、題名、「読める法律（�
 	await expect(page.getByText('読める法律（最新の版だけ）')).toBeVisible();
 	const art1 = page.getByRole('article', { name: '第1条', exact: true });
 	await expect(art1).toContainText('私権は、公共の福祉に適合しなければならない。');
-	await expect(page.getByRole('link', { name: '改正で変わったところ' })).toHaveCount(0);
+	await expect(page.locator('a[href$="/hikaku"]')).toHaveCount(0);
 });
 
 const MINPO = '/hourei/129AC0000000089';
