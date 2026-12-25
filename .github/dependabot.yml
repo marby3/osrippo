@@ -1,0 +1,17 @@
+# 依存の更新の PR（Issue #317）。pnpm は package-ecosystem: npm で扱う（pnpm 12 まで対応と公式の文書にある）
+# 公開から7日たつまで待つ（cooldown）。セキュリティの更新には cooldown はかからない
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

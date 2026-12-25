@@ -60,7 +60,7 @@
 	},
 	"workers_dev": true,
 	"preview_urls": true,
-	// 確かめるためのステージング（Issue #113）。pnpm build のあと wrangler deploy --env staging。公開ではない（URL は広めない）。
+	// 確かめるためのステージング（Issue #113）。pnpm build のあと wrangler deploy --env staging。公開のリポジトリから URL は分かる。検索には載せない（noindex）。
 	// 秘密の値は wrangler secret put --env staging。ログインのクライアントはまだないので、ログインの値はダミー
 	"env": {
 		"staging": {
