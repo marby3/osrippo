@@ -115,7 +115,7 @@ async function stillCounting(db: Db, session: Session, minutes: number | null) {
 	return rows.length > 0;
 }
 
-/** minutes は開発用の短い会期（本番は null） */
+/** 終わった会期だけを渡す（途中の会期を渡すと、集計中になる。呼ぶ側が確かめる）。minutes は開発用の短い会期（本番は null） */
 export async function replayOf(db: Db, session: Session, minutes: number | null = null) {
 	// 結果より先に見る。あいだに数え終わっても、「ありません」と言わない側に倒れる
 	const counting = await stillCounting(db, session, minutes);

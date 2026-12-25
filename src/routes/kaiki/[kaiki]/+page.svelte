@@ -50,7 +50,8 @@
 	<section id="kaiki-bills" aria-labelledby="kaiki-bills-heading">
 		<h2 id="kaiki-bills-heading">{t.headings.bills}</h2>
 		{#if data.bills.length}
-			<p>{t.billsSummary(data.bills.length, data.amended)}</p>
+			<!-- 数え終わるまでは、そのときの本数を全体の本数のように出さない -->
+			{#if !data.counting}<p>{t.billsSummary(data.bills.length, data.amended)}</p>{/if}
 			<ul class="plain bills">
 				{#each data.bills as bill (bill.id)}<li><a href="/houan/{bill.id}">{bill.title}</a></li>{/each}
 			</ul>

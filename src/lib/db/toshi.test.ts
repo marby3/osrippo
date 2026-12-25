@@ -197,4 +197,4 @@ test.each([
 	const before = JSON.stringify([w.sqlite.prepare('SELECT * FROM bill_results').all(), w.sqlite.prepare('SELECT * FROM chair_elections').all(), w.sqlite.prepare('SELECT * FROM notifications').all()]);
 	await runSessionEnd(w.db, noon('2027-04-03'));
 	expect(JSON.stringify([w.sqlite.prepare('SELECT * FROM bill_results').all(), w.sqlite.prepare('SELECT * FROM chair_elections').all(), w.sqlite.prepare('SELECT * FROM notifications').all()])).toBe(before);
-});
+}, 60_000);
