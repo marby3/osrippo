@@ -2,13 +2,13 @@
 import { getRequestEvent } from '$app/server';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { APIError } from 'better-auth/api';
-import type { GoogleProfile, LineIdTokenPayload as LineProfile } from 'better-auth/social-providers';
+import type { GithubProfile, GoogleProfile, LineIdTokenPayload as LineProfile } from 'better-auth/social-providers';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../db/schema';
-import { accountKey, lineLoginOpen, pickDisplayName, profileToUser, signupClosed, subjectOf, withoutTokens, type Provider } from '../domain/auth';
+import { accountKey, githubSubject, openProviders, pickDisplayName, profileToUser, PROVIDERS, signupClosed, subjectOf, withoutTokens, type Provider } from '../domain/auth';
 import { AGREEMENT_VERSION, isCurrentAgreement } from '../domain/agreement';
 import { normalizeInviteCode } from '../domain/invites';
 import { recordAgreement } from './agreements';
@@ -29,6 +29,10 @@ export type AuthEnv = {
 	LINE_CLIENT_SECRET: string;
 	/** "1" のときだけ LINE で入れる */
 	LINE_LOGIN?: string;
+	/** "1" で、下の2つがあるときだけ GitHub で入れる（docs/spec/266.md の2） */
+	GITHUB_LOGIN?: string;
+	GITHUB_CLIENT_ID?: string;
+	GITHUB_CLIENT_SECRET?: string;
 	/** "1" のとき、新しい登録を断る */
 	SIGNUP_CLOSED?: string;
 };
@@ -66,31 +70,58 @@ function currentEvent() {
 	}
 }
 
+/** 提供元から戻ってくる道（Better Auth の決まり）。外から呼べるのはこれだけ（src/hooks.server.ts） */
+export const callbackPath = (provider: Provider) => `/api/auth/callback/${provider}`;
+
 /**
  * ログインの途中の状態がなくなり、どこから始めたか（errorCallbackURL）が分からないときに戻る所（Issue #287、docs/spec/275.md）。
  * 既定の /api/auth/error は、ない道になる。提供元は戻ってきた道から分かる。同意の Cookie があれば、登録の途中だった
  */
 function lostStateURL(): string {
 	const event = currentEvent();
-	const provider = /^\/api\/auth\/callback\/(google|line)$/.exec(event?.url.pathname ?? '')?.[1];
+	const provider = PROVIDERS.find((p) => event?.url.pathname === callbackPath(p));
 	if (!event || !provider) return '/login';
 	return `${event.cookies.get(AGREEMENT_COOKIE) === undefined ? '/login' : '/touroku'}?p=${provider}`;
 }
 
-/** 提供元から戻った人。Better Auth には、提供元の番号の代わりに accountKey の値だけを渡す。形が違えば null（ログインの画面に戻る） */
-async function identityOf<Profile>(env: AuthEnv, provider: Provider, idToken: string | undefined) {
-	const sub = subjectOf(idToken);
+/** 提供元から戻った人。Better Auth には、提供元の番号の代わりに accountKey の値だけを渡す。番号がなければ null（ログインの画面に戻る） */
+async function identityOf<Profile>(env: AuthEnv, provider: Provider, sub: string | null) {
 	if (sub === null) return null;
 	const key = await accountKey(env.ACCOUNT_ID_SECRET, provider, sub);
-	// data は、Better Auth が account_id にする sub だけを読む
 	const { image: _, ...person } = profileToUser(provider, { sub: key });
-	return { user: person, data: { sub: key } as Profile };
+	// data は、Better Auth が account_id にする欄だけを読む（Google と LINE は sub、GitHub は id）
+	return { user: person, data: { sub: key, id: key } as Profile };
+}
+
+/**
+ * GitHub の利用者の番号（docs/spec/266.md の1）。ID トークンがないので、アクセストークンで GET /user を1回だけ呼ぶ。
+ * 失敗したら null。応答の中身とトークンは、記録にも書かない
+ */
+async function githubSubjectOf(accessToken: string | undefined): Promise<string | null> {
+	if (!accessToken) return null;
+	try {
+		const res = await fetch('https://api.github.com/user', {
+			headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${accessToken}`, 'user-agent': 'osrippo', 'x-github-api-version': '2022-11-28' },
+			// Workers の fetch は redirect: 'error' を受け付けない。manual なら、送られた応答は ok にならない
+			redirect: 'manual',
+			signal: AbortSignal.timeout(5_000)
+		});
+		if (!res.ok) {
+			logFailure(`GitHub の利用者の番号を読めませんでした（${res.status}）`, new Error('応答が 200 ではありません'));
+			return null;
+		}
+		return githubSubject(await res.json());
+	} catch (e) {
+		logFailure('GitHub の利用者の番号を読めませんでした', e);
+		return null;
+	}
 }
 
 export function authOptions(env: AuthEnv) {
 	const db = drizzle(env.DB, { schema });
 	// 招待コードの読み書き（server/invites.ts は schema なしの Db を受け取る）
 	const plain = drizzle(env.DB);
+	const open = openProviders(env);
 	return {
 		baseURL: env.BETTER_AUTH_URL,
 		secret: env.BETTER_AUTH_SECRET,
@@ -108,17 +139,27 @@ export function authOptions(env: AuthEnv) {
 				// Google の説明では、openid のほかに profile か email のどちらかを入れる決まり
 				disableDefaultScope: true,
 				scope: ['openid', 'profile'],
-				getUserInfo: ({ idToken }) => identityOf<GoogleProfile>(env, 'google', idToken)
+				getUserInfo: ({ idToken }) => identityOf<GoogleProfile>(env, 'google', subjectOf(idToken))
 			},
-			// 隠しているあいだは提供元ごと外す（始めることも、LINE から戻ることもできない）
-			...(lineLoginOpen(env.LINE_LOGIN) && {
+			// 隠しているあいだは提供元ごと外す（始めることも、提供元から戻ることもできない）
+			...(open.includes('line') && {
 				line: {
 					clientId: env.LINE_CLIENT_ID,
 					clientSecret: env.LINE_CLIENT_SECRET,
 					// email は、チャネルごとに LINE への申請が要る
 					disableDefaultScope: true,
 					scope: ['openid'],
-					getUserInfo: ({ idToken }: { idToken?: string }) => identityOf<LineProfile>(env, 'line', idToken)
+					getUserInfo: ({ idToken }: { idToken?: string }) => identityOf<LineProfile>(env, 'line', subjectOf(idToken))
+				}
+			}),
+			...(open.includes('github') && {
+				github: {
+					clientId: env.GITHUB_CLIENT_ID as string,
+					clientSecret: env.GITHUB_CLIENT_SECRET as string,
+					// 何も求めなくても、公開のプロフィールは読める。使うのは番号だけ
+					disableDefaultScope: true,
+					scope: [],
+					getUserInfo: async ({ accessToken }: { accessToken?: string }) => identityOf<GithubProfile>(env, 'github', await githubSubjectOf(accessToken))
 				}
 			})
 		},
@@ -128,7 +169,7 @@ export function authOptions(env: AuthEnv) {
 		onAPIError: { throw: true, errorURL: lostStateURL() },
 		// form action などサーバーから auth.api を呼んだときも、Better Auth の Cookie（OAuth の state、セッション）を応答に載せる
 		plugins: [sveltekitCookies(getRequestEvent)],
-		// Google と LINE を自動では結び付けない（決めたこと3）
+		// 提供元どうしを自動では結び付けない（決めたこと3）
 		account: { accountLinking: { enabled: false } },
 		// 役職は、ヘッダーに「運営の画面」を出すかの判断にだけ使う（Issue #289）。セッションと一緒に読んだ行の値なので、D1 の読みは増えない。
 		// input: false なので、参加者は書けない（/update-user は外から呼べる道もない。src/hooks.server.ts）。操作の権限は、いままでどおり DB を読み直して確かめる

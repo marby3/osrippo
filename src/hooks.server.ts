@@ -4,7 +4,8 @@ import { svelteKitHandler } from 'better-auth/svelte-kit';
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { ja } from '#lib/copy/ja.ts';
 import { displayAttributes, parseDisplay } from '#lib/domain/display.ts';
-import { createAuth, hasSessionCookie, withInviteRelease } from '#lib/server/auth.ts';
+import { PROVIDERS } from '#lib/domain/auth.ts';
+import { callbackPath, createAuth, hasSessionCookie, withInviteRelease } from '#lib/server/auth.ts';
 import { refuseBody } from '#lib/server/body-limit.ts';
 import { logFailure, showOriginals } from '#lib/server/log.ts';
 
@@ -29,7 +30,7 @@ export const handleError: HandleServerError = ({ kind, error, event }) => {
  * Better Auth に渡すのは下の道だけで、ほかは道がないので 404 の画面になる。
  * 標準で開いている /update-user（表示名や画像を書き換えられる）や /sign-in/social（safeNext を通らない）を塞ぐ
  */
-const PUBLIC_AUTH_PATHS = new Set(['/api/auth/callback/google', '/api/auth/callback/line']);
+const PUBLIC_AUTH_PATHS = new Set(PROVIDERS.map(callbackPath));
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const refused = refuseBody(event.request, event.route.id);

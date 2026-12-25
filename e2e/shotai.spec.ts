@@ -48,7 +48,7 @@ const FIELD = '招待コード';
 async function loginPost(page: Page, invite?: string, origin = ORIGIN): Promise<APIResponse> {
 	await page.goto(REGISTER);
 	return page.request.post(REGISTER, {
-		form: { 'cf-turnstile-response': 'test-pass', agree: 'beta-4', records: 'beta-4', ...(invite === undefined ? {} : { invite }) },
+		form: { 'cf-turnstile-response': 'test-pass', agree: 'beta-5', records: 'beta-5', ...(invite === undefined ? {} : { invite }) },
 		headers: { origin, accept: 'text/html' },
 		maxRedirects: 0
 	});

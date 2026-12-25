@@ -23,5 +23,5 @@ test('利用規約：名前の決まりと、運営が戻せることを書く',
 });
 
 test('文を変えたので、同意の版が上がっている', () => {
-	expect(AGREEMENT_VERSION).toBe('beta-4');
+	expect(AGREEMENT_VERSION).toBe('beta-5');
 });

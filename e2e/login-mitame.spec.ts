@@ -6,6 +6,7 @@ const NEWCOMER = 'はじめての方も、このボタンから始めてくだ�
 const hydrated = (page: Page) => page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
 const google = (page: Page) => page.getByRole('button', { name: 'Googleでログイン', exact: true });
 const line = (page: Page) => page.getByRole('button', { name: 'LINEでログイン', exact: true });
+const github = (page: Page) => page.getByRole('button', { name: 'GitHubでログイン', exact: true });
 /** 確認の枠を置く場所（フォームの中の最後の div。ボタンのあと） */
 const widget = (page: Page) => page.locator('main form > div').last();
 
@@ -15,11 +16,11 @@ async function open(page: Page) {
 	await expect(google(page)).toBeEnabled();
 }
 
-test('#287 基準1：1列で、説明 → Google → LINE → 確認の枠 → 補足の順。見た目と読み上げの順がそろい、文とボタンが同じ幅', async ({ page }, info) => {
+test('#287 基準1：説明 → Google → LINE → GitHub → 確認の枠 → 補足の順。見た目と読み上げの順がそろう', async ({ page }, info) => {
 	await stubTurnstile(page);
 	await open(page);
 	const main = page.getByRole('main');
-	const parts = [main.getByText(/読むだけなら、ログインもいりません/), google(page), line(page), widget(page), main.getByText(NEWCOMER)];
+	const parts = [main.getByText(/読むだけなら、ログインもいりません/), google(page), line(page), github(page), widget(page), main.getByText(NEWCOMER)];
 
 	// 読み上げの順（文書の順）
 	const handles = await Promise.all(parts.map((p) => p.elementHandle()));
@@ -34,7 +35,8 @@ test('#287 基準1：1列で、説明 → Google → LINE → 確認の枠 → �
 	const tops = await Promise.all(parts.map(async (p) => (await p.boundingBox())?.y ?? -1));
 	expect(tops.every((y) => y >= 0)).toBe(true);
 	expect([...tops].sort((a, b) => a - b)).toEqual(tops);
-	const boxes = await Promise.all([main.getByRole('heading', { level: 1 }), google(page), line(page), main.locator('.notes')].map(async (l) => (await l.boundingBox())!));
+	// ボタンは3つなので、PC は2列、スマホは1列（docs/spec/275.md）。ボタンの枠は、文と同じ幅
+	const boxes = await Promise.all([main.getByRole('heading', { level: 1 }), main.locator('.providers'), main.locator('.notes')].map(async (l) => (await l.boundingBox())!));
 	for (const b of boxes) expect([Math.round(b.x), Math.round(b.width)]).toEqual([Math.round(boxes[0].x), Math.round(boxes[0].width)]);
 	// PC は、前の2列（1列 25rem ほど）より1行が長い
 	if (info.project.name === 'pc') expect(boxes[0].width).toBeGreaterThan(600);
@@ -48,7 +50,7 @@ test('#287 基準1：1列で、説明 → Google → LINE → 確認の枠 → �
 test('基準2：ボタンの文字の左に、そのサービスのロゴ。ロゴは読み上げず、ボタンの名前は変わらない', async ({ page }) => {
 	await stubTurnstile(page);
 	await open(page);
-	for (const button of [google(page), line(page)]) {
+	for (const button of [google(page), line(page), github(page)]) {
 		const logo = button.locator('img');
 		await expect(logo).toHaveCount(1);
 		await expect(logo).toHaveAttribute('aria-hidden', 'true');
@@ -68,16 +70,11 @@ test('基準2：ボタンの文字の左に、そのサービスのロゴ。ロ�
 test('#287 基準2：3つ以上の形は、PC は2列、スマホは1列', async ({ page }, info) => {
 	await stubTurnstile(page);
 	await open(page);
-	// いまは2つなので、描いた枠にボタンを足して、4つの形の置き方だけを見る（数で形が決まることは src/routes/touroku/page.test.ts）
 	const list = page.locator('.providers');
-	await list.evaluate((el) => {
-		for (const b of [...el.querySelectorAll('button')]) el.insertAdjacentElement('beforeend', b.cloneNode(true) as HTMLButtonElement);
-		el.classList.add('many');
-	});
 	const boxes = await Promise.all((await list.locator('button').all()).map(async (b) => (await b.boundingBox())!));
-	expect(boxes).toHaveLength(4);
+	expect(boxes).toHaveLength(3);
 	expect(new Set(boxes.map((b) => Math.round(b.x))).size).toBe(info.project.name === 'pc' ? 2 : 1);
-	expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(info.project.name === 'pc' ? 2 : 4);
+	expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(info.project.name === 'pc' ? 2 : 3);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
@@ -105,7 +102,7 @@ test('基準5：確認の枠は flexible で描き、枠とボタンの左右の
 	expect(await page.evaluate(() => (window as unknown as { __turnstileOptions?: { size?: string } }).__turnstileOptions)).toEqual({ size: 'flexible' });
 	// 置き場所ではなく、描いた枠そのものを測る
 	const frame = await widget(page).locator('div').first().boundingBox();
-	for (const button of [google(page), line(page)]) {
+	for (const button of [google(page), line(page), github(page)]) {
 		const box = await button.boundingBox();
 		expect(frame && box).toBeTruthy();
 		expect(Math.abs((frame?.x ?? 0) - (box?.x ?? 0))).toBeLessThanOrEqual(1);
@@ -122,7 +119,7 @@ test('#275 基準1・6・7：最初の画面にコードと同意の欄がなく
 	await expect(main.getByText(NEWCOMER, { exact: true })).toBeVisible();
 	expect(await main.innerHTML()).not.toContain('お約束');
 	const { height, width } = page.viewportSize()!;
-	for (const button of [google(page), line(page)]) {
+	for (const button of [google(page), line(page), github(page)]) {
 		const b = (await button.boundingBox())!;
 		// スマホの下のタブにも隠れない
 		expect(b.y + b.height).toBeLessThanOrEqual(height - 64);

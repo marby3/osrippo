@@ -89,7 +89,7 @@ const yakusokuItems = (account: string) => [
 const CONTACT_ADDRESS = 'contact@os-rippo.jp';
 
 /** ログインに使うサービスの名前 */
-const PROVIDER_NAMES = { google: 'Google', line: 'LINE' } as const;
+const PROVIDER_NAMES = { google: 'Google', line: 'LINE', github: 'GitHub' } as const;
 
 /** 遊び方の文に出す、決まりの値 */
 type GuideRules = {
@@ -1624,8 +1624,8 @@ export const ja = {
 		providers: PROVIDER_NAMES,
 		/** 提供元のボタン（3つ以上のときは、読み上げの名前だけに使う。Issue #287） */
 		with: (name: string) => `${name}でログイン`,
-		/** LINE を隠しているときに送られた（Issue #230、設計書 docs/spec/230.md） */
-		lineClosed: 'いま、LINEではログインできません。',
+		/** 隠している提供元に送られた（Issue #230・#266、設計書 docs/spec/230.md） */
+		closed: (name: string) => `いま、${name}ではログインできません。`,
 		sameButton: '次回も同じボタンを使ってください。別のボタンで入ると、別のアカウントになります。',
 		/** PC の幅のときだけ出す */
 		lineQr: 'パソコンのLINEは、QRコードログインが簡単です。',
@@ -1638,7 +1638,7 @@ export const ja = {
 	touroku: {
 		pageTitle: 'はじめての方の登録｜オープンソース立法府',
 		heading: 'はじめての方の登録',
-		notYet: (provider: 'google' | 'line') => `この${PROVIDER_NAMES[provider]}アカウントは、まだ登録されていません。`,
+		notYet: (provider: keyof typeof PROVIDER_NAMES) => `この${PROVIDER_NAMES[provider]}アカウントは、まだ登録されていません。`,
 		how: (invite: boolean) => (invite ? '招待コードを入れると、参加できます。' : 'β版のきまりに同意すると、参加できます。'),
 		inviteLabel: '招待コード',
 		inviteHelp: '配られた12文字の英数字です。',
@@ -1646,7 +1646,7 @@ export const ja = {
 		inviteInvalid: '招待コードの形が違います。12文字の英数字を確かめてください。',
 		inviteRefused: '招待コードが使えませんでした。コードを確かめてください。',
 		agreeRefused: '同意を確かめられませんでした。2つのチェックを入れて、もう一度お試しください。',
-		submit: (provider: 'google' | 'line') => `${PROVIDER_NAMES[provider]}で登録する`,
+		submit: (provider: keyof typeof PROVIDER_NAMES) => `${PROVIDER_NAMES[provider]}で登録する`,
 		failed: '登録できませんでした。もう一度お試しください。',
 		other: '別の方法でログインする',
 		readHeading: (invite: boolean) => (invite ? '招待コードをお持ちでない方' : '登録しないで読む方'),

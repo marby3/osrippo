@@ -4,17 +4,17 @@ import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { ja } from '#lib/copy/ja.ts';
 import { AGREEMENT_VERSION, isCurrentAgreement, readAgreement } from '#lib/domain/agreement.ts';
-import { lineLoginOpen, parseProvider, safeNext, signupClosed } from '#lib/domain/auth.ts';
+import { openProviders, parseProvider, safeNext, signupClosed } from '#lib/domain/auth.ts';
 import { isInviteCode, normalizeInviteCode } from '#lib/domain/invites.ts';
 import { AGREEMENT_COOKIE, INVITE_COOKIE } from '#lib/server/auth.ts';
 import { inviteRequired } from '#lib/server/invites.ts';
 import { forgetSignup, goToProvider, refuseSender, signInPath } from '#lib/server/sign-in.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-/** URL の提供元と行き先。提供元が分からなければ（LINE を隠したときも）、ログインの画面へ。失敗して戻ったことは伝える */
+/** URL の提供元と行き先。提供元が分からなければ（その提供元を隠したときも）、ログインの画面へ。失敗して戻ったことは伝える */
 function startOf(url: URL) {
 	const next = safeNext(url.searchParams.get('next'), url.origin);
-	const provider = parseProvider(url.searchParams.get('p'), lineLoginOpen(env.LINE_LOGIN));
+	const provider = parseProvider(url.searchParams.get('p'), openProviders(env));
 	if (!provider) redirect(303, signInPath('/login', next, undefined, url.searchParams.has('error')));
 	return { next, provider };
 }

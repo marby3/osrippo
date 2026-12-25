@@ -36,5 +36,5 @@ export async function goToProvider({ locals, request }: Pick<RequestEvent, 'loca
 	});
 	if (!url) error(500, ja.login.failed);
 	// 外へのリダイレクトは、提供元の認可のサイトだけを許す
-	redirect(303, url, { external: ['https://accounts.google.com', 'https://access.line.me'] });
+	redirect(303, url, { external: ['https://accounts.google.com', 'https://access.line.me', 'https://github.com'] });
 }
