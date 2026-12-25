@@ -32,6 +32,8 @@ const vars: Record<string, string> = {
 	LINE_CLIENT_SECRET: 'test-line-secret',
 	GITHUB_CLIENT_ID: 'test-github-client',
 	GITHUB_CLIENT_SECRET: 'test-github-secret',
+	YAHOO_CLIENT_ID: 'test-yahoo-client',
+	YAHOO_CLIENT_SECRET: 'test-yahoo-secret',
 	// 画面のテストのサーバーでは siteverify を呼ばない（設計書 docs/spec/25.md 決めたこと8）
 	TURNSTILE_SECRET_KEY: 'test-turnstile-secret',
 	IP_HASH_SECRET: 'test-ip-hash-secret',
@@ -39,8 +41,8 @@ const vars: Record<string, string> = {
 	CONTACT_TO: 'test-atesaki@example.test',
 	// 公開ミラーの書き出しの入口（Issue #155）
 	MIRROR_TOKEN: 'test-mirror-token',
-	// 2つ目のサーバーでは、LINE と GitHub を隠し、新しい登録を止めた画面を見る（Issue #230。e2e/login.spec.ts）。検索に載せない日時も入れる（Issue #203。e2e/noindex.spec.ts）
-	...(values['test-login'] ? { TEST_LOGIN: '1', LINE_LOGIN: '1', GITHUB_LOGIN: '1' } : { LINE_LOGIN: '0', GITHUB_LOGIN: '0', SIGNUP_CLOSED: '1', NOINDEX: '2099-01-01T00:00:00+09:00' })
+	// 2つ目のサーバーでは、LINE と GitHub と Yahoo! を隠し、新しい登録を止めた画面を見る（Issue #230。e2e/login.spec.ts）。検索に載せない日時も入れる（Issue #203。e2e/noindex.spec.ts）
+	...(values['test-login'] ? { TEST_LOGIN: '1', LINE_LOGIN: '1', GITHUB_LOGIN: '1', YAHOO_LOGIN: '1' } : { LINE_LOGIN: '0', GITHUB_LOGIN: '0', YAHOO_LOGIN: '0', SIGNUP_CLOSED: '1', NOINDEX: '2099-01-01T00:00:00+09:00' })
 };
 
 // 別に置いた D1 にも表を作る（ホームは開くたびに DB を読む。Issue #128）。

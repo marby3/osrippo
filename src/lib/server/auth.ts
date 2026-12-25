@@ -3,12 +3,13 @@ import { getRequestEvent } from '$app/server';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import type { GithubProfile, GoogleProfile, LineIdTokenPayload as LineProfile } from 'better-auth/social-providers';
+import { genericOAuth } from 'better-auth/plugins';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../db/schema';
-import { accountKey, githubSubject, openProviders, pickDisplayName, profileToUser, PROVIDERS, signupClosed, subjectOf, withoutTokens, type Provider } from '../domain/auth';
+import { accountKey, githubSubject, openProviders, pickDisplayName, profileToUser, PROVIDERS, signupClosed, subjectOf, withoutTokens, YAHOO_ISSUER, yahooSubject, type Provider } from '../domain/auth';
 import { AGREEMENT_VERSION, isCurrentAgreement } from '../domain/agreement';
 import { normalizeInviteCode } from '../domain/invites';
 import { recordAgreement } from './agreements';
@@ -33,6 +34,10 @@ export type AuthEnv = {
 	GITHUB_LOGIN?: string;
 	GITHUB_CLIENT_ID?: string;
 	GITHUB_CLIENT_SECRET?: string;
+	/** "1" で、下の2つがあるときだけ Yahoo! JAPAN ID で入れる（docs/spec/253.md） */
+	YAHOO_LOGIN?: string;
+	YAHOO_CLIENT_ID?: string;
+	YAHOO_CLIENT_SECRET?: string;
 	/** "1" のとき、新しい登録を断る */
 	SIGNUP_CLOSED?: string;
 };
@@ -92,7 +97,7 @@ async function identityOf<Profile>(env: AuthEnv, provider: Provider, sub: string
 	if (sub === null) return null;
 	const key = await accountKey(env.ACCOUNT_ID_SECRET, provider, sub);
 	const { image: _, ...person } = profileToUser(provider, { sub: key });
-	// data は、Better Auth が account_id にする欄だけを読む（Google と LINE は sub、GitHub は id）
+	// data は、Better Auth が account_id にする欄だけを読む（Google と LINE は sub、GitHub と Yahoo! は id）
 	return { user: person, data: { sub: key, id: key } as Profile };
 }
 
@@ -171,7 +176,34 @@ export function authOptions(env: AuthEnv) {
 		// 思わぬ失敗は投げ直して、SvelteKit の handleError に記録させる（既定では、better-call が console に直に書く）
 		onAPIError: { throw: true, errorURL: lostStateURL() },
 		// form action などサーバーから auth.api を呼んだときも、Better Auth の Cookie（OAuth の state、セッション）を応答に載せる
-		plugins: [sveltekitCookies(getRequestEvent)],
+		plugins: [
+			// Yahoo! JAPAN は Better Auth に組み込みがない。行き先は固定で書く（discoveryUrl を使うと、auth を作るたびに聞きに行く）
+			...(open.includes('yahoo')
+				? [
+						genericOAuth({
+							config: [
+								{
+									providerId: 'yahoo',
+									clientId: env.YAHOO_CLIENT_ID as string,
+									clientSecret: env.YAHOO_CLIENT_SECRET as string,
+									authorizationUrl: `${YAHOO_ISSUER}/authorization`,
+									tokenUrl: `${YAHOO_ISSUER}/token`,
+									tokenEndpointAuth: { method: 'client_secret_basic' },
+									scopes: ['openid'],
+									pkce: true,
+									// 同意しなかった人も、このサイトに戻す（付けないと Yahoo! のトップへ行く）
+									authorizationUrlParams: { bail: '1' },
+									getUserInfo: async ({ idToken }) => {
+										const found = await identityOf<{ sub: string; id: string }>(env, 'yahoo', yahooSubject(idToken, env.YAHOO_CLIENT_ID as string));
+										return found && { ...found.user, ...found.data };
+									}
+								}
+							]
+						})
+					]
+				: []),
+			sveltekitCookies(getRequestEvent)
+		],
 		// 提供元どうしを自動では結び付けない（決めたこと3）
 		account: { accountLinking: { enabled: false } },
 		// 役職は、ヘッダーに「運営の画面」を出すかの判断にだけ使う（Issue #289）。セッションと一緒に読んだ行の値なので、D1 の読みは増えない。

@@ -29,7 +29,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		signupClosed: closed,
 		/** 登録に招待コードが要ることを、前もって出すか（運営が切り替える。Issue #274）。止めているあいだは、止めている知らせだけ */
 		inviteRequired: !closed && (await inviteRequired(drizzle(env.DB))),
-		/** ボタンを出す提供元（LINE と GitHub は隠すことがある。docs/spec/230.md の2、266.md の2） */
+		/** ボタンを出す提供元（Google のほかは隠すことがある。docs/spec/230.md の2、266.md の2、253.md） */
 		providers: open,
 		/** このブラウザで前回使った提供元。分からないか、いま使えなければ null（docs/spec/339.md） */
 		last: parseProvider(cookies.get(LAST_LOGIN_COOKIE) ?? null, open),

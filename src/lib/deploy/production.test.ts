@@ -48,6 +48,7 @@ test('仮の値と、閉じ忘れ、書き忘れを見つける', () => {
 		['preview_urls', (p) => delete p.preview_urls],
 		['ドメイン', (p) => delete p.routes],
 		['LINE_LOGIN', (p) => delete p.vars.LINE_LOGIN],
+		['YAHOO_LOGIN', (p) => delete p.vars.YAHOO_LOGIN],
 		['GITHUB_LOGIN', (p) => delete p.vars.GITHUB_LOGIN],
 		['NOINDEX', (p) => (p.vars.NOINDEX = '2027-01-01')],
 		// 一般公開の前に、検索に載る設定で出さない

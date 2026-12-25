@@ -32,3 +32,6 @@ vite.config.ts.timestamp-*
 
 # レビューの作業ファイル
 /.review/
+
+# Yahoo! JAPAN のアイコン。自分のサイトにだけ置ける決まりなので、公開リポジトリに入れない（docs/spec/253.md）
+/src/lib/assets/yahoo.svg

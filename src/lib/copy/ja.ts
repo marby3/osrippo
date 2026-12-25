@@ -89,7 +89,9 @@ const yakusokuItems = (account: string) => [
 const CONTACT_ADDRESS = 'contact@os-rippo.jp';
 
 /** ログインに使うサービスの名前 */
-const PROVIDER_NAMES = { google: 'Google', line: 'LINE', github: 'GitHub' } as const;
+const PROVIDER_NAMES = { google: 'Google', line: 'LINE', github: 'GitHub', yahoo: 'Yahoo! JAPAN ID' } as const;
+/** その提供元のアカウントの呼び方（Yahoo! は、ID そのものがアカウントの名前） */
+const providerAccount = (p: keyof typeof PROVIDER_NAMES) => (p === 'yahoo' ? PROVIDER_NAMES[p] : `${PROVIDER_NAMES[p]}アカウント`);
 
 /** 遊び方の文に出す、決まりの値 */
 type GuideRules = {
@@ -1664,7 +1666,7 @@ export const ja = {
 	touroku: {
 		pageTitle: 'はじめての方の登録｜オープンソース立法府',
 		heading: 'はじめての方の登録',
-		notYet: (provider: keyof typeof PROVIDER_NAMES) => `この${PROVIDER_NAMES[provider]}アカウントは、まだ登録されていません。`,
+		notYet: (provider: keyof typeof PROVIDER_NAMES) => `この${providerAccount(provider)}は、まだ登録されていません。`,
 		how: (invite: boolean) => (invite ? '招待コードを入れると、参加できます。' : 'β版のきまりに同意すると、参加できます。'),
 		/** 前回と違う方法で来た人に、登録の前に知らせる（Issue #339） */
 		lastUsed: (last: keyof typeof PROVIDER_NAMES, closed: boolean) =>

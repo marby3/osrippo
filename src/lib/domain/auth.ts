@@ -15,7 +15,7 @@ export function safeNext(next: string | null | undefined, origin: string): strin
 }
 
 /** ログインに使う提供元。ボタンを出す順でもある */
-export const PROVIDERS = ['google', 'line', 'github'] as const;
+export const PROVIDERS = ['google', 'line', 'github', 'yahoo'] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
 /**
@@ -25,7 +25,7 @@ export type Provider = (typeof PROVIDERS)[number];
 export const lineLoginOpen = (value: string | undefined): boolean => value === '1';
 
 /** 提供元を使えるかを決める設定（wrangler.jsonc の vars と、秘密の値） */
-export type ProviderSettings = { LINE_LOGIN?: string; GITHUB_LOGIN?: string; GITHUB_CLIENT_ID?: string; GITHUB_CLIENT_SECRET?: string };
+export type ProviderSettings = { LINE_LOGIN?: string; GITHUB_LOGIN?: string; GITHUB_CLIENT_ID?: string; GITHUB_CLIENT_SECRET?: string; YAHOO_LOGIN?: string; YAHOO_CLIENT_ID?: string; YAHOO_CLIENT_SECRET?: string };
 
 /**
  * GitHub のログインを使えるか（設計書 docs/spec/266.md の2）。"1" で、鍵がそろっているときだけ。
@@ -33,9 +33,12 @@ export type ProviderSettings = { LINE_LOGIN?: string; GITHUB_LOGIN?: string; GIT
  */
 export const githubLoginOpen = (s: ProviderSettings): boolean => s.GITHUB_LOGIN === '1' && Boolean(s.GITHUB_CLIENT_ID && s.GITHUB_CLIENT_SECRET);
 
+/** Yahoo! JAPAN ID のログインを使えるか（設計書 docs/spec/253.md）。GitHub と同じ */
+export const yahooLoginOpen = (s: ProviderSettings): boolean => s.YAHOO_LOGIN === '1' && Boolean(s.YAHOO_CLIENT_ID && s.YAHOO_CLIENT_SECRET);
+
 /** いま使える提供元。始めること、戻ること、ボタンのどれも、これで決める。ボタンは、この順に、この数で形を決めて出す（Issue #287） */
 export function openProviders(s: ProviderSettings): Provider[] {
-	const open: Record<Provider, boolean> = { google: true, line: lineLoginOpen(s.LINE_LOGIN), github: githubLoginOpen(s) };
+	const open: Record<Provider, boolean> = { google: true, line: lineLoginOpen(s.LINE_LOGIN), github: githubLoginOpen(s), yahoo: yahooLoginOpen(s) };
 	return PROVIDERS.filter((p) => open[p]);
 }
 
@@ -45,15 +48,28 @@ export const parseProvider = (value: string | null, open: Provider[]): Provider 
 /** 新しい登録を止めているか（wrangler secret put で入れる SIGNUP_CLOSED。設計書 docs/spec/230.md の4）。"1" のときだけ */
 export const signupClosed = (value: string | undefined): boolean => value === '1';
 
-/** ID トークンの sub（提供元の利用者の番号）。形が違えば null。署名は確かめない（提供元から TLS で直に受け取るため。Better Auth と同じ） */
-export function subjectOf(idToken: string | undefined): string | null {
+/** ID トークンの中身。署名は確かめない（提供元から TLS で直に受け取るため。Better Auth と同じ） */
+function claimsOf(idToken: string | undefined): { sub?: unknown; iss?: unknown; aud?: unknown } | null {
 	try {
 		const payload = (idToken ?? '').split('.')[1].replaceAll('-', '+').replaceAll('_', '/');
-		const { sub } = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload), (c) => c.charCodeAt(0)))) as { sub?: unknown };
-		return typeof sub === 'string' && sub.trim() ? sub : null;
+		return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload), (c) => c.charCodeAt(0))));
 	} catch {
 		return null;
 	}
+}
+
+/** ID トークンの sub（提供元の利用者の番号）。形が違えば null */
+export function subjectOf(idToken: string | undefined): string | null {
+	const sub = claimsOf(idToken)?.sub;
+	return typeof sub === 'string' && sub.trim() ? sub : null;
+}
+
+export const YAHOO_ISSUER = 'https://auth.login.yahoo.co.jp/yconnect/v2';
+
+/** Yahoo! JAPAN の ID トークンの sub。発行元と宛先（自分の Client ID）も合うときだけ（docs/spec/253.md） */
+export function yahooSubject(idToken: string | undefined, clientId: string): string | null {
+	const claims = claimsOf(idToken);
+	return claims?.iss === YAHOO_ISSUER && [claims.aud].flat().includes(clientId) ? subjectOf(idToken) : null;
 }
 
 /** GitHub の GET /user の応答から、利用者の番号だけを読む。正の整数でなければ null（ユーザー名は変えられるので使わない。Issue #266） */
@@ -84,7 +100,7 @@ export function profileToUser<P extends { sub: string }>(provider: Provider, pro
 	return { name: '参加者', email: `${provider}-${profile.sub}@users.invalid`, image: undefined, emailVerified: false };
 }
 
-/** 退会した人の架空のメールの頭（書くのは退会の SQL。src/lib/db/taikai.ts）。提供元のメールは「google-」「line-」「github-」で始まるので、重ならない */
+/** 退会した人の架空のメールの頭（書くのは退会の SQL。src/lib/db/taikai.ts）。提供元のメールは「google-」「line-」「github-」「yahoo-」で始まるので、重ならない */
 export const WITHDRAWN_EMAIL = 'taikai-';
 
 /** 「参加者」＋6桁（100000〜999999）の表示名。既にあれば5回まで振り直す */
