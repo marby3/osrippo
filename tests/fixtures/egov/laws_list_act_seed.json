@@ -1,6 +1,6 @@
 {
-	"total_count": 1,
-	"count": 1,
+	"total_count": 2,
+	"count": 2,
 	"laws": [
 		{
 			"law_info": {
@@ -30,6 +30,64 @@
 				"amendment_law_title_kana": null,
 				"amendment_law_num": "令和八年法律第六十四号",
 				"amendment_type": "3",
+				"repeal_status": "None",
+				"repeal_date": null,
+				"remain_in_force": false,
+				"mission": "New",
+				"current_revision_status": "CurrentEnforced"
+			}
+		},
+		{
+			"law_info": {
+				"law_type": "Act",
+				"law_id": "328AC0000000157",
+				"law_num": "昭和二十八年法律第百五十七号",
+				"law_num_era": "Showa",
+				"law_num_year": 28,
+				"law_num_type": "Act",
+				"law_num_num": "157",
+				"promulgation_date": "1953-08-01"
+			},
+			"revision_info": {
+				"law_revision_id": "328AC0000000157_19530801_000000000000000",
+				"law_type": "Act",
+				"law_title": "昭和二十七年十月三十一日以前に給与事由の生じた恩給等の年額の改定に関する法律",
+				"law_title_kana": "しょうわにじゅうななねんじゅうがつさんじゅうついたちいぜんにきゅうよじゆうのしょうじたおんきゅうとうのねんがくのかいていにかんするほうりつ",
+				"abbrev": null,
+				"category": "国家公務員",
+				"updated": "2023-11-09T16:07:50+09:00",
+				"amendment_promulgate_date": "1953-08-01",
+				"amendment_enforcement_date": "1953-08-01",
+				"amendment_enforcement_comment": null,
+				"amendment_scheduled_enforcement_date": null,
+				"amendment_law_id": null,
+				"amendment_law_title": null,
+				"amendment_law_title_kana": "",
+				"amendment_law_num": null,
+				"amendment_type": "1",
+				"repeal_status": "None",
+				"repeal_date": null,
+				"remain_in_force": false,
+				"mission": "New",
+				"current_revision_status": "CurrentEnforced"
+			},
+			"current_revision_info": {
+				"law_revision_id": "328AC0000000157_19530801_000000000000000",
+				"law_type": "Act",
+				"law_title": "昭和二十七年十月三十一日以前に給与事由の生じた恩給等の年額の改定に関する法律",
+				"law_title_kana": "しょうわにじゅうななねんじゅうがつさんじゅうついたちいぜんにきゅうよじゆうのしょうじたおんきゅうとうのねんがくのかいていにかんするほうりつ",
+				"abbrev": null,
+				"category": "国家公務員",
+				"updated": "2023-11-09T16:07:50+09:00",
+				"amendment_promulgate_date": "1953-08-01",
+				"amendment_enforcement_date": "1953-08-01",
+				"amendment_enforcement_comment": null,
+				"amendment_scheduled_enforcement_date": null,
+				"amendment_law_id": null,
+				"amendment_law_title": null,
+				"amendment_law_title_kana": "",
+				"amendment_law_num": null,
+				"amendment_type": "1",
 				"repeal_status": "None",
 				"repeal_date": null,
 				"remain_in_force": false,

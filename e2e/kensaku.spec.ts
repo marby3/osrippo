@@ -225,8 +225,18 @@ test('#208 基準1：法令の欄に、読める法律が法令名・読み・�
 	// 遊べる法律も略称で当たる
 	expect(await titles('景品表示法')).toEqual(['不当景品類及び不当表示防止法']);
 	// 遊べる法律が先、読める法律があと（どれも法令番号の「法律」で当たる）。遊べる法律は二重に出さない
-	expect(await titles('法律')).toEqual(['不当景品類及び不当表示防止法', '特定商取引に関する法律', '消費者契約法', '民法']);
-	await expect(section(page, '法令').getByRole('heading')).toHaveText(/^法令\s*4件$/);
+	expect(await titles('法律')).toEqual(['不当景品類及び不当表示防止法', '特定商取引に関する法律', '消費者契約法', '昭和二十七年十月三十一日以前に給与事由の生じた恩給等の年額の改定に関する法律', '民法']);
+	await expect(section(page, '法令').getByRole('heading')).toHaveText(/^法令\s*5件$/);
+});
+
+test('長い法律名を丸ごと入れても、全体の検索と法律の一覧で当たる（D1 の LIKE は50バイトまで）', async ({ page }) => {
+	for (const name of ['昭和二十七年十月三十一日以前に給与事由の生じた恩給等の年額の改定に関する法律', '不当景品類及び不当表示防止法の全部と、とても長い、当たらない言葉']) {
+		const hit = name.startsWith('昭和') ? 1 : 0;
+		expect((await page.goto(searchUrl(name)))!.status()).toBe(200);
+		await expect(page.getByRole('main').getByRole('link', { name, exact: true })).toHaveCount(hit);
+		expect((await page.goto(`/hourei?q=${encodeURIComponent(name)}`))!.status()).toBe(200);
+		await expect(page.getByRole('table', { name: /読める法律/ }).getByRole('link', { name: new RegExp(`^${name}`) })).toHaveCount(hit);
+	}
 });
 
 test('#208 基準2：読める法律の条文は3文字以上の言葉で当たり、条だけのページへのリンクが出る。2文字の言葉では探さない', async ({ page }) => {

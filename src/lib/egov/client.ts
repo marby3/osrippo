@@ -76,7 +76,7 @@ export async function readLawBody(fetchJson: FetchJson, revisionId: string) {
 	if (!isObject(body.revision_info) || body.revision_info.law_revision_id !== revisionId) throw wrong('別の版の本文が返りました');
 	if (!isObject(body.law_full_text) || body.law_full_text.tag !== 'Law') throw wrong('本文の形が違います');
 	const text = body.law_full_text as EgovNode;
-	return { articles: parseLaw(text), headings: parseHeadings(text) };
+	return { text, articles: parseLaw(text), headings: parseHeadings(text) };
 }
 
 /** 版の本文を読み、条と見出しに分ける。readLawBody に加えて、条のない本文も断る（全部の条を閉じてしまわないように） */

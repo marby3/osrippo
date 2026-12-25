@@ -17,6 +17,9 @@ function textOf(node: EgovNode | string, skip: string[] = []): string {
 	if (skip.includes(node.tag)) return '';
 	if (node.tag === 'TableStruct') return tableText(node);
 	const text = (node.children ?? []).map((c) => textOf(c, skip)).join('');
+	// 箇条書き（List）は1つずつ行にし、欄のあいだを空ける。図は載せず、題名と備考の文字だけを行にする（Issue #207）
+	if (/^(?:List|Sublist\d+)Sentence$/.test(node.tag)) return `\n${(node.children ?? []).map((c) => textOf(c, skip)).join('　')}`;
+	if (['FigStructTitle', 'Remarks'].includes(node.tag)) return `\n${text}`;
 	if (/^Subitem\d+$/.test(node.tag)) return `\n${text}`;
 	if (/^Subitem\d+Title$/.test(node.tag)) return `${text}　`;
 	return text;
@@ -90,8 +93,8 @@ function parseArticle(node: EgovNode): Article {
 		caption: elements(node, 'ArticleCaption').map((c) => textOf(c)).join(''),
 		paragraphs: elements(node, 'Paragraph').map((p) => ({
 			num: p.attr?.Num ?? '',
-			// 表は項の本文に続ける
-			text: ['ParagraphSentence', 'TableStruct'].flatMap((tag) => elements(p, tag)).map((s) => textOf(s)).join(''),
+			// 表、箇条書き、図の題名は、項の本文に続ける
+			text: ['ParagraphSentence', 'TableStruct', 'List', 'FigStruct'].flatMap((tag) => elements(p, tag)).map((s) => textOf(s)).join(''),
 			items: elements(p, 'Item').map((i) => ({ num: i.attr?.Num ?? '', text: textOf(i, ['ItemTitle']) }))
 		}))
 	};
@@ -108,6 +111,19 @@ export function parseLaw(lawFullText: EgovNode): Article[] {
 	};
 	walk(lawFullText);
 	return articles;
+}
+
+/** 条に分かれていない本則に付ける番号。条の番号は1から始まるので、ぶつからない */
+export const WHOLE_NUM = '0';
+
+/** 本則に条がない法律（Issue #207）の、本則の項を1つの塊にしたもの。項がないか、文が空なら undefined（施行前の法律には、e-Gov が本則を空にしているものがある） */
+export function parseWholeMain(lawFullText: EgovNode): Article | undefined {
+	const find = (node: EgovNode): EgovNode | undefined =>
+		node.tag === 'MainProvision' ? node : (node.children ?? []).filter((c): c is EgovNode => typeof c !== 'string').map(find).find(Boolean);
+	const main = find(lawFullText);
+	const whole = main && parseArticle(main);
+	if (!whole?.paragraphs.some((p) => p.text || p.items.length)) return undefined;
+	return { ...whole, num: WHOLE_NUM, label: '本則' };
 }
 
 const HEADING_KINDS = { Part: 'part', Chapter: 'chapter', Section: 'section', Subsection: 'subsection', Division: 'division' } as const;

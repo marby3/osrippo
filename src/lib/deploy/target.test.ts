@@ -207,12 +207,13 @@ test('途中で区切っても、もう一度流すと続きから進み、一�
 	const first = egov();
 	expect(await runTask('sync:readable', [...STAGING, '--limit', '1'], deps(), readable(first))).toBe(0);
 	expect(first.bodies).toHaveLength(1);
-	expect(shown()).toMatch(/1 \/ 2本/);
+	// 読める法律2本と、附則と別表だけを読む、遊べる法律2本
+	expect(shown()).toMatch(/1 \/ 4本/);
 	expect(shown()).toContain('もう一度流す');
 	const second = egov();
 	expect(await runTask('sync:readable', STAGING, deps(), readable(second))).toBe(0);
 	// 済んだ法律は読み直さない
-	expect(second.bodies).toHaveLength(1);
+	expect(second.bodies).toHaveLength(3);
 	expect(second.bodies).not.toContain(first.bodies[0]);
 	expect(counts()).toEqual(whole.prepare('SELECT id, article_count AS n FROM readable_laws ORDER BY id').all().map((r) => ({ ...r })));
 	const n = (db: DatabaseSync) => db.prepare("SELECT (SELECT count(*) FROM readable_articles) AS a, (SELECT count(*) FROM readable_search WHERE readable_search MATCH '\"次の各号\"') AS s").get();
@@ -272,7 +273,8 @@ test('一部が読めないまま途中で止まっても、流し直すと、�
 	// 流し直す：行は全部あって条がないので、失敗した法律と、まだ試していない法律が混ざる
 	const again = manyLaws(ids, (id) => bad.has(id));
 	expect(await go(again)).toBe(1);
-	expect(again.tried).toHaveLength(40);
+	// 残りの読める法律40本と、附則と別表だけを読む、遊べる法律2本
+	expect(again.tried).toHaveLength(42);
 	expect(counts().filter((c) => c.n === null && !(TARGET_LAWS as string[]).includes(String(c.id))).map((c) => c.id)).toEqual([...bad].sort());
 });
 

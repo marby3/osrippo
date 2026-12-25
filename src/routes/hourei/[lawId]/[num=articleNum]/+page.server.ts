@@ -5,6 +5,7 @@ import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/d1';
 import { aliasOfLaw, lawIdOfAlias } from '#lib/domain/law/aliases.ts';
 import { articleAround } from '#lib/domain/law/display.ts';
+import { WHOLE_NUM } from '#lib/domain/law/parse.ts';
 import { lawPage, readableLawPage, todayInTokyo } from '#lib/server/law.ts';
 import { nowOf, sessionsAt } from '#lib/server/client.ts';
 import { articleBacklinksOrEmpty } from '#lib/server/law-backlinks.ts';
@@ -17,6 +18,9 @@ export const load: PageServerLoad = async (event) => {
 	if (canonical) redirect(301, `/hourei/${canonical}/${params.num}${url.search}`);
 	// 共有する URL は、別名のある法律なら別名の形（読みやすい。開くと本来の URL へ送る）
 	const shareUrl = `${url.origin}/hourei/${aliasOfLaw(params.lawId) ?? params.lawId}/${params.num}`;
+
+	// 条に分かれていない法律（Issue #207）の本則は、法律のページで読む
+	if (params.num === WHOLE_NUM) redirect(307, `/hourei/${params.lawId}`);
 
 	const db = drizzle(env.DB);
 	const now = nowOf(event);
