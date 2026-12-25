@@ -11,6 +11,8 @@
 	scroll-padding-top: var(--stuck);
 	/* 根では何も動かさない。src/lib/stuck.ts が、高さを px で読むため */
 	scroll-margin-top: var(--stuck);
+	/* スクロールバーの場所をいつも空け、ページの長さで中央寄せの中身が左右にずれないようにする（Issue #332）。重なる形のスクロールバー（スマホ）では空かない */
+	scrollbar-gutter: stable;
 }
 /* ヘッダーの中は、上に空ける分の中にあるので、そのままだと、隠れているとみなされて、移るたびにページが送られる */
 :root:has([data-site-header] :focus) {
