@@ -14,8 +14,8 @@ export function safeNext(next: string | null | undefined, origin: string): strin
 	return url.pathname + url.search + url.hash;
 }
 
-/** ログインに使う提供元。ボタンを出す順でもある */
-export const PROVIDERS = ['google', 'line', 'github', 'yahoo'] as const;
+/** ログインに使う提供元。ボタンを出す順でもある。お知らせ（account_login_added）がこの順の番号を保存しているので、公開したあとは並べ替えない（足すなら最後に） */
+export const PROVIDERS = ['google', 'line', 'yahoo', 'github'] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
 /**

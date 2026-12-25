@@ -214,12 +214,12 @@ test.each(['google', 'line'] as const)('メールも名前も返らなくても�
 
 test('基準3：LINE_LOGIN が "1" のときだけ LINE で入れる。ほかの値と書き忘れでは、ボタンを出さず、送信も、戻ってきた人も断る', async () => {
 	await requireInvite(false);
-	expect((await page(OPEN)).providers).toEqual(['google', 'line', 'github', 'yahoo']);
+	expect((await page(OPEN)).providers).toEqual(['google', 'line', 'yahoo', 'github']);
 	const started = (await press('line', OPEN, agree)) as URL;
 	expect(started.host).toBe('access.line.me');
 	for (const value of [undefined, '', '0', 'true', ' 1']) {
 		held.env.LINE_LOGIN = value;
-		expect((await page(OPEN)).providers, String(value)).toEqual(['google', 'github', 'yahoo']);
+		expect((await page(OPEN)).providers, String(value)).toEqual(['google', 'yahoo', 'github']);
 		expect(await press('line', OPEN), String(value)).toMatchObject({ status: 403, data: { message: ja.login.closed('LINE') } });
 		// 登録の画面は、ログインの画面へ戻す
 		expect(((await press('line', OPEN, agree)) as URL).pathname, String(value)).toBe('/login');
@@ -753,7 +753,7 @@ describe('Issue #266：GitHub', () => {
 			held.env[key] = kept;
 		}
 		expect(people()).toEqual([]);
-		expect((await page(OPEN)).providers).toEqual(['google', 'line', 'github', 'yahoo']);
+		expect((await page(OPEN)).providers).toEqual(['google', 'line', 'yahoo', 'github']);
 	});
 
 	test('基準5：招待コード、同意、登録の停止、確認、国外からの制限が、ほかの経路と同じに働く', async () => {
@@ -944,7 +944,7 @@ describe('Issue #269：ログイン方法を足す', () => {
 	test.each(['line', 'github', 'yahoo'] as const)('基準1：足すと、どちらで入っても同じアカウントになる。番号もトークンも残らない（%s）', async (p) => {
 		expect(await enter('google', agree)).toBe('/watashi');
 		const id = me();
-		expect(await methods()).toMatchObject({ using: ['google'], addable: ['line', 'github', 'yahoo'], fresh: true, added: null, failed: null });
+		expect(await methods()).toMatchObject({ using: ['google'], addable: ['line', 'yahoo', 'github'], fresh: true, added: null, failed: null });
 		expect(await link(p)).toBe(LINKED(p));
 		expect(await methods(LINKED(p))).toMatchObject({ using: expect.arrayContaining(['google', p]), added: p });
 		expect(people()).toHaveLength(1);
@@ -980,7 +980,7 @@ describe('Issue #269：ログイン方法を足す', () => {
 		expect(await add('github')).toMatchObject({ status: 403, data: { tasuError: ja.watashi.login.stale } });
 		sqlite.exec('UPDATE session SET created_at = created_at + 60000');
 		expect(await link('github')).toBe(LINKED('github'));
-		expect(rows('SELECT user_id AS u, kind AS k, target_id AS t FROM notifications')).toEqual([{ u: me(), k: 'account_login_added', t: 3 }]);
+		expect(rows('SELECT user_id AS u, kind AS k, target_id AS t FROM notifications')).toEqual([{ u: me(), k: 'account_login_added', t: 4 }]);
 		jar.clear();
 		await enter('github');
 		expect(rows('SELECT count(*) AS n FROM notifications')).toEqual([{ n: 1 }]);
@@ -1054,7 +1054,7 @@ describe('Issue #269：ログイン方法を足す', () => {
 		expect(await enter('google', agree)).toBe('/watashi');
 		held.env.LINE_LOGIN = '0';
 		for (const p of ['', 'line', 'GitHub', '__proto__', 'facebook']) expect(await add(p), p).toMatchObject({ status: 400 });
-		expect((await methods()).addable).toEqual(['github', 'yahoo']);
+		expect((await methods()).addable).toEqual(['yahoo', 'github']);
 		for (const q of ['tashita=github', 'tashita=__proto__', 'tashita=%3Cb%3E']) expect((await methods(`/watashi?${q}`)).added, q).toBeNull();
 		expect((await methods('/watashi?error=%3Cb%3Ewarui')).failed).toBe('other');
 		sqlite.exec(`INSERT INTO suspensions (user_id, reason, days, note, source_kind, source_id, created_at, until, actor_user_id) VALUES ('${me()}', 'spam', 7, 'x', 'issue', 1, 0, 9999999999999, 'op')`);

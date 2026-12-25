@@ -17,11 +17,11 @@ async function open(page: Page) {
 	await expect(google(page)).toBeEnabled();
 }
 
-test('#287 基準1：説明 → Google → LINE → GitHub → Yahoo! → 確認の枠 → 補足の順。見た目と読み上げの順がそろう', async ({ page }, info) => {
+test('#287 基準1：説明 → Google → LINE → Yahoo! → GitHub → 確認の枠 → 補足の順。見た目と読み上げの順がそろう', async ({ page }, info) => {
 	await stubTurnstile(page);
 	await open(page);
 	const main = page.getByRole('main');
-	const parts = [main.getByText(/読むだけなら、ログインもいりません/), google(page), line(page), github(page), yahoo(page), widget(page), main.getByText(NEWCOMER)];
+	const parts = [main.getByText(/読むだけなら、ログインもいりません/), google(page), line(page), yahoo(page), github(page), widget(page), main.getByText(NEWCOMER)];
 
 	// 読み上げの順（文書の順）
 	const handles = await Promise.all(parts.map((p) => p.elementHandle()));
@@ -119,7 +119,7 @@ test('#275 基準1・6・7：最初の画面にコードと同意の欄がなく
 	await expect(main.getByText(NEWCOMER, { exact: true })).toBeVisible();
 	expect(await main.innerHTML()).not.toContain('お約束');
 	const { height, width } = page.viewportSize()!;
-	for (const button of [google(page), line(page), github(page), yahoo(page)]) {
+	for (const button of [google(page), line(page), yahoo(page), github(page)]) {
 		const b = (await button.boundingBox())!;
 		// スマホの下のタブにも隠れない
 		expect(b.y + b.height).toBeLessThanOrEqual(height - 64);
