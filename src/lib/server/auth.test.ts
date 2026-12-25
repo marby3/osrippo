@@ -30,6 +30,7 @@ showOriginals(false);
 const { actions, load } = await import('../../routes/login/+page.server');
 const touroku = await import('../../routes/touroku/+page.server');
 const yakusoku = await import('../../routes/yakusoku/+page.server');
+const watashi = await import('../../routes/watashi/+page.server');
 
 const ORIGIN = 'http://localhost:4173';
 const CODE = 'ABCDEFGHJKLM';
@@ -902,5 +903,126 @@ describe('Issue #253：Yahoo! JAPAN ID', () => {
 		expect(usedCount()).toBe(0);
 		expect(await go({ ...agree, invite: CODE })).toBe('/watashi');
 		expect(usedCount()).toBe(1);
+	});
+});
+
+// Issue #269：1つのアカウントに、ログイン方法を足す（設計書 docs/spec/269.md）
+describe('Issue #269：ログイン方法を足す', () => {
+	const SUBS: Record<Provider, string> = { google: 'g-111', line: 'l-222', github: '333', yahoo: 'Y444' };
+	const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+	const enter = async (p: Provider, form: Record<string, string> = {}, sub = SUBS[p]) => comeBack(p, (await press(p, OPEN, form)) as URL, OPEN, sub);
+	const me = () => rows('SELECT user_id AS id FROM session ORDER BY rowid DESC LIMIT 1')[0].id as string;
+	/** ログイン中の人の要求 */
+	async function signedIn(path: string, form?: Record<string, string>) {
+		const event = eventOf(path, OPEN, form);
+		event.locals.user = (await createAuth(held.env as never).api.getSession({ headers: event.request.headers }))?.user ?? null;
+		return event;
+	}
+	/** 「足す」を押す。行き先か、断られた理由 */
+	async function add(p: string): Promise<URL | Refused> {
+		try {
+			return (await watashi.actions.tasu((await signedIn('/watashi?/tasu', { provider: p })) as never)) as unknown as Refused;
+		} catch (e) {
+			const to = (e as { location?: string }).location;
+			if (!to) throw e;
+			return new URL(to, ORIGIN);
+		}
+	}
+	const link = async (p: Provider, sub = SUBS[p]) => comeBack(p, (await add(p)) as URL, OPEN, sub);
+	const methods = async (path = '/watashi') => ((await watashi.load((await signedIn(path)) as never)) as { login: Record<string, unknown> }).login;
+	const accounts = () => rows('SELECT user_id AS u, provider_id AS p FROM account ORDER BY rowid');
+	const LINKED = (p: Provider) => `/watashi?tashita=${p}`;
+
+	beforeEach(async () => {
+		await requireInvite(false);
+	});
+
+	test.each(['line', 'github', 'yahoo'] as const)('基準1：足すと、どちらで入っても同じアカウントになる。番号もトークンも残らない（%s）', async (p) => {
+		expect(await enter('google', agree)).toBe('/watashi');
+		const id = me();
+		expect(await methods()).toMatchObject({ using: ['google'], addable: ['line', 'github', 'yahoo'], fresh: true, added: null, failed: null });
+		expect(await link(p)).toBe(LINKED(p));
+		expect(await methods(LINKED(p))).toMatchObject({ using: expect.arrayContaining(['google', p]), added: p });
+		expect(people()).toHaveLength(1);
+		for (const by of [p, 'google'] as const) {
+			jar.clear();
+			expect(await enter(by)).toBe('/watashi');
+			expect(me(), by).toBe(id);
+		}
+		expect(rows('SELECT DISTINCT access_token AS a, refresh_token AS r, id_token AS i FROM account')).toEqual([{ a: null, r: null, i: null }]);
+		expect(rows('SELECT account_id AS a FROM account').map((r: { a: string }) => r.a).sort()).toEqual([keyOf('google', SUBS.google), keyOf(p, SUBS[p])].sort());
+		// 名前もメールも変わらない
+		expect(people()).toEqual([`google-${keyOf('google', SUBS.google)}@users.invalid`]);
+	});
+
+	test('基準2：別のアカウントで使われている方法は足せず、理由が出る。どちらのアカウントも変わらない', async () => {
+		expect(await enter('github', agree)).toBe('/watashi');
+		jar.clear();
+		expect(await enter('google', agree)).toBe('/watashi');
+		const before = accounts();
+		const log = quiet();
+		const back = await link('github');
+		log.mockRestore();
+		expect(await methods(back)).toMatchObject({ using: ['google'], added: null, failed: 'used' });
+		expect(accounts()).toEqual(before);
+		expect(people()).toHaveLength(2);
+	});
+
+	test('基準4：ログインから10分を過ぎると足せない。足すと通知が1つ届く。登録やログインでは届かない', async () => {
+		expect(await enter('google', agree)).toBe('/watashi');
+		expect(rows('SELECT count(*) AS n FROM notifications')).toEqual([{ n: 0 }]);
+		sqlite.exec('UPDATE session SET created_at = created_at - 601000');
+		expect((await methods()).fresh).toBe(false);
+		expect(await add('github')).toMatchObject({ status: 403, data: { tasuError: ja.watashi.login.stale } });
+		sqlite.exec('UPDATE session SET created_at = created_at + 60000');
+		expect(await link('github')).toBe(LINKED('github'));
+		expect(rows('SELECT user_id AS u, kind AS k, target_id AS t FROM notifications')).toEqual([{ u: me(), k: 'account_login_added', t: 3 }]);
+		jar.clear();
+		await enter('github');
+		expect(rows('SELECT count(*) AS n FROM notifications')).toEqual([{ n: 1 }]);
+	});
+
+	test('基準4：足す途中でログアウトすると、つながらない', async () => {
+		expect(await enter('google', agree)).toBe('/watashi');
+		const to = (await add('github')) as URL;
+		sqlite.exec('DELETE FROM session');
+		const log = quiet();
+		expect(await comeBack('github', to, OPEN, SUBS.github)).toMatch(/error=/);
+		log.mockRestore();
+		expect(accounts()).toHaveLength(1);
+	});
+
+	test('基準5：足していない方法で入った人は、自動では結び付かず、登録の画面へ送られる', async () => {
+		expect(await enter('google', agree)).toBe('/watashi');
+		jar.clear();
+		expect(await enter('github')).toMatch(/^\/login\?p=github.*error=agreement_required/);
+		expect(accounts()).toHaveLength(1);
+	});
+
+	test('基準6：同じサービスの2つ目は足せない。画面を2つ開いて別々のアカウントで押しても1つだけ。同じ方法を2人が同時に足しても1人だけ', async () => {
+		expect(await enter('google', agree)).toBe('/watashi');
+		expect(await add('google')).toMatchObject({ status: 400 });
+		const [a, b] = [(await add('github')) as URL, (await add('github')) as URL];
+		expect(await comeBack('github', a, OPEN, '333')).toBe(LINKED('github'));
+		const log = quiet();
+		expect(await methods(await comeBack('github', b, OPEN, '999'))).toMatchObject({ failed: 'other', added: null });
+		log.mockRestore();
+		expect(accounts().map((r: { p: string }) => r.p)).toEqual(['google', 'github']);
+		// データベースの側でも止まる
+		const insert = (id: string, user: string, provider: string, key: string) => sqlite.exec(`INSERT INTO account (id, account_id, provider_id, user_id, created_at, updated_at) VALUES ('${id}', '${key}', '${provider}', '${user}', 0, 0)`);
+		expect(() => insert('x1', 'op', 'github', keyOf('github', '333'))).toThrow(/UNIQUE/);
+		expect(() => insert('x2', me(), 'github', 'hoka')).toThrow(/UNIQUE/);
+	});
+
+	test('信頼の境界：ログインしていない、知らない・隠している提供元、止められている人は断る。URL を作っても「足しました」とは出ない', async () => {
+		await expect(watashi.actions.tasu(eventOf('/watashi?/tasu', OPEN, { provider: 'github' }) as never)).rejects.toMatchObject({ location: '/login?next=%2Fwatashi%3F%2Ftasu' });
+		expect(await enter('google', agree)).toBe('/watashi');
+		held.env.LINE_LOGIN = '0';
+		for (const p of ['', 'line', 'GitHub', '__proto__', 'facebook']) expect(await add(p), p).toMatchObject({ status: 400 });
+		expect((await methods()).addable).toEqual(['github', 'yahoo']);
+		for (const q of ['tashita=github', 'tashita=__proto__', 'tashita=%3Cb%3E']) expect((await methods(`/watashi?${q}`)).added, q).toBeNull();
+		expect((await methods('/watashi?error=%3Cb%3Ewarui')).failed).toBe('other');
+		sqlite.exec(`INSERT INTO suspensions (user_id, reason, days, note, source_kind, source_id, created_at, until, actor_user_id) VALUES ('${me()}', 'spam', 7, 'x', 'issue', 1, 0, 9999999999999, 'op')`);
+		expect((await add('github')) as Refused).toMatchObject({ status: 403 });
 	});
 });
