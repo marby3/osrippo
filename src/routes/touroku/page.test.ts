@@ -91,6 +91,7 @@ test('#339 基準2：前回と違う方法なら、登録の前に知らせ、�
 		const body = html(Touroku, { ...register, provider: 'github', last: 'google', next: '/kadai', signupClosed });
 		expect(body).toContain('このブラウザでは、前回Googleでログインしています。');
 		expect(body).toMatch(/<a[^>]*href="\/login\?next=%2Fkadai"[^>]*>Googleでログインする<\/a>/);
+		expect(body.includes('別のアカウントになります')).toBe(!signupClosed);
 		if (!signupClosed) expect(body.indexOf('前回Google')).toBeLessThan(body.indexOf('GitHubで登録する'));
 	}
 });
