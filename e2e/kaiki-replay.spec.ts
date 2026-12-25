@@ -106,6 +106,12 @@ async function build(browser: Browser, w: Width) {
 	for (let i = 0; i < 2; i++) await vote(await person(at(month, 22)), p.id);
 	for (let i = 0; i < 10; i++) await vote(await voter(heldMonth, i < 5), r.id);
 
+	// 結果を数え終わるまでは、「ありません」と言わず、集計中と出す（Issue #311）
+	const early = await anonymous(browser, at(next(month), 1));
+	await early.goto(replayOf(month));
+	for (const name of ['1. 課題', '2. 法案', '3. 質疑の要点', '4. 採決', '5. 変わったIF法律の条文']) await expect(region(early, name)).toContainText('結果を集計しています');
+	await expect(early.getByRole('main')).not.toContainText(/(課題|法案)はありません|この会期には、ありません/);
+
 	// 次の月に結果のページを読むと、会期の結果が記録され、可決した法案が IF世界に反映される
 	const settler = await person(at(next(heldMonth), 2), false);
 	await settler.setNow(at(next(month), 2));
@@ -138,6 +144,7 @@ test('基準1：終わった会期のページに、課題 → 法案 → 質疑
 	const v = await anonymous(browser, at(next(s.month), 3));
 	const res = await v.goto(replayOf(s.month));
 	expect(res?.status()).toBe(200);
+	await expect(v.getByRole('main')).not.toContainText('結果を集計しています');
 	await expect(v.getByRole('heading', { level: 1, name: `${Number(s.month.slice(0, 4))}年5月の会期` })).toBeVisible();
 	await expect(v.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(['1. 課題', '2. 法案', '3. 質疑の要点', '4. 採決', '5. 変わったIF法律の条文']);
 

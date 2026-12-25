@@ -5,6 +5,7 @@ import { candidacyOpen, electionOf, electionOpen } from '../domain/chairs';
 import { sessionAt, type Session } from '../domain/session';
 import { castChairVote, chairPowerOf, standForChair } from '../server/chairs';
 import { proposeBill, setBillSupport } from '../server/bills';
+import { replayOf } from '../server/kaiki';
 import { runSessionEnd } from '../server/results';
 import { castVote } from '../server/votes';
 import { openMemoryDb } from './memory';
@@ -138,6 +139,9 @@ test.each([
 	// ---- 2月1日：1月の結果、反映、委員長の交代
 	await w.goto(day('2027-02-01'));
 	expect(w.result(billJan)).toBeNull();
+	// 数え終わるまでは「集計しています」と出す（Issue #311）
+	const january = sessionAt(day('2027-01-20'), null);
+	expect(await replayOf(w.db, january)).toMatchObject({ counting: true, bills: [], votes: [] });
 	expect(await w.vote(c, billJan, 'no', day('2027-02-01'))).toBe(false);
 	await w.goto(day('2027-02-01') + MINUTE + late);
 	for (const bill of [bill0, billJan]) {
@@ -145,6 +149,11 @@ test.each([
 		expect(w.inForce(bill)).toBe(true);
 	}
 	expect(w.result(billFeb)).toBeNull();
+	const replay = await replayOf(w.db, january);
+	expect(replay).toMatchObject({ counting: false });
+	expect(replay.bills.map((b) => b.id)).toEqual([bill0, billJan]);
+	// 法案のなかった12月は、集計中ではない
+	expect(await replayOf(w.db, sessionAt(noon('2026-12-30'), null))).toMatchObject({ counting: false, bills: [] });
 	expect(w.terms()).toEqual([['2027-01', a], ['2027-02', a]]);
 	expect(await w.power(a, day('2027-02-01') + MINUTE + late)).toBe('chair');
 

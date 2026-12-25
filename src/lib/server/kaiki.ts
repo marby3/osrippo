@@ -1,18 +1,19 @@
 // 会期のリプレイ（Issue #170。決めたことは Issue #198 の「#170」の節）。会期の終わりの処理では作らず、読むときに組む（結果も反映も書かない）。
 // 個人の票、立場別の区分、「考えが変わった」の数は返さない
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import { amendments, billResults, issues } from '../db/schema';
+import { amendments, billResults, bills, issues } from '../db/schema';
 import { articlePlace } from '../domain/bills';
 import type { DiffPart } from '../domain/law/compare';
 import { excerptDiff } from '../domain/law/excerpt';
 import { postTags } from '../domain/post-tags';
 import { isHidden, LISTED } from '../domain/reports';
-import type { Session } from '../domain/session';
+import { sessionAt, type Session } from '../domain/session';
 import { billById, billChangeViews, changeViewShared } from './bills';
 import { ifPlacesOf, type IfPlace } from './if-world';
 import type { Db } from './law';
 import { chairTagsOf } from './post-tags';
 import { changedRanking, sessionResults } from './toukei';
+import { inVote } from './votes';
 
 type Counts = { yes: number; no: number; abstain: number };
 export type ReplayVote =
@@ -104,7 +105,20 @@ async function ifChanges(db: Db, session: Session): Promise<{ bills: ReplayIfBil
 	return { bills: out, more: Math.max(0, applied.length - REPLAY_IF_BILLS) };
 }
 
-export async function replayOf(db: Db, session: Session) {
+/** 採決の終わった法案に、まだ結果のないものがあるか（会期が終わってから、毎日の処理が結果を数えるまで。Issue #311） */
+async function stillCounting(db: Db, session: Session, minutes: number | null) {
+	const rows = await db
+		.select({ id: bills.id })
+		.from(bills)
+		.where(and(inVote(session, sessionAt(session.startsAt - 1, minutes)), sql`NOT EXISTS (SELECT 1 FROM ${billResults} r WHERE r.session_key = ${session.key} AND r.bill_id = ${bills}.id)`))
+		.limit(1);
+	return rows.length > 0;
+}
+
+/** minutes は開発用の短い会期（本番は null） */
+export async function replayOf(db: Db, session: Session, minutes: number | null = null) {
+	// 結果より先に見る。あいだに数え終わっても、「ありません」と言わない側に倒れる
+	const counting = await stillCounting(db, session, minutes);
 	const rows = await sessionResults(db, session);
 	const [issueRows, amended, points, ifBills] = await Promise.all([
 		sourceIssues(db, session),
@@ -128,6 +142,7 @@ export async function replayOf(db: Db, session: Session) {
 				}
 	);
 	return {
+		counting,
 		issues: issueRows,
 		bills: rows.map((r) => ({ id: r.billId, title: r.title })),
 		amended,
