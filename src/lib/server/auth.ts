@@ -97,7 +97,7 @@ async function identityOf<Profile>(env: AuthEnv, provider: Provider, sub: string
 	if (sub === null) return null;
 	const key = await accountKey(env.ACCOUNT_ID_SECRET, provider, sub);
 	const { image: _, ...person } = profileToUser(provider, { sub: key });
-	// data は、Better Auth が account_id にする欄だけを読む（Google と LINE は sub、GitHub は id）
+	// data は、Better Auth が account_id にする欄だけを読む（Google と LINE は sub、GitHub と Yahoo! は id）
 	return { user: person, data: { sub: key, id: key } as Profile };
 }
 

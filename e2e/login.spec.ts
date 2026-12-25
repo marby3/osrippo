@@ -25,7 +25,7 @@ async function authorizeUrl(page: Page, button: string, action: string): Promise
 	return new URL(res.headers()['location']);
 }
 
-test('基準1：Google・LINE・GitHub の認可の URL へ、client_id と戻り先付きで送られる', async ({ page }) => {
+test('基準1：Google・LINE・GitHub・Yahoo! の認可の URL へ、client_id と戻り先付きで送られる', async ({ page }) => {
 	const google = await authorizeUrl(page, 'Googleでログイン', 'google');
 	expect(google.host).toBe('accounts.google.com');
 	expect(google.searchParams.get('client_id')).toBe('test-google-client');

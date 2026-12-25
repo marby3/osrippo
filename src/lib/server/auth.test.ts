@@ -893,8 +893,11 @@ describe('Issue #253：Yahoo! JAPAN ID', () => {
 		expect(people()).toEqual([]);
 	});
 
-	test('基準3：登録のない人は登録の画面へ。招待コード、同意、登録の停止が、ほかと同じに働く。同意しなければ戻る', async () => {
+	test('基準3：登録のない人は登録の画面へ。招待コード、同意、登録の停止が、ほかと同じに働く。Yahoo! の画面で同意しなければ、始めた画面に戻る', async () => {
 		expect(await sentTo((await go()).replace(ORIGIN, ''))).toBe('/touroku?p=yahoo&next=%2Fwatashi');
+		const declined = (await press('yahoo', OPEN)) as URL;
+		const res = await handle({ event: eventOf(`/api/auth/callback/yahoo?error=access_denied&state=${declined.searchParams.get('state')}`, OPEN) as never, resolve: async () => new Response('', { status: 500 }) });
+		expect(res.headers.get('location')).toMatch(/^\/login\?p=yahoo&next=%2Fwatashi&error=access_denied/);
 		expect(await go({ ...agree, invite: 'ZZZZZZZZZZZZ' })).toMatch(/^\/touroku\?p=yahoo.*error=invite_required/);
 		held.env.SIGNUP_CLOSED = '1';
 		expect(await go()).toMatch(/^\/login\?p=yahoo.*error=signup_closed/);

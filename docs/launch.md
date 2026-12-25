@@ -416,7 +416,7 @@ Yahoo!デベロッパーネットワークの「アプリケーションの管�
 
 最初のデプロイでは、GitHub を隠したまま出す（`GITHUB_LOGIN` は `"0"`）。先に**ステージングで同じことを通してから**、本番で行う（ステージングは `GITHUB_LOGIN` が `"1"` なので、鍵を入れればボタンが出る。命令は `--env staging`）。
 
-Yahoo! JAPAN ID も同じ手順で行う（[253.md](spec/253.md)）。アイコンはリポジトリにないので、デプロイの前に `~/.osrippo/yahoo-icon/` から `src/lib/assets/yahoo.svg` へ写す。下の `GITHUB_` を `YAHOO_` に読み替える。
+Yahoo! JAPAN ID も同じ手順で行う（[253.md](spec/253.md)）。アイコンはリポジトリにないので、**`pnpm build` の前に** `~/.osrippo/yahoo-icon/` の `yahoo_japan_icon_64.svg` を `src/lib/assets/yahoo.svg` へ写す（ビルドのときに入る）。Yahoo! の画面では、氏名やメールアドレスの提供を求められなければ成功。下の `GITHUB_` を `YAHOO_` に読み替える。
 
 1. **目的**：本物の GitHub でログインできることを確かめてから、ボタンを出す
 2. **すること**
