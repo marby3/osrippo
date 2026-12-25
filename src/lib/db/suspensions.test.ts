@@ -11,6 +11,7 @@ import { activeBan, refuse, type Actor } from '../server/issues';
 import { notificationPage } from '../server/notification-page';
 import { activeSuspension, lockedOut } from '../server/suspensions';
 import { activeSuspensionList, liftSuspension, suspend, suspensionAccess, suspensionCounts, suspensionSubject } from '../server/suspension-staff';
+import { onlyOwnReports } from '../server/report-checks';
 import { assignedBills, castVote, tallyVotes } from '../server/votes';
 import { openMemoryDb, type MemoryDb } from './memory';
 
@@ -39,10 +40,10 @@ const REPORTS: Record<SuspensionSource, [table: string, columns: string]> = {
 	toben_question: ['toben_reports', 'target_kind, target_id'],
 	toben_answer: ['toben_reports', 'target_kind, target_id']
 };
-const reported = (kind: SuspensionSource, id: number, reason = 'spam') => {
+const reported = (kind: SuspensionSource, id: number, reason = 'spam', by = 'other') => {
 	const [table, columns] = REPORTS[kind];
 	const first = kind.startsWith('toben_') ? `'${kind.slice(6)}', ` : columns.includes(',') ? '1, ' : '';
-	run(`INSERT INTO ${table} (${columns}, user_id, reason, counted, created_at) VALUES (${first}?, 'other', ?, 0, 0)`, id, reason);
+	run(`INSERT INTO ${table} (${columns}, user_id, reason, counted, created_at) VALUES (${first}?, ?, ?, 0, 0)`, id, by, reason);
 	return id;
 };
 const plainIssue = (author = 'bad') => run("INSERT INTO issues (user_id, title, affected, example, created_at) VALUES (?, '荒らしの課題', 'a', 'e', 0)", author);
@@ -182,7 +183,17 @@ describe('だれを止められるか', () => {
 				expect(await suspensionAccess(db, kind, ids[kind], OP), kind).toBe('missing');
 				run(`DELETE FROM ${REPORTS[kind][0]} WHERE reason = 'name'`);
 			}
-			if (kind !== 'post') reported(kind, ids[kind]);
+			// 見ている運営自身の通報だけでは開けない。一覧でもリンクを出さない
+			if (kind !== 'post') {
+				reported(kind, ids[kind], 'spam', 'op');
+				expect(await suspensionAccess(db, kind, ids[kind], OP), kind).toBe('missing');
+				expect(await suspend(db, OP, kind, ids[kind], value(), NOW), kind).toEqual({ ok: false, reason: 'missing' });
+				expect(await onlyOwnReports(db, 'op'), kind).toEqual([`${kind}-${ids[kind]}`]);
+				// ほかの運営から見れば、ほかの人の通報
+				expect(await suspensionAccess(db, kind, ids[kind], { userId: 'op2', role: 'operator' }), kind).toBe('ok');
+				reported(kind, ids[kind]);
+				expect(await onlyOwnReports(db, 'op'), kind).toEqual([]);
+			}
 			expect(await suspensionAccess(db, kind, ids[kind], OP), kind).toBe('ok');
 			const subject = await suspensionSubject(db, kind, ids[kind]);
 			expect(subject, kind).toMatchObject({ text: expect.stringContaining('荒らしの'), hidden: 1 });
@@ -200,10 +211,10 @@ describe('だれを止められるか', () => {
 		await idOf(stop({ staffNote: '運営用' }));
 		const lifted = await idOf(stop({}, NOW, 'other'));
 		await liftSuspension(db, lifted, OP, 'x', NOW);
-		const list = await activeSuspensionList(db, NOW + 1);
+		const list = await activeSuspensionList(db, NOW + 1, 'op');
 		expect(list).toEqual([expect.objectContaining({ reason: 'spam', until: NOW + DAY, note: '宣伝が続いたため', staffNote: '運営用', sourceKind: 'issue' })]);
 		expect(JSON.stringify(list)).not.toMatch(/bad|名前|"op"/);
-		expect(await activeSuspensionList(db, NOW + DAY)).toEqual([]);
+		expect(await activeSuspensionList(db, NOW + DAY, 'op')).toEqual([]);
 	});
 });
 
@@ -221,9 +232,10 @@ test('Issue #320：止めているアカウントの一覧は、もとの投稿�
 	const set = (status: string) => run("UPDATE issues SET status = ?, status_actor = 'operator', status_changed_at = 1 WHERE id = ?", status, id);
 	set('hidden');
 	expect(await suspend(db, OP, 'issue', id, value(), NOW)).toMatchObject({ ok: true });
-	expect((await activeSuspensionList(db, NOW)).map((s) => s.open)).toEqual([true]);
+	expect((await activeSuspensionList(db, NOW, 'op')).map((s) => s.open)).toEqual([true]);
 	set('restored');
-	expect((await activeSuspensionList(db, NOW)).map((s) => s.open)).toEqual([false]);
+	reported('issue', id, 'spam', 'op');
+	expect((await activeSuspensionList(db, NOW, 'op')).map((s) => s.open)).toEqual([false]);
 });
 
 describe('採決', () => {
