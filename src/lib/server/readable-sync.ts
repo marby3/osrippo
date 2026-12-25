@@ -1,10 +1,11 @@
 // 読める法律の取り込み（Issue #162、設計書 docs/spec/162.md 決めたこと3）。e-Gov の一覧の法律と憲法を、最新の版だけ入れる。
 // 自宅サーバーの入口（scripts/sync-readable.ts）と db:reset から読むので、cloudflare:workers、import.meta.env、#lib に頼らない
-import { eq, inArray, max } from 'drizzle-orm';
+import { asc, eq, inArray, max } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { laws, readableArticles, readableLawNames, readableLaws } from '../db/schema';
-import type { Heading, Paragraph } from '../domain/law';
+import { laws, readableArticles, readableExtras, readableLawNames, readableLaws } from '../db/schema';
+import { parseWholeMain, type EgovNode, type Heading, type Paragraph } from '../domain/law';
+import { parseExtras, sizeOf, splitBlocks } from '../domain/law/extras';
 import { readableSearchText } from '../domain/search';
 import { isRetryable, readLawBody, readLawList, type FetchJson, type ListedLaw } from '../egov/client';
 import type { BatchDb } from './law';
@@ -119,7 +120,7 @@ function writeNames(db: BatchDb, law: ListedLaw): BatchItem<'sqlite'>[] {
 	];
 }
 
-/** 法令名などの欄（synced_updated・article_count・headings 以外） */
+/** 法令名などの欄（synced_updated・article_count・headings・extras_updated 以外） */
 const fieldsOf = (law: ListedLaw) => ({
 	title: law.title,
 	titleKana: law.titleKana,
@@ -169,6 +170,30 @@ async function replaceArticles(db: BatchDb, law: ListedLaw, body: { articles: { 
 		.where(eq(readableLaws.id, law.lawId));
 }
 
+/** 保存している条が、本文から作った条と同じか。読み取り方を直したとき（Issue #207 の箇条書き）に、変わる法律だけを入れ替えるため */
+async function sameArticles(db: BatchDb, lawId: string, articles: { num: string; label: string; caption: string; paragraphs: Paragraph[] }[]) {
+	const stored = await db
+		.select({ num: readableArticles.num, label: readableArticles.label, caption: readableArticles.caption, paragraphs: readableArticles.paragraphs })
+		.from(readableArticles)
+		.where(eq(readableArticles.lawId, lawId))
+		.orderBy(asc(readableArticles.seq));
+	const key = (list: typeof articles) => JSON.stringify(list.map((a) => [a.num, a.label, a.caption, a.paragraphs]));
+	return key(stored) === key(articles);
+}
+
+/** 附則と別表を入れ替える（docs/spec/207.md）。途中で失敗しても extras_updated は NULL のままなので、次の回に読み直す */
+async function replaceExtras(db: BatchDb, law: ListedLaw, text: EgovNode) {
+	const rows = parseExtras(text).flatMap(({ blocks, ...extra }, seq) => splitBlocks(blocks).map((part, i) => ({ lawId: law.lawId, seq, part: i, ...extra, size: sizeOf(part), blocks: part })));
+	await db.batch([
+		db.update(readableLaws).set({ extrasUpdated: null }).where(eq(readableLaws.id, law.lawId)),
+		db.delete(readableExtras).where(eq(readableExtras.lawId, law.lawId))
+	] as never);
+	const statements = chunks(rows, 8, (r) => bytes(JSON.stringify(r.blocks) + r.title + (r.lawNum ?? '')) + 64).map((part) => db.insert(readableExtras).values(part));
+	// 1回に送る量を抑える（1文は90KBまで。100文で9MB）
+	for (const batch of groups(statements, 100)) await db.batch(batch as never);
+	await db.update(readableLaws).set({ extrasUpdated: law.updated }).where(eq(readableLaws.id, law.lawId));
+}
+
 export type ReadableSyncResult = {
 	/** 一覧を読めなかったか、形が違ったときの理由。このときは何も書いていない */
 	listError: string | null;
@@ -176,7 +201,7 @@ export type ReadableSyncResult = {
 	failed: string[];
 	/** 本文を読んだ法令 */
 	read: string[];
-	/** 本則の条がない法令（ページは出さない。docs/readable-laws.md に載せる） */
+	/** 本則に条も項もない法令（ページは出さない。docs/readable-laws.md に載せる） */
 	empty: string[];
 	/** 消した法令（一覧から消えた） */
 	removed: string[];
@@ -207,6 +232,8 @@ export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Slee
 	/** 法令ごとの文の組 */
 	const toWrite: BatchItem<'sqlite'>[][] = [];
 	const toRead: ListedLaw[] = [];
+	/** 本則も必ず入れ替える法律。ほかは、附則と別表を入れ、本則は違っていたときだけ入れ替える（遊べる法律と、附則と別表を取り込む前に本則を入れた法律） */
+	const withMain = new Set<string>();
 	/** 前の回に読めなかったか、途中で止まった法律。ずっと読めない法律が先頭に固まって、新しい法律を待たせないように、後回しにする */
 	const again: ListedLaw[] = [];
 	for (const law of current.values()) {
@@ -217,7 +244,11 @@ export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Slee
 		// 名前の行は法令の行のあと（外部キー）。欄が変わったときだけ書き直す
 		if (!row) toWrite.push([db.insert(readableLaws).values({ id: law.lawId, ...fields }), ...writeNames(db, law)]);
 		else if (!sameFields(row, law) || (isPlayable && row.syncedUpdated !== law.updated)) toWrite.push([db.update(readableLaws).set(fields).where(eq(readableLaws.id, law.lawId)), ...writeNames(db, law)]);
-		if (!isPlayable && (!row || row.syncedUpdated !== law.updated || row.articleCount === null)) (row?.articleCount === null ? again : toRead).push(law);
+		// 条のない法律（0条）は、本則をまとめて入れる形にする前のもの（Issue #207）。附則と別表を入れるときに、一緒に読み直す
+		const stale = !row || row.syncedUpdated !== law.updated;
+		const noExtras = row?.extrasUpdated !== law.updated;
+		if (!isPlayable && (stale || row.articleCount === null || (noExtras && row.articleCount === 0))) withMain.add(law.lawId);
+		if (withMain.has(law.lawId) || noExtras) (row && (!stale || row.articleCount === null) ? again : toRead).push(law);
 	}
 	toRead.push(...again);
 	for (const batch of packs(toWrite, STATEMENTS_PER_BATCH)) await db.batch(batch as never);
@@ -228,9 +259,14 @@ export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Slee
 		let disconnected = false;
 		try {
 			const body = await readLawBody(egov, law.revisionId);
-			await replaceArticles(db, law, body);
+			const whole = body.articles.length ? undefined : parseWholeMain(body.text);
+			const articles = whole ? [whole] : body.articles;
+			if (withMain.has(law.lawId) || (!playable.has(law.lawId) && !(await sameArticles(db, law.lawId, articles)))) {
+				await replaceArticles(db, law, { articles, headings: body.headings });
+				if (!articles.length) result.empty.push(law.lawId);
+			}
+			await replaceExtras(db, law, body.text);
 			result.read.push(law.lawId);
-			if (!body.articles.length) result.empty.push(law.lawId);
 			ok = true;
 		} catch (e) {
 			console.error(`${law.lawId} の取り込みに失敗しました`, e);
@@ -243,11 +279,11 @@ export async function syncReadable(db: BatchDb, fetchJson: FetchJson, wait: Slee
 		}
 	}
 
-	// 6. 一覧にない法令を消す（索引 → 条 → 名前 → 法令の行）
+	// 6. 一覧にない法令を消す（索引 → 条 → 附則と別表 → 名前 → 法令の行）
 	for (const id of stored.keys()) {
 		if (current.has(id)) continue;
 		try {
-			await db.batch([...deleteArticles(db, id), db.delete(readableLawNames).where(eq(readableLawNames.lawId, id)), db.delete(readableLaws).where(eq(readableLaws.id, id))] as never);
+			await db.batch([...deleteArticles(db, id), db.delete(readableExtras).where(eq(readableExtras.lawId, id)), db.delete(readableLawNames).where(eq(readableLawNames.lawId, id)), db.delete(readableLaws).where(eq(readableLaws.id, id))] as never);
 			result.removed.push(id);
 		} catch (e) {
 			console.error(`${id} を消せませんでした`, e);

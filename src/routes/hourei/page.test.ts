@@ -23,6 +23,18 @@ test.each([
 	expect(body.indexOf(NOTE)).toBeLessThan(body.indexOf('id="jo-1"'));
 });
 
+test.each([
+	['附則だけがある', { appdx: 0, suppl: 26 }, '附則は、別のページで読めます。', '附則を読む（附則26）'],
+	['両方がある', { appdx: 2, suppl: 5 }, '附則と別表は、別のページで読めます。', '附則と別表を読む（附則5・別表2）'],
+	['どちらもない', { appdx: 0, suppl: 0 }, 'この法律に、附則と別表はありません。', null]
+])('附則と別表を取り込んだ法律：%s', (_, count, note, link) => {
+	const body = html(Page, { kind: 'readable', lastAmended: null, promulgationDate: '1896-04-27', law: law('129AC0000000089'), articles: [article], toc: [], extras: { preamble: null, count } });
+	expect(body).toContain(note);
+	expect(body).not.toContain(NOTE);
+	if (link) expect(body).toMatch(new RegExp(`href="/hourei/129AC0000000089/fusoku"[^>]*>${link}<`));
+	else expect(body).not.toContain('/fusoku');
+});
+
 test('IF世界：架空の法令から原文へ直に送らず、現実の法律への切り替えを案内する。同じ行き先のリンクは1つだけ。制定の新法には出さない', () => {
 	const data = { law: law('337AC0000000134'), articles: [article], toc: [], repealedBy: null, enactedBy: null, ifBand: true };
 	const real = html(IfPage, { ...data, real: true });

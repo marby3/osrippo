@@ -4,12 +4,13 @@
 	import LawText from './LawText.svelte';
 	import type { Paragraph } from '../domain/law';
 
-	let { paragraphs }: { paragraphs: Paragraph[] } = $props();
+	/** numbered：1つ目の項から番号を出す（条に分かれていない法律。Issue #207） */
+	let { paragraphs, numbered = false }: { paragraphs: Paragraph[]; numbered?: boolean } = $props();
 </script>
 
 {#each paragraphs as paragraph, i (paragraph.num)}
 	<div class="paragraph">
-		<p>{#if i > 0}<span class="num">{paragraph.num}</span>{/if}<LawText text={paragraph.text} /></p>
+		<p>{#if i > 0 || (numbered && paragraphs.length > 1)}<span class="num">{paragraph.num}</span>{/if}<LawText text={paragraph.text} /></p>
 		{#if paragraph.items.length}
 			<ol>
 				{#each paragraph.items as item (item.num)}

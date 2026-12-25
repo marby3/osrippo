@@ -7,6 +7,7 @@
 	import LawScope from '#lib/components/LawScope.svelte';
 	import LawHead from '#lib/components/LawHead.svelte';
 	import LawToc from '#lib/components/LawToc.svelte';
+	import ExtraBlocks from '#lib/components/ExtraBlocks.svelte';
 	import LawGuide from '#lib/components/LawGuide.svelte';
 	import ReadableLaw from './ReadableLaw.svelte';
 	import { changedLines, type DiffPart } from '#lib/domain/law/compare.ts';
@@ -98,10 +99,14 @@
 <main class="frame">
 	<LawHead law={data.law} current="real" asOf={data.current.enforcementDate} />
 	<div class="notes">
-		<LawScope lawId={data.law.id} count={data.articles.length} />
+		<LawScope lawId={data.law.id} count={data.articles.length} extras={data.extras?.count} />
 		<!-- 全文検索の入口（設計書 docs/spec/38.md 決めたこと7） -->
 		<p><a href="/kensaku">{ja.search.entry}</a></p>
 	</div>
+
+	{#if data.extras?.preamble}
+		<section class="preamble" aria-label={data.extras.preamble.title}><ExtraBlocks blocks={data.extras.preamble.blocks} /></section>
+	{/if}
 
 	<div class="layout">
 	<!-- 法律が替わったら、開いた形を持ち越さない -->
@@ -185,6 +190,11 @@
 
 	.notes {
 		margin-bottom: 1.5rem;
+	}
+
+	section.preamble {
+		margin: 0 0 1.5rem;
+		border: 0;
 	}
 
 	.sub,

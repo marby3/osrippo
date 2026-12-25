@@ -1,5 +1,5 @@
 // 法令と版の DB を読む（設計書 docs/spec/8.md の決定1〜3）
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, or } from 'drizzle-orm';
+import { and, asc, countDistinct, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, ne, or } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { alias } from 'drizzle-orm/sqlite-core';
@@ -13,7 +13,8 @@ import {
 	tokyoDate,
 	type Change
 } from '../domain/law';
-import { committeeLaws, laws, lawRevisions, provisions, provisionVersions, readableArticles, readableLaws } from '../db/schema';
+import { joinBlocks, pagesOf, type Block } from '../domain/law/extras';
+import { committeeLaws, laws, lawRevisions, provisions, provisionVersions, readableArticles, readableExtras, readableLaws } from '../db/schema';
 
 // D1（本番）と node:sqlite（テスト）の両方の Drizzle を受ける
 export type Db = BaseSQLiteDatabase<'async', any>;
@@ -174,6 +175,77 @@ export async function lawPage(db: Db, lawId: string) {
 		toc: tableOfContents(current.headings ?? []),
 		enforced: listed.filter((r) => r.status === 'enforced').map(entry),
 		scheduled: listed.filter((r) => r.status === 'scheduled').map(entry)
+	};
+}
+
+/**
+ * 法律のページに添えるもの（Issue #229・#207、設計書 docs/spec/207.md）：条の前に出す前文と、附則と別表の数。
+ * count は、附則と別表をまだ取り込んでいなければ null（あるともないとも言えない）
+ */
+export async function lawExtras(db: Db, lawId: string) {
+	const [law] = await db.select({ done: readableLaws.extrasUpdated }).from(readableLaws).where(eq(readableLaws.id, lawId));
+	if (!law?.done) return { preamble: null, count: null };
+	const counts = await db
+		.select({ kind: readableExtras.kind, n: countDistinct(readableExtras.seq) })
+		.from(readableExtras)
+		.where(eq(readableExtras.lawId, lawId))
+		.groupBy(readableExtras.kind);
+	const of = (kind: (typeof counts)[number]['kind']) => counts.find((c) => c.kind === kind)?.n ?? 0;
+	const preamble = of('preamble')
+		? await db
+				.select({ title: readableExtras.title, blocks: readableExtras.blocks })
+				.from(readableExtras)
+				.where(and(eq(readableExtras.lawId, lawId), eq(readableExtras.kind, 'preamble')))
+				.orderBy(asc(readableExtras.seq), asc(readableExtras.part))
+		: [];
+	return {
+		preamble: preamble.length ? { title: preamble[0].title, blocks: joinBlocks(preamble.map((p) => p.blocks)) } : null,
+		count: { appdx: of('appdx'), suppl: of('suppl') }
+	};
+}
+
+/**
+ * 附則と別表のページ（/hourei/[lawId]/fusoku）。大きさの目安でページに分け、そのページの分だけ中身を読む。
+ * 法律がないか、附則も別表もないか、ページの番号が範囲の外なら undefined
+ */
+export async function extrasPage(db: Db, lawId: string, page: number) {
+	const [law] = await db
+		.select({ id: readableLaws.id, title: readableLaws.title, titleKana: readableLaws.titleKana, lawNum: readableLaws.lawNum })
+		.from(readableLaws)
+		.where(and(eq(readableLaws.id, lawId), isNotNull(readableLaws.extrasUpdated)));
+	if (!law) return undefined;
+	const mine = and(eq(readableExtras.lawId, lawId), ne(readableExtras.kind, 'preamble'));
+	const parts = await db
+		.select({ seq: readableExtras.seq, part: readableExtras.part, kind: readableExtras.kind, title: readableExtras.title, lawNum: readableExtras.lawNum, size: readableExtras.size })
+		.from(readableExtras)
+		.where(mine)
+		.orderBy(asc(readableExtras.seq), asc(readableExtras.part));
+	const pages = pagesOf(parts);
+	const here = pages[page - 1];
+	if (!here) return undefined;
+	const [first, last] = [here[0], here[here.length - 1]];
+	// 長い別表は何十行にも分かれているので、このページの行だけを読む
+	const from = or(gt(readableExtras.seq, first.seq), and(eq(readableExtras.seq, first.seq), gte(readableExtras.part, first.part)));
+	const to = or(lt(readableExtras.seq, last.seq), and(eq(readableExtras.seq, last.seq), lte(readableExtras.part, last.part)));
+	const rows = await db
+		.select({ seq: readableExtras.seq, part: readableExtras.part, blocks: readableExtras.blocks })
+		.from(readableExtras)
+		.where(and(mine, from, to))
+		.orderBy(asc(readableExtras.seq), asc(readableExtras.part));
+	const blocks = new Map(rows.map((r) => [`${r.seq} ${r.part}`, r.blocks]));
+	const items: { seq: number; kind: (typeof parts)[number]['kind']; title: string; lawNum: string | null; continued: boolean; blocks: Block[] }[] = [];
+	for (const p of here) {
+		const body = blocks.get(`${p.seq} ${p.part}`) ?? [];
+		const open = items.at(-1);
+		if (open?.seq === p.seq) open.blocks = joinBlocks([open.blocks, body]);
+		else items.push({ seq: p.seq, kind: p.kind, title: p.title, lawNum: p.lawNum, continued: p.part > 0, blocks: [...body] });
+	}
+	return {
+		law,
+		page,
+		pages: pages.length,
+		items,
+		toc: pages.flatMap((list, i) => list.filter((p) => p.part === 0).map((p) => ({ seq: p.seq, kind: p.kind, title: p.title, lawNum: p.lawNum, page: i + 1 })))
 	};
 }
 

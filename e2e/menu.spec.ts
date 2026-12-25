@@ -329,7 +329,8 @@ test('#119 基準2：PC の採決の一覧は、狭い1列を真ん中に置く'
 	const page = await person(browser, 'pc', 7, at('pc', 7, 25));
 	await page.goto('/saiketsu');
 	const e = await edges(page);
-	const width = page.viewportSize()!.width;
+	// スクロールバーの場所（Issue #332）を除いた幅の真ん中
+	const width = await page.evaluate(() => document.body.getBoundingClientRect().width);
 	expect(Math.abs(e.left - (width - e.right))).toBeLessThanOrEqual(1);
 	// 広いページの幅（メニューの端から端）より、はっきり狭い（100px 以上）
 	expect(e.right - e.left).toBeLessThan(e.menuRight - e.menuLeft - 100);
@@ -471,7 +472,8 @@ test('#293 基準1〜3・8：架空の法律の印はヘッダーの中に出て
 			await expect(page.getByRole('banner').getByText('架空の法律です', { exact: true })).toBeVisible();
 			expect(fake, where).toEqual(real);
 			expect(real.inside, where).toBe(true);
-			expect(real.overflow, where).toBe(0);
+			// スクロールバーの場所（Issue #332）の分だけ、マイナスになることがある
+			expect(real.overflow, where).toBeLessThanOrEqual(0);
 			expect(Math.abs(real.header[1] - real.stuck), where).toBeLessThanOrEqual(1);
 		}
 	}

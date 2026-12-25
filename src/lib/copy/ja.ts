@@ -106,6 +106,9 @@ type GuideRules = {
 	quorumMin: number;
 };
 
+const extrasName = (appdx: number, suppl: number) => [suppl && '附則', appdx && '別表'].filter(Boolean).join('と');
+const extrasCount = (appdx: number, suppl: number) => [suppl && `附則${suppl}`, appdx && `別表${appdx}`].filter(Boolean).join('・');
+
 export const ja = {
 	siteName: 'オープンソース立法府',
 	/** 見つからないページと、失敗したときの画面（Issue #287、設計書 docs/spec/287.md）。番号だけで決め、失敗の中身は出さない */
@@ -471,10 +474,31 @@ export const ja = {
 		/** 本則だけを載せていることの断り（Issue #229）。何があるかは分からないので、あるとは言い切らない */
 		mainOnly: {
 			lead: 'このページに載せているのは本則だけです。附則や別表があるときは、省いています。条文の中の図も、省いていることがあります。',
+			leadWithExtras: (appdx: number, suppl: number) => `このページに載せているのは本則です。${extrasName(appdx, suppl)}は、別のページで読めます。条文の中の図は、省いています。`,
+			leadNoExtras: 'この法律に、附則と別表はありません。条文の中の図は、省いています。',
 			link: '全文をe-Gov法令検索で読む',
 			// 切り替え（LawSwitch）の「現実の法律」を指す。同じ行き先のリンクを2つ並べない
 			ifLead: 'このページに載せているのは本則だけです。原文は、「現実の法律」に切り替えると、e-Gov法令検索へのリンクから読めます。',
 			drawing: '条の多い法律では、開いてからしばらくのあいだ、読み上げで一部の条が抜けることがあります。'
+		},
+		/** 附則と別表のページ（Issue #229） */
+		extras: {
+			open: (appdx: number, suppl: number) => `${extrasName(appdx, suppl)}を読む（${extrasCount(appdx, suppl)}）`,
+			heading: '附則と別表',
+			pageTitle: (title: string, page: number) => `${title}の附則と別表${page > 1 ? `（${page}ページ目）` : ''}｜オープンソース立法府`,
+			lead: '附則は、新しい順に並べています。図や様式は、省いています。',
+			toc: (n: number) => `目次（${n}件）`,
+			/** 附則の見出し。改正法の番号がないものは、法律ができたときの附則 */
+			supplTitle: (title: string, lawNum: string | null) => `${title}　${lawNum ?? '制定時'}`,
+			continued: '（つづき）',
+			table: '表',
+			omitted: '図や様式は、ここでは省いています。',
+			omittedLink: 'e-Gov法令検索で見る',
+			back: '本則を読む',
+			page: (page: number, pages: number) => `${page} / ${pages} ページ`,
+			prev: '前のページ',
+			next: '次のページ',
+			pager: 'ページの移動'
 		},
 		// 読める法律のページ（Issue #162 決めたこと4）。版の履歴がないので、改正の記録と比較は出さない
 		readable: '読める法律（最新の版だけ）',

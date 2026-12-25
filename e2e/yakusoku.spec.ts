@@ -295,7 +295,7 @@ test('#291 基準3：β版の利用規約とプライバシーポリシーを、
 		await expect(guest.page.getByRole('heading', { level: 1 })).toHaveText(heading);
 		for (const w of words) await expect(guest.page.getByRole('main')).toContainText(w);
 		await expect(guest.page.getByRole('main')).not.toContainText('【');
-		expect(await guest.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), path).toBe(0);
+		expect(await guest.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), path).toBeLessThanOrEqual(0);
 	}
 });
 
@@ -339,7 +339,7 @@ test('#291 基準7：フッターは「きまり」と「このサイト」の2�
 		expect(boxes[1].x).toBeGreaterThan(boxes[0].x + boxes[0].width);
 		expect(Math.abs(boxes[1].y - boxes[0].y)).toBeLessThan(1);
 	} else expect(boxes[1].y).toBeGreaterThanOrEqual(boxes[0].y + boxes[0].height);
-	expect(await guest.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+	expect(await guest.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test('#290：画面の準備が終わる前に入れた同意のチェックと招待コードが、準備のあとも残る', async ({ browser }, info) => {

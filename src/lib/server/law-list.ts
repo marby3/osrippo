@@ -1,5 +1,6 @@
 // 法律の一覧と検索（Issue #163）。読む行は SQL で絞って LIMIT までにする（2,100本を全部読んで JS で絞らない）
 import { and, asc, count, desc, eq, gte, isNotNull, sql, type SQL } from 'drizzle-orm';
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { billLaws, bills, committeeLaws, committees, laws, readableArticles, readableLaws } from '../db/schema';
 import { articleBodyText } from '../domain/law/display';
 import { KANA_ROWS, LAW_LIST_PAGE, lawNumDisplay, lawNumWord, toHiragana, unchangedYears, type LawListQuery } from '../domain/law-list';
@@ -105,15 +106,18 @@ export async function lawCategories(db: Db) {
 		.sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
-/** LIKE の言葉：% と _ と \ を文字として扱う */
-const contains = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+/** その欄に言葉が入っている。LIKE は使わない：D1 では言葉が50バイト（日本語で16文字）までで、長い法律名を貼るとエラーになる */
+const contains = (column: SQL | SQLiteColumn, word: string) => sql`instr(lower(${column}), ${word}) > 0`;
+/** 法令名を、探す言葉（domain/search.ts の normalizeText）とそろえる。法令名に出る記号を落とし、全角の英字（「Ｂ型肝炎」）を半角にする */
+const TITLE_CHARS: [string, string][] = [...['、', '・', '（', '）'].map((c): [string, string] => [c, '']), ...[...'abcdefghijklmnopqrstuvwxyz'].map((c): [string, string] => [String.fromCharCode(c.charCodeAt(0) - 0x61 + 0xff21), c])];
+const plainTitle = TITLE_CHARS.reduce<SQL>((column, [from, to]) => sql`replace(${column}, ${sql.raw(`'${from}'`)}, ${sql.raw(`'${to}'`)})`, sql`${readableLaws.title}`);
 
 /** 法令名・読み・略称・法令番号のどれかに、言葉が入っている（言葉はそろえたあとのもの） */
 function nameMatches(w: Word): SQL {
-	return sql`(${readableLaws.title} LIKE ${contains(w.norm)} ESCAPE '\\'
-		OR ${readableLaws.titleKana} LIKE ${contains(toHiragana(w.norm))} ESCAPE '\\'
-		OR ${readableLaws.abbrevs} LIKE ${contains(w.norm)} ESCAPE '\\'
-		OR ${readableLaws.lawNum} LIKE ${contains(lawNumWord(w.norm))} ESCAPE '\\')`;
+	return sql`(${contains(plainTitle, w.norm)}
+		OR ${contains(sql`coalesce(${readableLaws.titleKana}, '')`, toHiragana(w.norm))}
+		OR ${contains(readableLaws.abbrevs, w.norm)}
+		OR ${contains(readableLaws.lawNum, lawNumWord(w.norm))})`;
 }
 
 /** 本文を入れ終えて、条のある読める法律か（ページへのリンクにする。条文の検索にも出す） */
@@ -173,7 +177,7 @@ export async function searchPlayableLawNames(db: Db, words: Word[]) {
 
 /**
  * 全体の検索（/kensaku。Issue #208）の法令の欄の、読める法律。遊べる法律は外す（全体の検索は laws の題名で別に引く）。
- * 五十音の順に offset から limit 件と、当たった本数。LIKE は索引で引けないので表を一回りする。数えるのと1ページを読むのを1回にする
+ * 五十音の順に offset から limit 件と、当たった本数。途中の文字は索引で引けないので表を一回りする。数えるのと1ページを読むのを1回にする
  */
 export async function searchReadableLawNames(db: Db, words: Word[], limit: number, offset: number) {
 	const rows = await db
