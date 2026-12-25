@@ -5,7 +5,7 @@ import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { ja } from '#lib/copy/ja.ts';
 import { displayAttributes, parseDisplay } from '#lib/domain/display.ts';
 import { PROVIDERS } from '#lib/domain/auth.ts';
-import { callbackPath, createAuth, hasSessionCookie, withInviteRelease } from '#lib/server/auth.ts';
+import { callbackPath, createAuth, hasSessionCookie, withInviteRelease, withLoginNotAdded } from '#lib/server/auth.ts';
 import { refuseBody } from '#lib/server/body-limit.ts';
 import { logFailure, showOriginals } from '#lib/server/log.ts';
 
@@ -49,7 +49,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const display = parseDisplay((name) => event.cookies.get(name));
 	event.locals.display = display;
 	if (PUBLIC_AUTH_PATHS.has(event.url.pathname)) {
-		return withInviteRelease(env, event.locals, () => svelteKitHandler({ event, resolve, auth: getAuth(), building }));
+		return withLoginNotAdded(() => withInviteRelease(env, event.locals, () => svelteKitHandler({ event, resolve, auth: getAuth(), building })));
 	}
 	return resolve(event, { transformPageChunk: ({ html }) => html.replace(/<html\b([^>]*)>/, `<html$1 ${displayAttributes(display)}>`) });
 };

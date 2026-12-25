@@ -59,6 +59,8 @@ function world(kind: Kind): World {
 	insert('name_report_checks', { source_kind: 'bill', source_id: 1, last_report_id: 1, actor_user_id: U, created_at: early });
 	insert('session', { id: 's1', expires_at: 1, token: 't1', user_agent: 'UA', user_id: U, created_at: 1, updated_at: 1 });
 	insert('account', { id: 'a1', account_id: 'google-12345', provider_id: 'google', user_id: U, created_at: 1, updated_at: 1 });
+	// 足したログイン方法も、一緒に消える（Issue #269 基準7）
+	insert('account', { id: 'a2', account_id: 'line-67890', provider_id: 'line', user_id: U, created_at: 1, updated_at: 1 });
 	// 課題と解決策
 	const issue = (who: string) => insert('issues', { user_id: who, title: `課題 ${who}`, affected: 'a', example: 'e', created_at: early });
 	const mine = issue(U);

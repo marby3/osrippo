@@ -2,6 +2,7 @@
 import { and, count, desc, eq, gt, gte, inArray, isNull, lte, max, ne, sql } from 'drizzle-orm';
 import { amendments, billAdjustments, bills, chairTerms, issues, notificationReads, notifications, posts, solutions, tobenEvents } from '../db/schema';
 import { ja } from '../copy/ja';
+import { PROVIDERS } from '../domain/auth';
 import { ACTING_AFTER } from '../domain/chairs';
 import { PAGE_SIZE } from '../domain/issues';
 import { isHidden } from '../domain/reports';
@@ -132,6 +133,7 @@ async function resolveTargets(db: Db, rows: Row[], userId: string, now: number, 
 	const issueTitleOf = (i: Parameters<typeof masked>[0] & { title: string }) => (masked(i) && !staff ? ja.hidden.title : i.title);
 	return (row: Row): { title: string | null; ids: { billId?: number; issueId?: number; tobenId?: number } } | null => {
 		const target = targetOf(row.kind);
+		if (row.kind === 'account_login_added') return { title: ja.login.providers[PROVIDERS[row.targetId - 1]] ?? null, ids: {} };
 		if (target === 'committee' || target === 'account') return { title: null, ids: {} };
 		if (target === 'bill') {
 			const bill = billRows.find((b) => b.id === row.targetId);

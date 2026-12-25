@@ -57,7 +57,9 @@ export const NOTIFICATION_KINDS = [
 	'account_suspended',
 	'account_restored',
 	// 運営が名前を戻した（Issue #290）。target は戻した記録の番号
-	'account_name_reset'
+	'account_name_reset',
+	// ログイン方法が増えた（Issue #269）。target は提供元の番号（domain/auth.ts の PROVIDERS の順、1から）
+	'account_login_added'
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

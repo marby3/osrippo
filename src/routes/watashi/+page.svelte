@@ -8,6 +8,7 @@
 	let { data, form }: PageProps = $props();
 	const c = $derived(data.candidacy);
 	const steps = ja.watashi.candidacy.steps;
+	const t = ja.watashi.login;
 	const stepText = (key: 'registered' | 'post' | 'consecutive' | 'period') =>
 		c.launch && (key === 'post' || key === 'period') ? ja.watashi.candidacy.launch[key] : key === 'period' ? steps.period(c.session) : key === 'registered' && data.launch ? steps.launchRegistered : steps[key];
 	const canStand = $derived(!c.staff && c.steps.every((s) => s.done));
@@ -128,6 +129,25 @@
 		</section>
 	</div>
 
+	<section class="login" aria-labelledby="watashi-login">
+		<h2 id="watashi-login">{t.heading}</h2>
+		{#if form && 'tasuError' in form && form.tasuError}<p role="alert">{form.tasuError}</p>
+		{:else if data.login.failed}<p role="alert">{t.failed[data.login.failed]}</p>
+		{:else if data.login.added}<p role="status">{t.added(ja.login.providers[data.login.added])}</p>{/if}
+		<p class="sub">{t.lead}</p>
+		<form method="post" action="?/tasu">
+			<ul>
+				{#each data.login.using as p (p)}<li><span>{ja.login.providers[p]}</span><span class="meta">{t.using}</span></li>{/each}
+				{#each data.login.addable as p (p)}
+					<li><span>{ja.login.providers[p]}</span>{#if data.login.fresh && !data.suspension}<button name="provider" value={p} aria-label={t.addName(ja.login.providers[p])}>{t.add}</button>{/if}</li>
+				{/each}
+			</ul>
+		</form>
+		{#if data.login.addable.length && data.suspension}<p class="sub">{t.stopped}</p>
+		{:else if data.login.addable.length && !data.login.fresh}<p class="sub">{t.stale}</p>{/if}
+		<p class="sub">{t.noRemove}<a href="/toiawase">{t.unknown}</a></p>
+	</section>
+
 	<nav class="links" aria-label={ja.watashi.heading}>
 		<a href="/tsuchi" data-sveltekit-preload-data="off">{ja.notifications.entry(data.unread)}</a>
 		<!-- スマホの下のタブに「データ」がないので、ここから行く（Issue #154） -->
@@ -147,7 +167,7 @@
 	main {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas: 'title' 'card' 'records' 'links';
+		grid-template-areas: 'title' 'card' 'records' 'login' 'links';
 		row-gap: 1.5rem;
 		padding-top: 1rem;
 		padding-bottom: 2rem;
@@ -237,6 +257,7 @@
 	.records {
 		grid-area: records;
 		display: grid;
+		align-content: start;
 		row-gap: 2rem;
 	}
 
@@ -332,6 +353,26 @@
 		margin: 0.75rem 0 0;
 	}
 
+	.login {
+		grid-area: login;
+	}
+
+	.login ul {
+		margin: 0.5rem 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.login li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		min-height: var(--tap-min);
+		padding: 0.25rem 0;
+		border-bottom: 1px solid var(--color-divider);
+	}
+
 	.links {
 		grid-area: links;
 		display: flex;
@@ -363,8 +404,9 @@
 	@media (min-width: 64rem) {
 		main {
 			grid-template-columns: 22rem minmax(0, 1fr);
-			grid-template-rows: auto auto 1fr;
-			grid-template-areas: 'title title' 'card records' 'links records';
+			grid-template-areas: 'title title' 'card records' 'login records' 'links records';
+			/* 右が長いとき、余りは最後の行だけに入れる */
+			grid-template-rows: auto auto auto 1fr;
 			column-gap: 2rem;
 			padding-top: 1.5rem;
 		}
