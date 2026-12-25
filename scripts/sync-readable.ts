@@ -13,7 +13,7 @@ await main('sync:readable', async (db, { report }) => {
 		return false;
 	}
 	console.log(`本文を読んだ法令 ${result.read.length} 件、消した法令 ${result.removed.length} 件`);
-	if (result.empty.length) console.log(`本則の条がない法令：${result.empty.join(', ')}`);
+	if (result.empty.length) console.log(`本則の文がない法令：${result.empty.join(', ')}`);
 	if (result.failed.length) console.log(`取り込みに失敗した法令：${result.failed.join(', ')}`);
 	else if (!result.stopped) console.log('取り込みが終わりました');
 	return !result.failed.length;

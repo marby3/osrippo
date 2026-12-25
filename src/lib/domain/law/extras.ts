@@ -46,7 +46,7 @@ function inline(node: Child): string {
 /** 表の題名・文・号など、中身を行に分けた文字（表のセルの中） */
 function lines(node: Child): string[] {
 	if (!isNode(node)) return [node];
-	if (OMITTED.test(node.tag)) return ['（図）'];
+	if (OMITTED.test(node.tag)) return ['（図は省いています）'];
 	const kids = node.children ?? [];
 	const flat = (n: EgovNode) => (n.children ?? []).every((c) => !isNode(c) || INLINE.test(c.tag) || c.tag === 'Rt' || c.tag === 'Column' || c.tag === 'Sentence');
 	const title = kids.find((c): c is EgovNode => isNode(c) && /^(?:Item|Subitem\d+|Paragraph|Article|Class)(?:Title|Num)$/.test(c.tag));
