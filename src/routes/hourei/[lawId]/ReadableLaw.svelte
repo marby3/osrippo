@@ -26,7 +26,7 @@
 		<LawScope lawId={data.law.id} count={data.articles.length} />
 	</header>
 
-	<div class="layout">
+	<div class="layout" class:with-toc={data.toc.length > 0}>
 		{#if data.toc.length}<LawToc items={data.toc} />{/if}
 		<LazyArticles articles={data.articles}>
 			{#each data.articles as article (`${data.law.id} ${article.num}`)}
@@ -112,7 +112,8 @@
 
 	/* PC：目次は左の欄 */
 	@media (min-width: 64rem) {
-		.layout {
+		/* 目次のない法律は、条文が目次の細い欄に入らないよう、欄を分けない（Issue #303） */
+		.layout.with-toc {
 			display: grid;
 			grid-template-columns: 13rem minmax(0, 1fr);
 			gap: 2.5rem;
