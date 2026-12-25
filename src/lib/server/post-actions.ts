@@ -9,6 +9,7 @@ import { parseIssueId } from '../domain/issues';
 import { billWaitUntil } from '../domain/limits';
 import { isHidden, validateSolutionReport } from '../domain/reports';
 import { parseStance, postRoleOf, postWindowOpen, stanceOpen, validatePost, type PostKind } from '../domain/posts';
+import type { TurnstileAction } from '../domain/turnstile';
 import { isBillHidden } from './bill-visibility';
 import { billById, type Bill } from './bills';
 import { checkTurnstile, nowOf, refusalMessage, sessionsAt, writeGuard } from './client';
@@ -37,7 +38,7 @@ export function progressOf(bill: { status: 'draft' | 'proposed' | 'withdrawn'; p
 }
 
 /** 書く人の確かめ：ログイン → 国 → 締め出し → 登録から7日 → 法案が非表示でない（docs/spec/231.md の G） → Turnstile */
-async function writer(event: RequestEvent, db: Parameters<typeof writeGuard>[1], bill: NonNullable<Bill>, now: number, form: FormData, keep: Record<string, unknown>) {
+async function writer(event: RequestEvent, db: Parameters<typeof writeGuard>[1], bill: NonNullable<Bill>, now: number, form: FormData, action: TurnstileAction, keep: Record<string, unknown>) {
 	const user = event.locals.user;
 	if (!user) redirect(303, `/login?next=${encodeURIComponent(questionsPath(bill.id))}`);
 	const guard = await writeGuard(event, db, user, now, 'speak');
@@ -45,7 +46,7 @@ async function writer(event: RequestEvent, db: Parameters<typeof writeGuard>[1],
 	const wait = billWaitUntil(guard.actor.registeredAt, now);
 	if (wait !== null) return { failure: fail(403, { message: ja.post.tooNew(wait), ...keep }) };
 	if (isHidden(bill.moderationStatus)) return { failure: fail(403, { message: ja.bill.hidden.op, ...keep }) };
-	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) {
+	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip, action))) {
 		return { failure: fail(400, { message: ja.guard.turnstileFailed, ...keep }) };
 	}
 	return { actor: guard.actor };
@@ -57,7 +58,7 @@ export async function questionAction(event: RequestEvent) {
 	const now = nowOf(event);
 	const form = await event.request.formData();
 	const body = String(form.get('body') ?? '');
-	const checked = await writer(event, db, bill, now, form, { body });
+	const checked = await writer(event, db, bill, now, form, 'shitsugi', { body });
 	if (checked.failure) return checked.failure;
 	const input = validatePost('question', body);
 	if (!input.ok) return fail(400, { error: input.error, body });
@@ -80,7 +81,7 @@ async function replyAction(event: RequestEvent, kind: Extract<PostKind, 'answer'
 	const body = String(form.get('body') ?? '');
 	const questionId = parseIssueId(String(form.get('question') ?? ''));
 	const keep = { question: questionId, body };
-	const checked = await writer(event, db, bill, now, form, keep);
+	const checked = await writer(event, db, bill, now, form, 'toben-hosoku', keep);
 	if (checked.failure) return checked.failure;
 	if (questionId === null) error(400);
 	const input = validatePost(kind, body);

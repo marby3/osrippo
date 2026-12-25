@@ -5,6 +5,7 @@ import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { ja } from '#lib/copy/ja.ts';
 import { displayAttributes, parseDisplay } from '#lib/domain/display.ts';
 import { createAuth, hasSessionCookie, withInviteRelease } from '#lib/server/auth.ts';
+import { refuseBody } from '#lib/server/body-limit.ts';
 import { logFailure, showOriginals } from '#lib/server/log.ts';
 
 // 手元で直すときは、もとの失敗の文も見る
@@ -31,6 +32,8 @@ export const handleError: HandleServerError = ({ kind, error, event }) => {
 const PUBLIC_AUTH_PATHS = new Set(['/api/auth/callback/google', '/api/auth/callback/line']);
 
 export const handle: Handle = async ({ event, resolve }) => {
+	const refused = refuseBody(event.request, event.route.id);
+	if (refused) return refused;
 	// auth は使うときに初めて作る。ログインに関係のない閲覧（法令ページなど）は、ログインの設定がなくても動く
 	let auth: ReturnType<typeof createAuth> | undefined;
 	const getAuth = () => (auth ??= createAuth(env));

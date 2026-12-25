@@ -166,7 +166,7 @@
 			>
 				<input type="hidden" name="amendment" value={amendment.id} />
 				<input type="hidden" name="choice" value={selected} />
-				<Turnstile {siteKey} bind:token bind:this={turnstile} />
+				<Turnstile {siteKey} action="shusei-hyo" bind:token bind:this={turnstile} />
 				<button class="primary" disabled={!token}>{ja.amendment.vote}</button>
 			</form>
 		{/if}

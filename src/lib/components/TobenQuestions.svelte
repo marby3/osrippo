@@ -115,7 +115,7 @@
 			<!-- 送れなかったときは、書いた本文を残す -->
 			<textarea id="toben-question-body" name="body" required maxlength={questionMax} rows="4">{form && typeof form.questionBody === 'string' ? form.questionBody : ''}</textarea>
 			<p class="note">{t.bodyNote}</p>
-			<Turnstile {siteKey} bind:token bind:this={turnstile} />
+			<Turnstile {siteKey} action="toben-shitsumon" bind:token bind:this={turnstile} />
 			{#if askFailure}<p role="alert">{askFailure}</p>{/if}
 			<button class="primary" disabled={!token}>{t.send}</button>
 		</form>

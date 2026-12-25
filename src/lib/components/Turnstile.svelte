@@ -28,12 +28,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { ja } from '../copy/ja';
+	import type { TurnstileAction } from '../domain/turnstile';
 
 	/**
+	 * action は入口の名前。サーバーの確かめと同じものを渡す（docs/spec/329.md の9）。
 	 * token は確認が済むと入り、期限切れや作り直しで空に戻る。
 	 * size は枠の大きさ（Cloudflare の指定）。'flexible' は置いた場所の幅いっぱいに広がる（Issue #159）。省くと Cloudflare の標準
 	 */
-	let { siteKey, token = $bindable(''), size }: { siteKey: string; token?: string; size?: 'normal' | 'flexible' | 'compact' } = $props();
+	let { siteKey, action, token = $bindable(''), size }: { siteKey: string; action: TurnstileAction; token?: string; size?: 'normal' | 'flexible' | 'compact' } = $props();
 	let container: HTMLDivElement;
 	let widgetId: string | undefined;
 	let loadFailed = $state(false);
@@ -45,6 +47,7 @@
 				if (destroyed) return;
 				widgetId = api()?.render(container, {
 					sitekey: siteKey,
+					action,
 					...(size ? { size } : {}),
 					callback: (t: string) => (token = t),
 					'expired-callback': () => (token = ''),

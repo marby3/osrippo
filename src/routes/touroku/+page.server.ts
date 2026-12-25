@@ -64,7 +64,7 @@ export const actions: Actions = {
 			return fail(status, { message: null, inviteError: null, agreeError: null, recordsError: null, ...why, invite: raw.slice(0, 100), agreed, records });
 		};
 		if (signupClosed(env.SIGNUP_CLOSED)) return refuse(403, { message: ja.login.signupClosed });
-		const refused = await refuseSender(event, form);
+		const refused = await refuseSender(event, form, 'touroku');
 		if (refused) return refuse(refused.status, { message: refused.message });
 		// 招待コードは形だけを確かめる（使えるかを外から試せないように。docs/spec/199.md 決めたこと2）。要らないあいだは、送られても見ない
 		const needsInvite = await inviteRequired(drizzle(env.DB));

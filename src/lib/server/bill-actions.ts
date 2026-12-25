@@ -41,7 +41,7 @@ export async function submitBill(event: RequestEvent, user: { id: string; create
 	if (wait !== null) return refuse(403, { message: ja.bill.tooNew(wait) });
 	// 要調整を直すことだけは、非表示でも提出者ができる（止めると期限切れで法案の進みが変わる。docs/spec/231.md の G）
 	if (edit && !edit.adjusting && isHidden(edit.moderationStatus)) return refuse(403, { message: ja.bill.hidden.op });
-	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) {
+	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip, 'houan'))) {
 		return refuse(400, { message: ja.guard.turnstileFailed });
 	}
 	// 種類は作ったあとは変えない（docs/spec/45.md 決めたこと1）

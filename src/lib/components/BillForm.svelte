@@ -680,7 +680,7 @@
 		</section>
 	{/if}
 
-	<Turnstile {siteKey} bind:token bind:this={turnstile} />
+	<Turnstile {siteKey} action="houan" bind:token bind:this={turnstile} />
 	{#if alertText}<p role="alert" class="error">{alertText}</p>{/if}
 	<div class="buttons">
 		<!-- 条文を読み込むまでは、基にした版が決まらないので送らない -->

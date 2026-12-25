@@ -18,6 +18,7 @@ import type { BatchDb, Db } from './law';
 import { notifyBillOutcomes } from './notifications';
 import { countedCondition, inVote, tallyVotes } from './votes';
 import { logFailure } from './log';
+import { secureRandom } from './random';
 
 /** 本案より先に採決した修正案のうち、結果のページに並べる数 */
 const AMENDMENT_ROWS = 50;
@@ -251,13 +252,13 @@ export async function runSessionEnd(db: BatchDb, now: number) {
 	// 委員長選挙の確定は最後に。失敗しても法案の処理と取り込みを止めない（docs/spec/77.md 決めたこと3）
 	try {
 		// 委員長は全体で1人（docs/spec/251.md）
-		await settleElection(db, WHOLE_COMMITTEE, last, now, Math.random, null);
+		await settleElection(db, WHOLE_COMMITTEE, last, now, secureRandom, null);
 	} catch (e) {
 		causes.push(e);
 	}
 	// 1月の委員長（docs/spec/278.md）。前の会期の選挙の確定が失敗しても走らせる
 	try {
-		await settleLaunchElection(db, WHOLE_COMMITTEE, current, now, Math.random);
+		await settleLaunchElection(db, WHOLE_COMMITTEE, current, now, secureRandom);
 	} catch (e) {
 		causes.push(e);
 	}

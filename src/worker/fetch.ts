@@ -7,6 +7,8 @@ import { SECURITY_HEADERS } from '../lib/server/security-headers';
 // ライブラリが console に直に書く失敗からも、値を落とす
 guardConsole(console);
 
+const CSP = 'Content-Security-Policy';
+
 type Fetch = (request: Request, env: Cloudflare.Env, ctx: ExecutionContext) => Promise<Response>;
 
 export function withResponseHeaders(fetch: Fetch): Fetch {
@@ -19,6 +21,8 @@ export function withResponseHeaders(fetch: Fetch): Fetch {
 			logFailure('Worker が失敗しました', e);
 			throw new Error(failureOf(e));
 		}
-		return withNoindex(withHeaders(response, SECURITY_HEADERS), env.NOINDEX, Date.now());
+		// ページには SvelteKit が nonce 入りの CSP を付けている。上書きすると、ページのスクリプトが動かなくなる
+		const own = response.headers.get(CSP);
+		return withNoindex(withHeaders(response, own === null ? SECURITY_HEADERS : { ...SECURITY_HEADERS, [CSP]: own }), env.NOINDEX, Date.now());
 	};
 }

@@ -35,7 +35,7 @@ export const actions: Actions = {
 		const { ip } = clientOf(event);
 		// 回線が分からなければ数えられないので、メールを案内する
 		if (!ip) return refuse(503, ja.contact.failed);
-		if (!(await checkTurnstile(event, field('cf-turnstile-response'), ip))) return refuse(400, ja.guard.turnstileFailed);
+		if (!(await checkTurnstile(event, field('cf-turnstile-response'), ip, 'toiawase'))) return refuse(400, ja.guard.turnstileFailed);
 		if (!(await takeContactSlot(drizzle(env.DB), await ipHashOf(ip), checked.value.kind, nowOf(event)))) return refuse(429, ja.contact.tooMany);
 		if (!(await sendContact(mailerOf(event), env.CONTACT_TO, checked.value, event.locals.user?.name ?? null))) return refuse(503, ja.contact.failed);
 		return { sent: true as const };

@@ -16,6 +16,7 @@ import { baseArticlesOf } from './if-world';
 import type { BatchDb, Db } from './law';
 import { postableBill, progressOf } from './post-actions';
 import { voteLimit } from './votes';
+import { secureRandom } from './random';
 
 export const amendmentsPath = (billId: number) => `/houan/${billId}/shusei`;
 
@@ -58,7 +59,7 @@ export async function amendmentPostAction(event: RequestEvent) {
 	if (isHidden(bill.moderationStatus)) return fail(403, { message: ja.bill.hidden.op, ...keep });
 	const wait = billWaitUntil(guard.actor.registeredAt, now);
 	if (wait !== null) return fail(403, { message: ja.amendment.tooNew(wait), ...keep });
-	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) return fail(400, { message: ja.guard.turnstileFailed, ...keep });
+	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip, 'shusei'))) return fail(400, { message: ja.guard.turnstileFailed, ...keep });
 
 	const rev = parseIssueId(String(form.get('rev') ?? ''));
 	const key = target ? { lawSeq: target.lawSeq, num: target.num } : parseArticleKey(articleRaw);
@@ -203,7 +204,7 @@ export async function amendmentVoteAction(event: RequestEvent) {
 	const guard = await writeGuard(event, db, user, now, 'participate');
 	if (!guard.ok) return fail(guard.failure.status, { ...guard.failure.data, ...keep });
 	if (isHidden(bill.moderationStatus)) return fail(403, { message: ja.bill.hidden.op, ...keep });
-	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) return fail(400, { message: ja.guard.turnstileFailed, ...keep });
+	if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip, 'shusei-hyo'))) return fail(400, { message: ja.guard.turnstileFailed, ...keep });
 	const choice = String(form.get('choice'));
 	if (id === null || !(VOTE_CHOICES as readonly string[]).includes(choice)) error(400);
 	const amendment = await amendmentOf(db, id, bill.id);
@@ -218,7 +219,7 @@ export async function amendmentVoteAction(event: RequestEvent) {
 		const limited = await voteLimit(db, guard.actor, now);
 		if (limited) return fail(429, { message: refusalMessage(limited.refusal), ...keep });
 	}
-	if (!(await castAmendmentVote(db, guard.actor, session, previous, id, required, choice as VoteChoice, now, Math.random))) {
+	if (!(await castAmendmentVote(db, guard.actor, session, previous, id, required, choice as VoteChoice, now, secureRandom))) {
 		return fail(409, { message: ja.amendment.notVoting, ...keep });
 	}
 	return { voted: id };

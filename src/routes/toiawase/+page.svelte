@@ -74,7 +74,7 @@
 			<textarea id="body" name="body" bind:value={body} required maxlength={CONTACT_MAX.body} rows="8" aria-invalid={errors.body ? 'true' : undefined} aria-describedby={errors.body ? 'body-error' : undefined}></textarea>
 			{#if errors.body}<p id="body-error" class="error">{errorText('body')}</p>{/if}
 
-			<Turnstile siteKey={data.siteKey} bind:token bind:this={turnstile} />
+			<Turnstile siteKey={data.siteKey} action="toiawase" bind:token bind:this={turnstile} />
 			{#if failure}<p role="alert" class="error">{failure.message}</p>{/if}
 			<button disabled={!token}>{ja.contact.submit}</button>
 		</form>

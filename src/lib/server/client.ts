@@ -4,6 +4,7 @@ import { fail, type ActionFailure, type RequestEvent } from '@sveltejs/kit';
 import { ja } from '../copy/ja';
 import { hashIp } from '../domain/ip';
 import type { Refusal } from '../domain/limits';
+import type { TurnstileAction } from '../domain/turnstile';
 import { sessionAt, sessionMinutes } from '../domain/session';
 import { requireAgreement } from './agreements';
 import { activeBan, type Actor } from './issues';
@@ -84,10 +85,16 @@ export const allowedCountry = (country: string | null) => country === 'JP';
 
 export const ipHashOf = (ip: string) => hashIp(env.IP_HASH_SECRET, ip);
 
-/** Turnstile のトークンを確かめる。画面のテストのサーバーでは外部に問い合わせず、test-pass だけを通す */
-export function checkTurnstile(event: Pick<RequestEvent, 'url'>, token: string, ip: string): Promise<boolean> {
-	if (isTestServer(event.url)) return Promise.resolve(token === 'test-pass');
-	return verifyTurnstile(token, env.TURNSTILE_SECRET_KEY, ip, isLocalHost(event.url) ? null : event.url.hostname);
+/** ほかのサイトのリンクなどから開いた要求か（docs/spec/329.md の15）。ブラウザが知らせないときは false */
+export const fromOtherSite = (request: Request) => request.headers.get('sec-fetch-site') === 'cross-site';
+
+/**
+ * Turnstile のトークンを確かめる。action は入口の名前で、画面の部品に渡したものと同じにする。
+ * 画面のテストのサーバーでは外部に問い合わせず、test-pass と、入口の名前を付けた test-pass:<action> だけを通す
+ */
+export function checkTurnstile(event: Pick<RequestEvent, 'url'>, token: string, ip: string, action: TurnstileAction): Promise<boolean> {
+	if (isTestServer(event.url)) return Promise.resolve(token === 'test-pass' || token === `test-pass:${action}`);
+	return verifyTurnstile(token, env.TURNSTILE_SECRET_KEY, ip, isLocalHost(event.url) ? null : { hostname: event.url.hostname, action });
 }
 
 /** 断るときの文言（画面には実装用語を出さない） */

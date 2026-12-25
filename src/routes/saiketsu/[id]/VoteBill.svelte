@@ -129,7 +129,7 @@
 					<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z" fill="none" stroke="currentColor" stroke-width="2" /></svg>
 					{ja.vote.secret}
 				</p>
-				<Turnstile siteKey={data.siteKey} bind:token bind:this={turnstile} />
+				<Turnstile siteKey={data.siteKey} action="saiketsu" bind:token bind:this={turnstile} />
 				{#if message}<p role="alert" class="error">{message}</p>{/if}
 				{#if voted}
 					<p role="status" class="done">{ja.vote.done} <a href="/saiketsu">{ja.vote.backToList}</a></p>

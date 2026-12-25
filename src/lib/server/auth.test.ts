@@ -94,7 +94,8 @@ function eventOf(path: string, now: string, form?: Record<string, string>) {
 	const headers = new Headers({ 'user-agent': 'UA-himitsu', 'x-test-now': now, origin: ORIGIN, cookie: [...jar].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; ') });
 	const event = {
 		url,
-		request: new Request(url, { headers, ...(form ? { method: 'POST', body: new URLSearchParams(form) } : {}) }),
+		route: { id: url.pathname },
+		request: new Request(url, { headers: form ? new Headers([...headers, ['content-length', String(new URLSearchParams(form).toString().length)]]) : headers, ...(form ? { method: 'POST', body: new URLSearchParams(form) } : {}) }),
 		locals: { user: null, auth: () => createAuth(held.env as never) } as Record<string, unknown>,
 		cookies: { get: (n: string) => jar.get(n), set: setCookie, delete: (n: string) => void jar.delete(n) },
 		setHeaders: () => {},

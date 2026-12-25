@@ -40,7 +40,7 @@ const signIn =
 		// 隠しているあいだは、前に開いた画面から送られても始めない
 		if (provider === 'line' && !lineLoginOpen(env.LINE_LOGIN)) return fail(403, { message: ja.login.lineClosed });
 		const form = await event.request.formData();
-		const refused = await refuseSender(event, form);
+		const refused = await refuseSender(event, form, 'login');
 		if (refused) return fail(refused.status, { message: refused.message });
 		// 前に /touroku で入れた招待コードと同意を残さない。登録のない人は、同意がないので必ず /touroku へ送られる
 		forgetSignup(event.cookies);

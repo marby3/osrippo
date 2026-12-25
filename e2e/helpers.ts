@@ -11,7 +11,8 @@ const originOf = (page: Page) => origins.get(page.context()) ?? ORIGIN;
 
 /**
  * Turnstile の api.js を差し替える（テストから外部の API を呼ばない。設計書 docs/spec/25.md 決めたこと8）。
- * 本物と同じく、render した場所に cf-turnstile-response を入れ、callback にトークンを渡す
+ * 本物と同じく、render した場所に cf-turnstile-response を入れ、callback にトークンを渡す。
+ * test-pass には部品の action を付け、サーバーの入口の名前と合うことも確かめる（docs/spec/329.md の10）
  */
 export async function stubTurnstile(page: Page, token = 'test-pass') {
 	await page.route(/^https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js/, (route) =>
@@ -22,13 +23,14 @@ export async function stubTurnstile(page: Page, token = 'test-pass') {
 				let issue = () => {};
 				window.turnstile = {
 					render(el, opts) {
+						const issued = token === 'test-pass' ? token + ':' + opts.action : token;
 						const input = document.createElement('input');
 						input.type = 'hidden';
 						input.name = 'cf-turnstile-response';
 						el.appendChild(input);
 						issue = () => setTimeout(() => {
-							input.value = token;
-							opts.callback && opts.callback(token);
+							input.value = issued;
+							opts.callback && opts.callback(issued);
 						});
 						issue();
 						return 'stub';

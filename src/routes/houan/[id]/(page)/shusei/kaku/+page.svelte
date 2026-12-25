@@ -86,7 +86,7 @@
 			<textarea id="reason" name="reason" bind:value={reason} rows="3" maxlength={AMENDMENT_REASON_MAX}></textarea>
 			{#if form?.reasonError}<p class="error">{form.reasonError}</p>{/if}
 			{#if form?.ruleError}<p class="error">{form.ruleError}</p>{/if}
-			<Turnstile siteKey={data.siteKey} bind:token bind:this={turnstile} />
+			<Turnstile siteKey={data.siteKey} action="shusei" bind:token bind:this={turnstile} />
 			{#if form?.message}<p role="alert" class="error">{form.message}</p>{/if}
 			<button disabled={!token}>{data.update ? ja.amendment.update : ja.amendment.write}</button>
 		</form>

@@ -12,6 +12,7 @@ import { checkTurnstile, nowOf, refusalMessage, sessionsAt, suspendedFail, write
 import { postableBill, progressOf } from '#lib/server/post-actions.ts';
 import { requireUser } from '#lib/server/require-user.ts';
 import { assignmentRows, castVote, isEligibleVoter, myVote, votableWhileSuspended, voteLimit } from '#lib/server/votes.ts';
+import { secureRandom } from '#lib/server/random.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -23,7 +24,7 @@ export const load: PageServerLoad = async (event) => {
 	if (progress !== 'vote') redirect(303, `/houan/${bill.id}`);
 	const user = requireUser(event);
 	const { previous } = sessionsAt(now);
-	const rows = await assignmentRows(db, user.id, session, previous, now, Math.random);
+	const rows = await assignmentRows(db, user.id, session, previous, now, secureRandom);
 	const required = await priorRequirementAt(db, now);
 	// 非表示でも投票はできる。中身を見られない人には、題名も変更点も渡さない（docs/spec/231.md の H）
 	const masked = !(await canViewBill(db, bill, user.id));
@@ -62,7 +63,7 @@ export const actions: Actions = {
 		if (!guard.ok) return guard.failure;
 		// 止められている人は、停止より前に割り当てられた法案にだけ入れられる（docs/spec/231-b.md の M）
 		if (guard.suspension && !(await votableWhileSuspended(db, user.id, progressOf(bill, now).session.key, bill.id, guard.suspension.createdAt))) return suspendedFail(guard.suspension);
-		if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip))) return fail(400, { message: ja.guard.turnstileFailed });
+		if (!(await checkTurnstile(event, String(form.get('cf-turnstile-response') ?? ''), guard.ip, 'saiketsu'))) return fail(400, { message: ja.guard.turnstileFailed });
 		const choice = parseVoteChoice(form.get('choice'));
 		if (choice === null) error(400);
 		const { progress, session } = progressOf(bill, now);
@@ -73,7 +74,7 @@ export const actions: Actions = {
 			if (limited) return fail(429, { message: refusalMessage(limited.refusal) });
 		}
 		const { previous } = sessionsAt(now);
-		if (!(await castVote(db, guard.actor, session, previous, bill.id, choice, now, Math.random))) return fail(409, { message: ja.vote.closed });
+		if (!(await castVote(db, guard.actor, session, previous, bill.id, choice, now, secureRandom))) return fail(409, { message: ja.vote.closed });
 		return { voted: true };
 	}
 };

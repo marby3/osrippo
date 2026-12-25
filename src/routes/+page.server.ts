@@ -6,6 +6,7 @@ import { tokyoDate } from '#lib/domain/law/index.ts';
 import { listIssues } from '#lib/server/issues.ts';
 import { cachedTodayArticle } from '#lib/server/today.ts';
 import { assignmentRows, isEligibleVoter } from '#lib/server/votes.ts';
+import { secureRandom } from '#lib/server/random.ts';
 import type { PageServerLoad } from './$types';
 
 /** 注目の課題の件数（PC。スマホは画面で3件にする） */
@@ -28,7 +29,7 @@ export const load: PageServerLoad = async (event) => {
 	if (!user) return { ...base, assignment: null };
 	if (now < session.voteAt) return { ...base, assignment: { open: false as const } };
 	// 採決の期間は、採決の一覧と同じくじで割り当てを決める（docs/spec/65.md 決めたこと8）
-	const rows = await assignmentRows(db, user.id, session, previous, now, Math.random);
+	const rows = await assignmentRows(db, user.id, session, previous, now, secureRandom);
 	return {
 		...base,
 		assignment: { open: true as const, total: rows.length, done: rows.filter((r) => r.choice !== null).length, eligible: await isEligibleVoter(db, user.id, session) }

@@ -1,6 +1,7 @@
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
+import { CSP_DIRECTIVES } from './src/lib/server/csp.ts';
 
 export default defineConfig({
 	plugins: [
@@ -10,7 +11,9 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter(),
+			// ページの CSP。スクリプトの nonce は SvelteKit が足す（docs/spec/329.md の2）
+			csp: { directives: CSP_DIRECTIVES }
 		})
 	],
 	test: { include: ['src/**/*.test.ts'] }

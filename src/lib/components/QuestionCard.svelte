@@ -226,7 +226,7 @@
 					aria-describedby={errorText ? `${fieldId}-error` : undefined}
 				></textarea>
 				{#if errorText}<p id="{fieldId}-error" class="error">{errorText}</p>{/if}
-				<Turnstile {siteKey} bind:token bind:this={turnstile} />
+				<Turnstile {siteKey} action="toben-hosoku" bind:token bind:this={turnstile} />
 				{#if failedHere && failure?.message}<p role="alert" class="error">{failure.message}</p>{/if}
 				<button class="primary" disabled={!token}>{ja.post.send}</button>
 			</form>

@@ -3,8 +3,8 @@ import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import { loginAs, postIssue, stubTurnstile, supportRequest } from './helpers';
 
 const ENGLISH = /Error|Not Found|Internal|himitsu|\b[45]\d\d\b/;
-/** 道の段の数だけで変わる所（../ の数）をそろえる。道の名前は、中身のどこにも出ないので、そろえない */
-const same = (text: string) => text.replace(/(?:\.\.?\/)+(?=_app\/)/g, './').replace(/(new URL\(")[./]+(", location\))/g, '$1.$2');
+/** 道の段の数だけで変わる所（../ の数）と、開くたびに変わる nonce（Issue #329）をそろえる。道の名前は、中身のどこにも出ないので、そろえない */
+const same = (text: string) => text.replace(/nonce(-|=")[A-Za-z0-9+/=]+/g, 'nonce$1').replace(/(?:\.\.?\/)+(?=_app\/)/g, './').replace(/(new URL\(")[./]+(", location\))/g, '$1.$2');
 const headersOf = (res: APIResponse) => Object.fromEntries(Object.entries(res.headers()).filter(([name]) => !['date', 'content-length', 'etag'].includes(name)).map(([name, value]) => [name, same(value)]));
 
 /** 見出しと行き先が、ほかの画面と同じ枠の中に出る */
