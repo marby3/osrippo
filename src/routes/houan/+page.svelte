@@ -2,6 +2,7 @@
 	// 法案の一覧（SpBills・PcBills）。スマホは札・題名・段階と賛同の行、PC は表
 	import PeriodBand from '#lib/components/PeriodBand.svelte';
 	import SampleEntry from '#lib/components/SampleEntry.svelte';
+	import StageText from '#lib/components/StageText.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import { billListHref, type BillTab } from '#lib/domain/bills.ts';
 	import type { PageProps } from './$types';
@@ -65,7 +66,7 @@
 					<tr role="row">
 						<td role="cell" class="kind"><span class="badge">{ja.bill.kinds[row.kind]}</span></td>
 						<td role="cell" class="title"><a href="/houan/{row.id}">{row.title}</a>{#if row.committee}<span class="committee">{ja.bill.list.committee(row.committee)}</span>{/if}</td>
-						<td role="cell" class="stage">{ja.bill.list.stages[row.stage]}</td>
+						<td role="cell" class="stage"><StageText stage={row.stage} words={ja.bill.list.stages} /></td>
 						<td role="cell" class="support"><span class="sp-label">{ja.bill.list.supportPrefix}</span>{ja.bill.list.supportCell(row.supports)}</td>
 					</tr>
 				{/each}

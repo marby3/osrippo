@@ -127,7 +127,7 @@ test('bot の参加者60人で会期を1つ通すと、法案が可決・否決�
 	await v.goto(`/saiketsu/${sim.passed.id}/kekka`);
 	await hydrated(v);
 	await expect(v.getByRole('heading', { level: 1, name: sim.passed.title })).toBeVisible();
-	await expect(v.getByText('可決', { exact: true })).toBeVisible();
+	await expect(v.locator('.verdict').getByText('可決', { exact: true })).toBeVisible();
 	await expect(v.getByText('IF法律になりました')).toBeVisible();
 	// 法案B は否決
 	await v.goto(`/saiketsu/${sim.rejected.id}/kekka`);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AmendmentStatus from './AmendmentStatus.svelte';
 	import LegislatorNote from './LegislatorNote.svelte';
 	// 修正案のカード。提案者の名前は出さない。押された票の数も出さない
 	import { enhance } from '$app/forms';
@@ -63,7 +64,6 @@
 	const deliberation = $derived(progress === 'deliberation');
 	const votable = $derived(progress === 'vote' && amendment.prior);
 	const statusText = $derived.by(() => {
-		if (!open) return ja.amendment.statuses[amendment.status as Exclude<typeof amendment.status, 'open'>];
 		if (deliberation) {
 			if (amendment.stale) return ja.amendment.needsUpdate;
 			return ja.amendment.supportLine(amendment.supports, Math.max(0, (required ?? 0) - amendment.supports));
@@ -95,7 +95,7 @@
 		</section>
 	{/if}
 
-	<p class="status">{statusText}</p>
+	<p class="status">{#if amendment.status === 'open'}{statusText}{:else}<AmendmentStatus status={amendment.status} />{/if}</p>
 	{#if deliberation && amendment.stale && amendment.mine && !legislator}
 		<p><a href={updateHref}>{ja.amendment.update}</a></p>
 	{/if}

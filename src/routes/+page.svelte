@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CountLabel from '#lib/components/CountLabel.svelte';
 	import LegislatorNote from '#lib/components/LegislatorNote.svelte';
 	import MoreTodo from '#lib/components/MoreTodo.svelte';
 	import LawText from '#lib/components/LawText.svelte';
@@ -111,7 +112,7 @@
 				{#each data.featured as issue, i (issue.id)}
 					<li class:fourth={i >= 3}>
 						<a href="/kadai/{issue.id}">{issue.title}</a>
-						<span class="count">{ja.featured.supports(issue.supports)}</span>
+						<CountLabel label={ja.featured.supports} count={issue.supports} />
 					</li>
 				{/each}
 			</ul>
@@ -170,10 +171,6 @@
 	}
 	.featured li a:hover {
 		text-decoration: underline;
-	}
-	.featured .count {
-		color: var(--color-text-sub);
-		font-size: var(--font-size-sub);
 	}
 	/* スマホは3件（SpHome） */
 	.featured li.fourth {

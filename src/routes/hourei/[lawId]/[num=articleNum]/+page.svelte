@@ -6,6 +6,7 @@
 	import Crumbs from '#lib/components/Crumbs.svelte';
 	import DisplaySettings from '#lib/components/DisplaySettings.svelte';
 	import LawParagraphs from '#lib/components/LawParagraphs.svelte';
+	import StageText from '#lib/components/StageText.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import { fullYears } from '#lib/domain/law/display.ts';
 	import type { PageProps } from './$types';
@@ -67,7 +68,7 @@
 								<li>
 									<a href="/houan/{bill.id}">{bill.title}</a>
 									<p class="meta">
-										{ja.lawArticle.backlinks.meta([...(bill.stage ? [ja.bill.list.stages[bill.stage]] : []), ...(bill.session ? [ja.lawArticle.backlinks.session(bill.session)] : [])])}
+										{#if bill.stage}<StageText stage={bill.stage} words={ja.bill.list.stages} />{/if}{ja.lawArticle.backlinks.meta([...(bill.stage ? [''] : []), ...(bill.session ? [ja.lawArticle.backlinks.session(bill.session)] : [])])}
 									</p>
 								</li>
 							{/each}

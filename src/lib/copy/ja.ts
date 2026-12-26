@@ -870,7 +870,7 @@ export const ja = {
 	featured: {
 		heading: '注目の課題',
 		more: '課題をもっと見る',
-		supports: (n: number) => `わかる ${n}`
+		supports: 'わかる'
 	},
 	/** 表示の設定（Issue #129。法令のページ） */
 	display: {
@@ -1088,7 +1088,8 @@ export const ja = {
 		referenceOpen: '参考の票を開く',
 		referenceLine: (yes: number, no: number, abstain: number) => `賛成 ${yes} ・ 反対 ${no} ・ 棄権 ${abstain}`,
 		amendmentsHeading: '本案より先に採決した修正案',
-		amendmentRow: (location: string, status: string) => `${location} ・ ${status}`,
+		/** 結果（AmendmentStatus）の前 */
+		amendmentRow: (location: string) => `${location} ・ `,
 		amendmentsLink: '修正案を見る',
 		billLink: '法案のページへ',
 		/** 立場別の分布（Issue #87）。人数は出さない */
@@ -1126,7 +1127,6 @@ export const ja = {
 		voidedReason: (note: string) => `理由：${note}`,
 		signals: { new_accounts: '新しいアカウントの票の集中', same_line: '同じ回線からの票の集中', same_run: '同じ票の連続' },
 		kanriHeading: '結果を確認している法案',
-		kanriWithout: { passed: '可決', rejected: '否決', lapsed: '廃案' },
 		kanriDetail: (flagged: number, maxLine: number, longestRun: number, runSeconds: number) => `偏りのある票 ${flagged} ・ 1回線の最大 ${maxLine} ・ 最長の連続 ${longestRun}票（${runSeconds}秒）`,
 		withoutLabel: '除いたときの結果：',
 		counts: (yes: number, no: number, abstain: number) => `賛成 ${yes} ・ 反対 ${no} ・ 棄権 ${abstain}`,
@@ -2567,8 +2567,8 @@ export const ja = {
 			role: '役',
 			now: 'いま',
 			roles: { author: '提出者', cosponsor: '共同提出者' },
-			/** "可決（2027年5月の会期）"。会期が終わっていない法案は段階だけ */
-			stage: (stage: string, key: string | null) => (key ? `${stage}（${sessionOfKey(key)}）` : stage),
+			/** "可決（2027年5月の会期）" の、段階のあと。会期が終わっていない法案は段階だけ */
+			session: (key: string | null) => (key ? `（${sessionOfKey(key)}）` : ''),
 			/** スマホで役と段階のあいだに入れる区切り */
 			separator: ' ・ ',
 			more: (n: number) => `新しい${n}件を出しています。`
@@ -2576,8 +2576,8 @@ export const ja = {
 		amendments: {
 			heading: '採用された修正案',
 			more: (n: number) => `新しい${n}件を出しています。`,
-			/** "消費者契約法 第2条 ・ 取り込まれました" */
-			meta: (lawTitle: string, location: string, status: string) => `${lawTitle ? `${lawTitle} ${location}` : location} ・ ${status}`
+			/** "消費者契約法 第2条 ・ 取り込まれました" の、結果（AmendmentStatus）の前 */
+			meta: (lawTitle: string, location: string) => `${lawTitle ? `${lawTitle} ${location}` : location} ・ `
 		},
 		candidacy: {
 			heading: '委員長に立候補できるまで',
@@ -2621,7 +2621,6 @@ export const ja = {
 		session: (key: string) => (/^\d{4}-\d{2}$/.test(key) ? `${Number(key.slice(0, 4))}年${Number(key.slice(5))}月の会期` : key),
 		resultsHeading: (session: string) => `${session}の法案の結果`,
 		columns: { title: '法案', outcome: '結果', yes: '賛成', no: '反対', abstain: '棄権', bridge: '立場を超えた支持' },
-		outcomes: { passed: '可決', rejected: '否決', lapsed: '廃案' },
 		reviewing: '結果を確認しています',
 		noBills: 'この会期に採決した法案はありません',
 		bridgeNote: '立場を超えた支持は、その法案に賛成寄りだった人と反対寄りだった人の、それぞれの賛成の割合のうち、低いほうです。人数が少なく、だれかの票が分かるおそれのある法案には出しません。',
@@ -2644,7 +2643,8 @@ export const ja = {
 		headings: { issues: '1. 課題', votes: '2. 法案と採決', points: '3. 質疑の要点', ifWorld: '4. 変わったIF法律の条文' },
 		/** PC の上の、節へ移るボタン */
 		jumps: { issues: '1. 課題', votes: '2. 法案と採決', points: '3. 質疑の要点', ifWorld: '4. IF法律' },
-		issueMeta: (supports: number, solutions: number) => `わかる ${supports} ・ 解決策 ${solutions}`,
+		supports: 'わかる',
+		solutions: '解決策',
 		noIssues: 'この会期の法案のもとになった課題はありません',
 		billsSummary: (bills: number, amended: number) =>
 			amended ? `${bills}本が採決され、${amended}本に修正案が取り込まれました。` : `${bills}本が採決されました。`,
@@ -2654,7 +2654,6 @@ export const ja = {
 		noPoints: 'この会期には、ありません',
 		counted: '数えた票',
 		reference: '参考の票',
-		line: (c: { yes: number; no: number; abstain: number }) => `賛成 ${c.yes} ・ 反対 ${c.no} ・ 棄権 ${c.abstain}`,
 		stanceNote: '立場別の分布は、それぞれの法案の結果のページにあります。',
 		band: { short: '架空の法令です', long: '架空の法令です。現実の法律ではありません。' },
 		noChanges: 'この会期に IF法律になった法案はありません',

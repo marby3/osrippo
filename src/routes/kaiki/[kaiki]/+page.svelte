@@ -1,10 +1,13 @@
 <script lang="ts">
 	// 会期のリプレイ（SpReplay・PcReplay、Issue #170）。課題 → 法案と採決 → 質疑の要点 → IF世界で変わった条文の順（Issue #368）。
 	// 採決は票の数だけ（個人の票と立場別の区分は出さない）。IF世界の条文の節には帯を付ける。変更点は色だけで示さない（DiffText）
+	import CountLabel from '#lib/components/CountLabel.svelte';
 	import Crumbs from '#lib/components/Crumbs.svelte';
 	import DiffText from '#lib/components/DiffText.svelte';
 	import IfBand from '#lib/components/IfBand.svelte';
 	import PostHeading from '#lib/components/PostHeading.svelte';
+	import ResultBadge from '#lib/components/ResultBadge.svelte';
+	import VoteCounts from '#lib/components/VoteCounts.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import type { PageProps } from './$types';
 
@@ -40,7 +43,7 @@
 		{#if data.issues.length}
 			<ul class="plain issues">
 				{#each data.issues as issue (issue.id)}
-					<li><a href="/kadai/{issue.id}">{issue.title}</a> <span class="meta">{t.issueMeta(issue.supports, issue.solutions)}</span></li>
+					<li><a href="/kadai/{issue.id}">{issue.title}</a> <span class="counts"><CountLabel label={t.supports} count={issue.supports} /> <CountLabel label={t.solutions} count={issue.solutions} /></span></li>
 				{/each}
 			</ul>
 		{:else}
@@ -62,12 +65,10 @@
 						{:else}
 							{@const hasReference = sum(vote.reference) > 0}
 							<!-- 参考の票がなければ、見出しは読み上げにだけ残す -->
-							<p class="count">
-								<span class="word">{ja.result.words[vote.state]}</span>
-								<span class:visually-hidden={!hasReference}>{t.counted}</span>
-								{t.line(vote.counted)}
-							</p>
-							{#if hasReference}<p class="count reference"><span>{t.reference}</span> {t.line(vote.reference)}</p>{/if}
+							<div class="count">
+								<VoteCounts counts={vote.counted}><ResultBadge outcome={vote.state} /> <span class:visually-hidden={!hasReference}>{t.counted}</span></VoteCounts>
+							</div>
+							{#if hasReference}<div class="count reference"><VoteCounts counts={vote.reference} bar={false}><span>{t.reference}</span></VoteCounts></div>{/if}
 						{/if}
 					</li>
 				{/each}
@@ -165,8 +166,7 @@
 	}
 
 	.note,
-	.empty,
-	.meta {
+	.empty {
 		color: var(--color-text-sub);
 		font-size: var(--font-size-sub);
 	}
@@ -183,8 +183,9 @@
 		font-weight: bold;
 	}
 
-	.issues .meta {
-		display: block;
+	.issues .counts {
+		display: flex;
+		gap: 1rem;
 	}
 
 	.points li {
@@ -214,11 +215,6 @@
 		font-weight: bold;
 	}
 
-	.word {
-		margin-right: 0.5rem;
-		font-weight: bold;
-	}
-
 	.reviewing {
 		margin: 0.25rem 0 0;
 		font-weight: bold;
@@ -226,7 +222,6 @@
 
 	.count {
 		margin: 0.25rem 0 0;
-		font-size: var(--font-size-sub);
 	}
 
 	.reference {
@@ -293,8 +288,9 @@
 			padding: 0.25rem 0;
 		}
 
-		.issues .meta {
-			display: inline;
+		.issues .counts {
+			display: inline-flex;
+			margin-left: 0.5rem;
 		}
 	}
 </style>

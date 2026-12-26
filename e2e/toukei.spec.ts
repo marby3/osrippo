@@ -313,3 +313,36 @@ test('基準6：2つの幅で横にはみ出さず、実装用語を出さない
 	expect(width).toBeLessThanOrEqual(w === 'sp' ? 390 : 1280);
 	await expect(v.page.getByRole('main')).not.toContainText(/橋渡し|bridge|stance|session|有効票|参考票/i);
 });
+
+test('#366 基準1・2：データの否決と廃案は札で、票の数には色の四角と、すぐ下に割合の細い棒が付く', async ({ browser }, info) => {
+	const w = info.project.name as Width;
+	const m = await main(browser, w);
+	const v = await viewer(browser);
+	await v.page.goto(page(m.month));
+	const table = region(v.page, /法案の結果/).getByRole('table');
+	const row = table.getByRole('row').filter({ hasText: m.a.title });
+	// 否決は橙の塗りに斜線
+	const rejected = row.getByText('否決', { exact: true });
+	await expect(rejected).toHaveCSS('background-color', 'rgb(181, 72, 11)');
+	await expect(rejected).toHaveCSS('background-image', /repeating-linear-gradient/);
+	// 四角は、スマホは数の前、PC は見出しの行
+	await expect((w === 'sp' ? row : table.getByRole('row').first()).locator('[data-vote-mark]:visible')).toHaveCount(3);
+	// 棒は賛成8・反対12の割合で、数のすぐ下
+	const bar = row.locator('[data-vote-bar]');
+	await expect(bar).toBeVisible();
+	const parts = await bar.locator('span').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+	expect(parts).toHaveLength(2);
+	expect(Math.abs(parts[0] / (parts[0] + parts[1]) - 0.4)).toBeLessThan(0.02);
+	const [b, yes, title] = [(await bar.boundingBox())!, (await row.getByRole('cell').nth(2).boundingBox())!, (await row.getByRole('cell').first().boundingBox())!];
+	expect(b.height).toBeLessThanOrEqual(12);
+	expect(b.y).toBeGreaterThan(yes.y + 12);
+	expect(b.y - yes.y).toBeLessThan(48);
+	if (w === 'pc') expect(b.x).toBeGreaterThan(title.x + title.width);
+
+	const l = await lapsed(browser, w);
+	await v.page.goto(page(l.month));
+	const none = region(v.page, /法案の結果/).getByText('廃案', { exact: true });
+	await expect(none).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await expect(none).toHaveCSS('border-top-color', 'rgb(85, 85, 92)');
+	expect(await v.page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w === 'sp' ? 390 : 1280);
+});

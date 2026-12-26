@@ -116,7 +116,7 @@
 								<td class="title"><a href="/kadai/{row.id}">{row.title}</a></td>
 								<td class="num"><span class="label">{ja.issue.supports}</span> {row.supports}</td>
 								<td class="num solutions"><span class="label">{ja.issue.solutions}</span> {row.solutions}</td>
-								<!-- スマホは法案のある課題だけ「・ 法案あり」（SpIssues）、PC は「あり」「なし」（PcIssues） -->
+								<!-- スマホは法案のある課題だけ「法案あり」の札（SpIssues）、PC は「あり」「なし」（PcIssues） -->
 								<td class="bills" class:none={!row.bills}
 									><span class="label">{ja.issue.bills}</span>{row.bills ? ja.issue.billsYes : ja.issue.billsNo}</td
 								>
@@ -273,6 +273,12 @@
 		white-space: nowrap;
 	}
 
+	/* 「わかる」「解決策」の数は太く、見出しより大きく（Issue #366） */
+	td.num {
+		font-weight: bold;
+		font-variant-numeric: tabular-nums;
+	}
+
 	.title a {
 		color: var(--color-text);
 		font-weight: bold;
@@ -316,26 +322,28 @@
 		min-height: var(--tap-min);
 	}
 
-	/* スマホは縦の並び（SpIssues）：タイトルの下に「わかる 214 ・ お題」 */
+	/* スマホは縦の並び（SpIssues）：タイトルの下に「わかる 214　解決策 3　法案あり　お題」 */
 	@media (max-width: 40rem) {
 		thead {
 			display: none;
 		}
 
 		tr {
-			display: block;
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 0 1rem;
 			border-bottom: 1px solid var(--color-divider);
 			padding: 1rem 0;
 		}
 
 		td {
-			display: inline;
 			border: none;
 			padding: 0;
 		}
 
 		.title {
-			display: block;
+			flex-basis: 100%;
 			margin-bottom: 0.25rem;
 		}
 
@@ -343,34 +351,35 @@
 			text-decoration: none;
 		}
 
-		.num,
-		.topic {
-			color: var(--color-text-sub);
-			font-size: var(--font-size-sub);
+		/* 数字を大きく、ラベルを小さい灰色に（CountLabel と同じ見た目） */
+		td.num {
+			font-size: var(--font-size-heading);
 		}
 
 		.label {
 			display: inline;
 		}
 
-		.solutions::before,
-		.bills::before,
-		.topic:not(:empty)::before {
-			content: ' ・ ';
+		.num .label {
+			color: var(--color-text-sub);
+			font-size: var(--font-size-min);
+			font-weight: normal;
 		}
 
-		/* 「・ 法案あり」は法案のある課題だけ（SpIssues） */
+		.topic:empty {
+			display: none;
+		}
+
+		/* 「法案あり」は枠の札で、法案のある課題だけ（SpIssues） */
 		.bills {
-			font-size: var(--font-size-sub);
+			padding: 0 0.5rem;
+			border: 1px solid var(--color-text);
+			border-radius: var(--radius-s);
+			font-size: var(--font-size-min);
 		}
 
 		.bills.none {
 			display: none;
-		}
-
-		.bills::before {
-			color: var(--color-text-sub);
-			font-weight: normal;
 		}
 	}
 

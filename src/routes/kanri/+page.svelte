@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import AmendmentStatus from '#lib/components/AmendmentStatus.svelte';
+	import ResultBadge from '#lib/components/ResultBadge.svelte';
 	import { ja, jaDateTimeFull } from '#lib/copy/ja.ts';
 	import { REVIEW_NOTE_MAX } from '#lib/domain/anomalies.ts';
 	import {
@@ -208,7 +210,7 @@
 		{:else if row.counts && row.detail}
 			<p>{ja.review.counts(row.counts.yes, row.counts.no, row.counts.abstain)}</p>
 			<p>{ja.review.kanriDetail(row.detail.flagged, row.detail.maxLine, row.detail.longestRun, row.detail.runSeconds)}</p>
-			<p>{ja.review.withoutLabel}{ja.review.kanriWithout[row.detail.without]}</p>
+			<p>{ja.review.withoutLabel}<ResultBadge outcome={row.detail.without} /></p>
 			<form method="post" action="?/confirmReview" use:enhance>
 				<input type="hidden" name="bill" value={row.billId} />
 				<input type="hidden" name="session" value={row.sessionKey} />
@@ -300,7 +302,7 @@
 		<p class="body">{row.body}</p>
 		{#if row.reason}<p class="body">{ja.amendment.reason}：{row.reason}</p>{/if}
 		<p class="status">{ja.kanri.statuses[row.status]}</p>
-		{#if row.amendmentStatus !== 'open'}<p>{ja.amendment.statuses[row.amendmentStatus]}</p>{/if}
+		{#if row.amendmentStatus !== 'open'}<p><AmendmentStatus status={row.amendmentStatus} /></p>{/if}
 		{#if row.updatedAfterReport}<p>{ja.kanri.updatedAfterReport}</p>{/if}
 		{#if alertOf('amendmentId', row.id)}<p role="alert">{alertOf('amendmentId', row.id)}</p>{/if}
 		{@render reported(row)}

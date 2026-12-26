@@ -230,6 +230,7 @@
 		border-color: var(--color-base);
 		background: var(--color-base);
 		color: var(--color-bg);
+		font-weight: bold;
 	}
 
 	.refused {
