@@ -344,6 +344,11 @@
 		.mine {
 			display: none;
 		}
+
+		/* 文字がとても大きいときは印も大きくなるので、幅だけつめて「架空の法律です」を切らさない。2.25rem でも 44px より広い */
+		:global(:root[data-text-size='xl']) :is(.search, .bell, .menu) {
+			min-width: 2.25rem;
+		}
 	}
 
 	@media (min-width: 64rem) {

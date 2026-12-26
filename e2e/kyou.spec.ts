@@ -67,7 +67,7 @@ test('基準4：「法令名 第N条」は、法令のページのその条へ�
 	await expect(await target(page, href)).toBeInViewport();
 });
 
-test('基準5：スマホは割り当てのカードと探す欄の下、PC は右の列の割り当てのカードの下。枠線で囲む', async ({ browser }, info) => {
+test('基準5：スマホは割り当てのカードの下、PC は右の列の割り当てのカードの下。枠線で囲む', async ({ browser }, info) => {
 	const w = info.project.name;
 	const u = await newUser(browser, { name: `kyou5${w}${Date.now() % 1e7}`, ip: `10.128.1.${w === 'sp' ? 1 : 2}`, days: 8 });
 	// 採決の前（割り当てのカードはくじの案内だけ）
@@ -76,19 +76,12 @@ test('基準5：スマホは割り当てのカードと探す欄の下、PC は�
 	await hydrated(u.page);
 	const box = (await card(u.page).boundingBox())!;
 	const assignment = (await u.page.getByRole('region', { name: /^あなたの割り当て法案/ }).boundingBox())!;
-	const search = (await u.page.locator('main form[action="/kensaku"]').boundingBox())!;
 	expect(box.y).toBeGreaterThanOrEqual(assignment.y + assignment.height);
-	if (w === 'sp') {
-		expect(box.y).toBeGreaterThanOrEqual(search.y + search.height);
-	} else {
+	if (w === 'pc') {
 		// 割り当てのカードと同じ右の列
 		expect(Math.abs(box.x - assignment.x)).toBeLessThan(2);
-		expect(box.x).toBeGreaterThanOrEqual(search.x + search.width);
-		// 右の列が高くなっても、探す欄は左の列のすぐ上の段（注目の課題、なければ今の会期。Issue #130）の下のまま
-		const featured = u.page.getByRole('region', { name: '注目の課題' });
-		const above = (await ((await featured.count()) ? featured : u.page.getByRole('region', { name: /^いまは/ })).boundingBox())!;
-		expect(search.y).toBeGreaterThanOrEqual(above.y + above.height);
-		expect(search.y - (above.y + above.height)).toBeLessThan(80);
+		const session = (await u.page.getByRole('region', { name: /^いまは/ }).boundingBox())!;
+		expect(box.x).toBeGreaterThanOrEqual(session.x + session.width);
 	}
 	expect(await card(u.page).evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe('solid');
 	await u.context.close();

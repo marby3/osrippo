@@ -100,23 +100,28 @@ test('#364 基準4：ログインしていない人の /menu は、「あなた�
 
 test('#364 基準5：運営・議員の人は、スマホでは「運営の画面」「議員用」が /menu の「あなた」に出る。ヘッダーの印は PC だけ', async ({ browser }, info) => {
 	const pc = info.project.name === 'pc';
-	const { page, name } = await user(browser, info.project.name, 'operator');
-	await page.goto('/kanri');
-	await page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
-	const s = page.getByRole('region', { name: '議員・有識者の認証' });
+	const { page: staff } = await user(browser, info.project.name, 'operator');
+	const { page: legislator, name } = await user(browser, info.project.name);
+	await staff.goto('/kanri');
+	await staff.locator('body[data-hydrated]').waitFor({ state: 'attached' });
+	const s = staff.getByRole('region', { name: '議員・有識者の認証' });
 	await s.getByLabel('表示名').fill(name);
 	await s.getByRole('group', { name: '種類' }).getByRole('radio', { name: '議員', exact: true }).check();
 	await s.getByLabel('表示する名前').fill('試験 議員');
-	await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), s.getByRole('button', { name: '認証を付ける' }).click()]);
-	await page.goto(`/if/hourei/${LAW}`);
-	const banner = page.getByRole('banner');
-	for (const link of [banner.getByRole('link', { name: /^運営の画面/ }), banner.getByRole('link', { name: '議員用' })]) await expect(link).toBeVisible({ visible: pc });
-	await expect(banner.getByText('架空の法律です', { exact: true })).toBeVisible();
-	if (pc) return;
-	await banner.getByRole('link', { name: 'メニュー', exact: true }).click();
-	await expect(group(page, 'あなた').getByRole('link', { name: '議員用', exact: true })).toHaveAttribute('href', '/giin');
-	await group(page, 'あなた').getByRole('link', { name: /^運営の画面/ }).click();
-	await expect(page).toHaveURL(/\/kanri$/);
+	await Promise.all([staff.waitForResponse((r) => r.request().method() === 'POST'), s.getByRole('button', { name: '認証を付ける' }).click()]);
+	for (const [page, link, href] of [
+		[staff, /^運営の画面/, '/kanri'],
+		[legislator, '議員用', '/giin']
+	] as const) {
+		await page.goto(`/if/hourei/${LAW}`);
+		const banner = page.getByRole('banner');
+		await expect(banner.getByRole('link', { name: link, includeHidden: true })).toBeVisible({ visible: pc });
+		await expect(banner.getByText('架空の法律です', { exact: true })).toBeVisible();
+		if (pc) continue;
+		await banner.getByRole('link', { name: 'メニュー', exact: true }).click();
+		await group(page, 'あなた').getByRole('link', { name: link }).click();
+		await expect(page).toHaveURL(ORIGIN + href);
+	}
 });
 
 test('#364 基準6：ホームの検索の欄と「データを見る」、法律のページの「法令や課題を探す」がない。課題の一覧の「課題を探す」は残る', async ({ page }) => {
@@ -153,6 +158,12 @@ test('#364 基準9：スマホで、どのタブの画面からでも、2回押�
 	test.skip(info.project.name !== 'sp', 'スマホの道');
 	test.setTimeout(120_000);
 	const { page } = await user(browser, 'sp');
+	// 運営の人は「あなた」の行が増える。それでも、いちばん下の「お問い合わせ」まで見える
+	const { page: staff } = await user(browser, 'sp', 'operator');
+	await staff.goto('/menu');
+	await expect(group(staff, 'あなた').getByRole('link')).toHaveCount(3);
+	const last = (await staff.getByRole('main').getByRole('link', { name: 'お問い合わせ・削除依頼', exact: true }).boundingBox())!;
+	expect(last.y + last.height).toBeLessThanOrEqual((await staff.getByRole('navigation', { name: 'メニュー', exact: true }).boundingBox())!.y);
 	for (const from of TABS) {
 		for (const [name, href] of [['データ', '/toukei'], ['委員会', '/iinkai'], ['検索', '/kensaku'], ['遊び方（5分）', '/asobikata'], ['法案の書き方', '/houan/kakikata'], ['お問い合わせ・削除依頼', '/toiawase']]) {
 			await page.goto(from);
@@ -166,4 +177,9 @@ test('#364 基準9：スマホで、どのタブの画面からでも、2回押�
 			await expect(page, `${from} → ${name}`).toHaveURL(ORIGIN + href);
 		}
 	}
+});
+
+test('#364 信頼の境界：/menu の next がほかのサイトなら、「ログイン」の行き先に入れない', async ({ page }) => {
+	await page.goto('/menu?next=https%3A%2F%2Fevil.example');
+	expect(await rows(page, 'あなた')).toEqual([['ログイン', '/login']]);
 });

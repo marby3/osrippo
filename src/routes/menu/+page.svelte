@@ -2,10 +2,10 @@
 	// メニューの画面（Issue #364）。スマホのヘッダーの「メニュー」から開き、下のタブにない画面へのリンクを組ごとに並べる
 	import { page } from '$app/state';
 	import { ja } from '#lib/copy/ja.ts';
-	import { loginHref } from '#lib/menu.ts';
+	import { loginHref, RULE_LINKS, SITE_LINKS, type MenuLink } from '#lib/menu.ts';
 	import type { PageProps } from './$types';
 
-	type Link = { href: string; name: string; external?: boolean; noPreload?: boolean };
+	type Link = MenuLink & { noPreload?: boolean };
 
 	let { data }: PageProps = $props();
 	const unread = $derived(data.menu.unread);
@@ -40,16 +40,8 @@
 				{ href: '/houan/kakikata', name: ja.bill.howto.heading }
 			]
 		},
-		{ id: 'menu-rules', heading: ja.footer.rules, links: ja.agreement.docs.map((d) => ({ href: d.href, name: d.name })) },
-		{
-			id: 'menu-site',
-			heading: ja.footer.site,
-			links: [
-				{ href: '/toiawase', name: ja.contact.footerLink },
-				{ href: ja.program.url, name: ja.program.footerLink, external: true },
-				{ href: '/unei', name: ja.unei.heading }
-			]
-		}
+		{ id: 'menu-rules', heading: ja.footer.rules, links: RULE_LINKS },
+		{ id: 'menu-site', heading: ja.footer.site, links: [...SITE_LINKS, { href: '/unei', name: ja.unei.heading }] }
 	]);
 </script>
 
@@ -64,7 +56,7 @@
 	{#each groups as group (group.id)}
 		<section aria-labelledby={group.id}>
 			<h2 id={group.id}>{group.heading}</h2>
-			<ul>
+			<ul class:two={group.id === 'menu-you' && group.links.length > 2}>
 				{#each group.links as link (link.href)}
 					<li>
 						<a href={link.href} rel={link.external ? 'external noopener' : undefined} data-sveltekit-preload-data={link.noPreload ? 'off' : undefined}
@@ -116,6 +108,13 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+
+	/* 運営・議員の人は「あなた」の行が増えるので、2列にして、下の組の位置を変えない */
+	.two {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		column-gap: 1.5rem;
 	}
 
 	a {
