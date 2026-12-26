@@ -223,7 +223,7 @@ test('基準8：委員会のページに委員長と理事、選挙、解任動�
 
 	// 入口：メニューの画面から委員会のページへ（Issue #364）
 	await v2.page.goto('/menu');
-	await v2.page.getByRole('link', { name: '委員会', exact: true }).click();
+	await v2.page.locator('a:not(footer a)').and(v2.page.getByRole('link', { name: '委員会', exact: true })).click();
 	await expect(v2.page).toHaveURL(/\/iinkai$/);
 });
 
