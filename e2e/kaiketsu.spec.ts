@@ -343,3 +343,23 @@ test('信頼の境界：解決策の投稿先の課題の番号、押す値、�
 	}
 	expect((await request.get('/kadai?kaiketsu=ari&sort=rising')).status()).toBe(200);
 });
+
+test('#366 基準7：解決策の「わかる」「考えが変わった」は、押したら太字になる', async ({ browser }, info) => {
+	const p = info.project.name;
+	const s = stamp();
+	const author = await user(browser, `k366-author-${p}-${s}`, ip(p, 9, 1));
+	const issueId = await postIssue(author, { title: `押したら太字 ${p}-${s}` });
+	const body = `太字の解決策 ${s}`;
+	await postSolution(author, issueId, body);
+	const b = await user(browser, `k366-b-${p}-${s}`, ip(p, 9, 2));
+	await b.goto(`/kadai/${issueId}`);
+	await hydrated(b);
+	const card = b.locator('article').filter({ hasText: body });
+	for (const name of [/^この解決策に わかる/, /^この解決策に 考えが変わった/]) {
+		const button = card.getByRole('button', { name });
+		await expect(button).toHaveCSS('font-weight', '400');
+		await button.click();
+		await expect(button).toHaveAttribute('aria-pressed', 'true');
+		await expect(button).toHaveCSS('font-weight', '700');
+	}
+});

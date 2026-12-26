@@ -42,7 +42,7 @@ test('基準1：「法案あり」を選ぶと法案のある課題だけにな�
 	await context.close();
 });
 
-test('基準2：スマホは行に「・ 法案あり」を太字で、PC は「法案」の列に「あり」（太字）か「なし」', async ({ browser }, info) => {
+test('基準2：スマホは行に「法案あり」を枠の札で（Issue #366）、PC は「法案」の列に「あり」（太字）か「なし」', async ({ browser }, info) => {
 	const w = info.project.name;
 	const s = await issues(browser, w, 2);
 	await s.page.goto(`/kadai?sort=new&q=${encodeURIComponent(s.mark)}`);
@@ -52,6 +52,7 @@ test('基準2：スマホは行に「・ 法案あり」を太字で、PC は「
 		const mark = withBill.getByText('法案あり', { exact: true });
 		await expect(mark).toBeVisible();
 		await expect(mark).toHaveCSS('font-weight', '700');
+		await expect(mark).toHaveCSS('border-top-width', '1px');
 		// 法案のない課題には印を出さない（題名の「法案の元の課題」は課題を作る関数の題名）
 		await expect(without.getByText(/法案(あり|なし)/)).toBeHidden();
 	} else {
@@ -101,4 +102,25 @@ test('基準4：押すと、この課題から生まれた法案の一覧に移�
 	await expect(item.getByText('下書き', { exact: true })).toBeVisible();
 	await item.getByRole('link', { name: s.billTitle, exact: true }).click();
 	await expect(s.page).toHaveURL(new RegExp(`${s.bill}$`));
+});
+
+test('#366 基準6：課題の一覧とホームの「わかる」「解決策」は、数字が太く、ラベルより大きい', async ({ browser }, info) => {
+	const w = info.project.name;
+	const s = await issues(browser, w, 6);
+	const size = (target: Locator) => target.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+	await s.page.goto(`/kadai?sort=new&q=${encodeURIComponent(s.mark)}`);
+	for (const [i, name] of [[1, 'わかる'], [2, '解決策']] as const) {
+		const cell = row(s.page, s.a.title).locator('td').nth(i);
+		await expect(cell).toHaveCSS('font-weight', '700');
+		const label = sp(w) ? cell.getByText(name, { exact: true }) : s.page.getByRole('columnheader', { name, exact: true });
+		await expect(label).toHaveCSS('font-weight', '400');
+		await expect(label).toHaveCSS('color', 'rgb(85, 85, 92)');
+		expect(await size(cell)).toBeGreaterThan(await size(label));
+	}
+	await s.page.goto('/');
+	const label = s.page.getByRole('region', { name: '注目の課題' }).getByRole('listitem').first().getByText('わかる', { exact: true });
+	await expect(label).toHaveCSS('font-size', '13px');
+	const number = label.locator('xpath=following-sibling::*[1]');
+	await expect(number).toHaveCSS('font-size', '18px');
+	await expect(number).toHaveCSS('font-weight', '700');
 });
