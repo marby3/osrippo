@@ -941,6 +941,28 @@ describe('Issue #269：ログイン方法を足す', () => {
 		await requireInvite(false);
 	});
 
+	test.each([['google', 'select_account'], ['line', 'consent'], ['yahoo', 'select_account'], ['github', 'select_account']] as const)('#346 基準1・2：ログイン・登録・足すのどれでも、提供元の画面を毎回出す。そこでやめると、何も作らず、何も足さない（%s）', async (p, prompt) => {
+		const prompts = (to: URL | Refused) => (to as URL).searchParams.getAll('prompt');
+		/** 提供元の画面でやめて戻る */
+		const cancel = async (to: URL | Refused) => (await handle({ event: eventOf(`/api/auth/callback/${p}?error=access_denied&state=${(to as URL).searchParams.get('state')}`, OPEN) as never, resolve: async () => new Response('', { status: 500 }) })).headers.get('location')!;
+		const login = await press(p, OPEN);
+		expect(prompts(login)).toEqual([prompt]);
+		expect(await cancel(login)).toMatch(new RegExp(`^/login\\?p=${p}&.*error=access_denied`));
+		const register = await press(p, OPEN, agree);
+		expect(prompts(register)).toEqual([prompt]);
+		expect(await cancel(register)).toMatch(new RegExp(`^/touroku\\?p=${p}&.*error=access_denied`));
+		expect(people()).toEqual([]);
+
+		jar.clear();
+		expect(await enter(p === 'google' ? 'line' : 'google', agree)).toBe('/watashi');
+		const adding = await add(p);
+		expect(prompts(adding)).toEqual([prompt]);
+		const back = await cancel(adding);
+		expect(back).toMatch(/^\/watashi\?error=access_denied/);
+		expect(await methods(back)).toMatchObject({ failed: 'other', added: null });
+		expect(accounts()).toHaveLength(1);
+	});
+
 	test.each(['line', 'github', 'yahoo'] as const)('基準1：足すと、どちらで入っても同じアカウントになる。番号もトークンも残らない（%s）', async (p) => {
 		expect(await enter('google', agree)).toBe('/watashi');
 		const id = me();

@@ -32,12 +32,15 @@ test('基準1：Google・LINE・GitHub・Yahoo! の認可の URL へ、client_id
 	expect(google.searchParams.get('redirect_uri')).toBe('http://localhost:4173/api/auth/callback/google');
 	// 使わない権限（メール）は頼まない（Issue #230）
 	expect(google.searchParams.get('scope')).toBe('openid profile');
+	// 提供元の画面を毎回出す（Issue #346）
+	expect(google.searchParams.get('prompt')).toBe('select_account');
 
 	const line = await authorizeUrl(page, 'LINEでログイン', 'line');
 	expect(line.host).toBe('access.line.me');
 	expect(line.searchParams.get('client_id')).toBe('test-line-client');
 	expect(line.searchParams.get('redirect_uri')).toBe('http://localhost:4173/api/auth/callback/line');
 	expect(line.searchParams.get('scope')).toBe('openid');
+	expect(line.searchParams.get('prompt')).toBe('consent');
 
 	// GitHub には、何も頼まない（Issue #266）
 	const github = await authorizeUrl(page, 'GitHubでログイン', 'github');
@@ -45,12 +48,14 @@ test('基準1：Google・LINE・GitHub・Yahoo! の認可の URL へ、client_id
 	expect(github.searchParams.get('client_id')).toBe('test-github-client');
 	expect(github.searchParams.get('redirect_uri')).toBe('http://localhost:4173/api/auth/callback/github');
 	expect(github.searchParams.get('scope') ?? '').toBe('');
+	expect(github.searchParams.get('prompt')).toBe('select_account');
 
 	const yahoo = await authorizeUrl(page, 'Yahoo! JAPAN IDでログイン', 'yahoo');
 	expect(yahoo.host).toBe('auth.login.yahoo.co.jp');
 	expect(yahoo.searchParams.get('client_id')).toBe('test-yahoo-client');
 	expect(yahoo.searchParams.get('redirect_uri')).toBe('http://localhost:4173/api/auth/callback/yahoo');
 	expect(yahoo.searchParams.get('scope')).toBe('openid');
+	expect(yahoo.searchParams.get('prompt')).toBe('select_account');
 });
 
 test('基準2：テスト用のログインで入ると表示名が出て、ログアウトするとログインに送られる', async ({ page }, info) => {
