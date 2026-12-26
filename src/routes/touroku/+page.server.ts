@@ -8,7 +8,7 @@ import { openProviders, parseProvider, safeNext, signupClosed } from '#lib/domai
 import { isInviteCode, normalizeInviteCode } from '#lib/domain/invites.ts';
 import { AGREEMENT_COOKIE, INVITE_COOKIE, LAST_LOGIN_COOKIE } from '#lib/server/auth.ts';
 import { inviteRequired } from '#lib/server/invites.ts';
-import { forgetSignup, goToProvider, refuseSender, signInPath } from '#lib/server/sign-in.ts';
+import { forgetSignup, goToProvider, hajimetePath, refuseSender, signInPath } from '#lib/server/sign-in.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** URL の提供元と行き先。提供元が分からなければ（その提供元を隠したときも）、ログインの画面へ。失敗して戻ったことは伝える */
@@ -79,6 +79,6 @@ export const actions: Actions = {
 		forgetSignup(cookies);
 		if (needsInvite) cookies.set(INVITE_COOKIE, invite, CARRY);
 		cookies.set(AGREEMENT_COOKIE, AGREEMENT_VERSION, CARRY);
-		return goToProvider(event, provider, next, signInPath('/touroku', next, provider));
+		return goToProvider(event, provider, next, signInPath('/touroku', next, provider), hajimetePath(next));
 	}
 };
