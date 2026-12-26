@@ -1,6 +1,6 @@
 <script lang="ts">
 	// 法案の一覧（SpBills・PcBills）。スマホは札・題名・段階と賛同の行、PC は表
-	import PeriodGuide from '#lib/components/PeriodGuide.svelte';
+	import PeriodBand from '#lib/components/PeriodBand.svelte';
 	import SampleEntry from '#lib/components/SampleEntry.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import { billListHref, type BillTab } from '#lib/domain/bills.ts';
@@ -12,6 +12,12 @@
 		{ tab: 'shitagaki', label: ja.bill.list.shitagaki(data.counts.shitagaki) },
 		{ tab: 'owari', label: ja.bill.list.owari }
 	]);
+	/** 帯のリンク：いまの時期に法案でできることのうち、いま開いているタブへ戻らない最初の1つ。議員は、質問できるときだけ */
+	const bandLink = $derived(
+		(data.legislator ? (data.electionStopped ? [] : ja.period.legislatorBills[data.session.stage]) : ja.period.bills[data.session.stage]).find(
+			(l) => l.href !== billListHref(data.tab, 1)
+		)
+	);
 </script>
 
 <svelte:head>
@@ -36,7 +42,7 @@
 		</nav>
 	{/if}
 
-	<div class="wide"><PeriodGuide session={data.session} /></div>
+	<div class="wide"><PeriodBand session={data.session} link={bandLink} /></div>
 
 	{#if data.rows.length}
 		<!-- スマホは CSS で display を変えるので、表として読めるように role を明示する（冗長ではない） -->

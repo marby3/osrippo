@@ -32,6 +32,14 @@ export const SITE_LINKS: MenuLink[] = [
 	{ href: ja.program.url, name: ja.program.footerLink, external: true }
 ];
 
+/** 「ほかの画面」の組。PC のフッターだけに出す（スマホはメニューの画面から行く。Issue #365） */
+export const OTHER_LINKS: MenuLink[] = [
+	{ href: '/iinkai', name: ja.chair.link },
+	{ href: '/asobikata', name: ja.footer.asobikata },
+	{ href: '/houan/kakikata', name: ja.bill.howto.heading },
+	{ href: '/unei', name: ja.unei.heading }
+];
+
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
 /** ページが属するタブ。IF世界の法令は「法律」、会期のリプレイは「データ」。検索・通知・わたしの記録などはどれにも属さない */
@@ -49,11 +57,14 @@ export function loginHref({ pathname, search, searchParams, origin }: Pick<URL, 
 	return next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`;
 }
 
+/** 書く画面（パスの最後が kaku）。スマホでは下のタブもフッターも出さない（Issue #365） */
+export const isWriting = (routeId: string | null) => routeId !== null && routeId.endsWith('/kaku');
+
 /**
  * スマホで下のタブを隠すページ（Tokens「スマホで入力・投票中は下のメニューを隠す」、Issue #118）。
- * 書く画面（パスの最後が kaku）と投票の画面
+ * 書く画面と投票の画面
  */
 export function hidesTabsOnSp(routeId: string | null): boolean {
 	if (routeId === null) return false;
-	return routeId.endsWith('/kaku') || routeId === '/saiketsu/[id]';
+	return isWriting(routeId) || routeId === '/saiketsu/[id]';
 }

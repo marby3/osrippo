@@ -1,6 +1,6 @@
 <script lang="ts">
 	import LegislatorNote from '#lib/components/LegislatorNote.svelte';
-	import PeriodGuide from '#lib/components/PeriodGuide.svelte';
+	import MoreTodo from '#lib/components/MoreTodo.svelte';
 	import LawText from '#lib/components/LawText.svelte';
 	import VoteStanding from '#lib/components/VoteStanding.svelte';
 	import { ja } from '#lib/copy/ja.ts';
@@ -74,7 +74,8 @@
 			{/each}
 		</ol>
 		<p class="next sp">{next[0]}{' '}<strong>{next[1]}</strong>{' '}{next[2]}</p>
-		<PeriodGuide session={s} />
+		<!-- 割り当て法案のカードがあれば、その中に入れる -->
+		{#if !a}<MoreTodo session={s} />{/if}
 	</section>
 
 	<!-- PC の右の列（PcHome） -->
@@ -89,9 +90,10 @@
 					{#if a.total > 0}
 						<p class="progress">{ja.assignment.progress(a.done, a.total)}</p>
 					{/if}
-					{#if data.legislator}<LegislatorNote />{:else}<VoteStanding eligible={a.eligible} total={a.total} done={a.done} />{/if}
+					{#if data.legislator}<LegislatorNote />{:else}<VoteStanding eligible={a.eligible} total={a.total} done={a.done} brief />{/if}
 					<a class="open" href="/saiketsu">{a.total > 0 ? ja.assignment.open : ja.assignment.list}</a>
 				{/if}
+				<MoreTodo session={s} voteShown={a.open} />
 			</section>
 		{/if}
 		{#if t}<div class="pc">{@render today(t, 'pc')}</div>{/if}

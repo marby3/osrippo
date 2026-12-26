@@ -8,7 +8,7 @@
 	import RefusedNotice from '#lib/components/RefusedNotice.svelte';
 	import SiteFooter from '#lib/components/SiteFooter.svelte';
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
-	import { hidesTabsOnSp } from '#lib/menu.ts';
+	import { hidesTabsOnSp, isWriting } from '#lib/menu.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -38,7 +38,7 @@
 <RefusedNotice />
 {@render children()}
 
-<SiteFooter />
+<SiteFooter hideOnSp={isWriting(routeId)} />
 <!-- 本文の「特商法9条」のリンクを押すと出る条のカード（Issue #165）。本文を出すページだけで使う -->
 {#if pageData.lawRefs}<LawCard />{/if}
 <!-- スマホ：下に固定したタブ（タブを隠す画面では、下に留めたボタンの帯）の高さの分を空け、最後の行が隠れないようにする -->

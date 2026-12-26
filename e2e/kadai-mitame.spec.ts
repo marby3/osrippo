@@ -200,13 +200,19 @@ test('基準6：スマホは段のボタンを画面の下に横いっぱいで�
 	expect(bg).toBe('rgba(0, 0, 0, 0)');
 	// 一番下まで送っても、最後の行が帯に隠れない
 	await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-	const footer = await box(page.getByRole('contentinfo'));
-	expect(bottom(footer)).toBeLessThanOrEqual((await box(next)).y);
+	expect(bottom(await box(page.getByRole('main')))).toBeLessThanOrEqual((await box(next)).y);
 	// 2段目の「次へ」「戻る」も下に留まる
 	await next.click();
 	await check(page.getByRole('button', { name: '次へ', exact: true }));
 	const back = await box(page.getByRole('button', { name: '戻る', exact: true }));
 	expect(viewport.height - bottom(back)).toBeLessThanOrEqual(16);
+});
+
+test('#365 基準3：書く画面は、スマホではフッターを出さない。PC は出す', async ({ browser }, info) => {
+	const page = await writePage(browser, info.project.name, 8);
+	await expect(page.getByRole('contentinfo')).toBeVisible({ visible: !sp(info.project.name) });
+	await page.goto('/houan/kakikata');
+	await expect(page.getByRole('contentinfo')).toBeVisible();
 });
 
 test('基準7：PC の書く画面は、見出し・段・入力欄のあいだに空きがなく、似た課題の欄は見出しの高さから右端まで', async ({ browser }, info) => {
