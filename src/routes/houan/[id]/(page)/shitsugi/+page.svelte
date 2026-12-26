@@ -73,7 +73,7 @@
 		<section class="scene" aria-labelledby="scene-label">
 			<div class="scene-head">
 				<p class="scene-label" id="scene-label">{ja.post.points.sceneLabel}</p>
-				<h2>{#if sceneText === null}<StageText stage={data.stage} words={ja.bill.progress} />{/if}{ja.post.points.heading(sceneText ?? '', ja.post.points.count(openPoints.length))}</h2>
+				<h2>{#if sceneText === null}<StageText stage={data.stage} words={ja.bill.progress} />&nbsp;{ja.post.points.count(openPoints.length)}{:else}{ja.post.points.heading(sceneText, ja.post.points.count(openPoints.length))}{/if}</h2>
 			</div>
 			{#if openPoints.length}
 				<ol class="points">

@@ -86,7 +86,8 @@ test('基準3：結果のページの下のリンクは「›」の付いた行�
 	const s = await proposedBill(browser, w, 3);
 	const rows = async (names: string[]) => {
 		for (const name of names) {
-			const item = s.reader.getByRole('listitem').filter({ has: s.reader.getByRole('link', { name, exact: true }) });
+			// フッターにも「委員会」があるので、フッターの外だけを見る（Issue #376）
+			const item = s.reader.locator('li:not(footer li)').filter({ has: s.reader.getByRole('link', { name, exact: true }) });
 			const link = item.getByRole('link', { name, exact: true });
 			await expect(link, name).toBeVisible();
 			// 行全体が押せて、右に「›」、行の下に区切り線
@@ -104,7 +105,7 @@ test('基準3：結果のページの下のリンクは「›」の付いた行�
 	await s.setNow(6, 2);
 	await s.reader.goto(`/saiketsu/${s.id}/kekka`);
 	await rows(['法案のページへ', '委員会']);
-	const list = await box(s.reader.getByRole('list').filter({ has: s.reader.getByRole('link', { name: '委員会', exact: true }) }));
+	const list = await box(s.reader.locator('ul:not(footer ul), ol:not(footer ol)').filter({ has: s.reader.getByRole('link', { name: '委員会', exact: true }) }));
 	const reference = await box(s.reader.getByRole('heading', { name: /参考の票/ }).locator('xpath=..'));
 	if (sp(w)) {
 		expect(list.y).toBeGreaterThan(reference.y + reference.height);
