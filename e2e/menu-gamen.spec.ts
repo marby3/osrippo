@@ -133,7 +133,8 @@ test('#364 基準6：ホームの検索の欄と「データを見る」、法�
 });
 
 test('#364 基準7：スマホの下のタブは5つのまま。/menu は noindex', async ({ page }, info) => {
-	await page.goto('/menu');
+	// ないページも noindex なので、開けることから確かめる
+	expect((await page.goto('/menu'))?.status()).toBe(200);
 	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
 	const tabs = page.getByRole('navigation', { name: 'メニュー', exact: true });
 	await expect(tabs.getByRole('link')).toHaveCount(info.project.name === 'sp' ? 5 : 6);
