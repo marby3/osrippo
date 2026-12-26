@@ -3,6 +3,7 @@
 オープンソース立法府（なれる！国会議員！）。仕様の中身はここに書かず、次を読む。
 
 - 仕様：[docs/spec.md](docs/spec.md)（仕様書ドキュメントの書き出し。仕様の正はドキュメント側で、このリポジトリでは書き換えない）
+- 設計書：[docs/spec/README.md](docs/spec/README.md)（Issue ごとの設計書の一覧。番号は Issue 番号）
 - 画面：[docs/ui/](docs/ui/)（UI案キャンバスのアートボード。`SpLaw.png` がスマホ、`PcLaw.png` がPC。デザインの決まりは `Tokens.png`）
 - 進め方：[ROADMAP.md](ROADMAP.md)
 
@@ -41,6 +42,15 @@ Careful の範囲と設計レビューの回数は、[ROADMAP.md](ROADMAP.md) �
 - `src/lib/copy/ja.ts`：画面の文言はすべてここに置く
 - `src/lib/copy/kiyaku.ts`・`src/lib/copy/privacy.ts`：β版の利用規約とプライバシーポリシーの文。変えたら `src/lib/domain/agreement.ts` の版を上げる（[docs/spec/291.md](docs/spec/291.md)）
 - `src/lib/copy/laws/`：法律ごとのあらましと疑問だけはここ（長いのでサーバーだけで読む。文の決まりは [docs/spec/256.md](docs/spec/256.md)）
+- `src/lib/server/`：DBを読み書きする関数と、ログインや送信の確かめ。おもに `src/routes/` のサーバー側（`+page.server.ts`・`+server.ts`）から呼び、取り込みは `scripts/` からも呼ぶ。テストは、試すファイルの隣に置く
+- `src/lib/db/`：表の形（`schema.ts`）、テスト用のメモリ上のDB（`memory.ts`）、最初に入れるデータなどのSQLを作るもの（`seed.ts` など）と、それら自身のテスト
+- `src/lib/components/`：画面の部品（Svelte）。説明の図は `figures/` にある
+- `src/lib/deploy/`：本番を上げる道具の中身（最初に入れる法律・最初の運営・あとから足す法律のSQL、設定と秘密の値の確かめ、取り込みをつなぐ先のD1の切り替え）。おもに `scripts/` の `launch-*.ts`・`check-production.ts`・`task.ts` から呼ぶ
+- `src/lib/backup/`：D1のバックアップのバッチ（書き出しを、戻せるSQLに変えてR2に置く）と、手元のSQLiteに戻すもの。`scripts/backup.ts`・`scripts/restore-index.ts` から呼ぶ
+- `src/lib/simulate/`：会期のシミュレーション（画面のフォームと同じ送信先をHTTPで呼ぶ。DBには触れない）。`scripts/simulate.ts` から呼ぶ
+- `src/lib/mirror/`：公開ミラーのバッチ（会期ごとにコミットする）。`scripts/mirror.ts` から呼ぶ
+- `e2e/`：画面のテスト（Playwright）。共通の手順は `helpers.ts`、フェーズの締めのテストは `phase*.spec.ts`
+- `scripts/`：`pnpm` のスクリプトの入口（DBの作り直し、取り込み、バックアップ、本番を上げる道具など）と、`node` で直に流す道具（`*.mjs`）。中身の多くは `src/lib/` にある
 
 ## 画面で使う言葉
 
