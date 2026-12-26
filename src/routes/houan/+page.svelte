@@ -34,6 +34,9 @@
 		{/each}
 	</nav>
 
+	<!-- タブのすぐ下の右（SpBills・PcBills） -->
+	<p class="howto"><a href="/houan/kakikata">{ja.bill.list.howto}</a></p>
+
 	{#if data.committees.length}
 		<nav class="committees" aria-label={ja.bill.list.committees}>
 			<a href={billListHref(data.tab, 1)} aria-current={data.committee === null ? 'page' : undefined}>{ja.bill.list.allCommittees}</a>
@@ -43,7 +46,7 @@
 		</nav>
 	{/if}
 
-	<div class="wide"><PeriodBand session={data.session} link={bandLink} /></div>
+	<PeriodBand session={data.session} link={bandLink} />
 
 	{#if data.rows.length}
 		<!-- スマホは CSS で display を変えるので、表として読めるように role を明示する（冗長ではない） -->
@@ -76,7 +79,7 @@
 		<p class="empty">{ja.bill.list.empty[data.tab]}</p>
 	{/if}
 
-	{#if data.sample}<div class="wide"><SampleEntry kind="bill" /></div>{/if}
+	{#if data.sample}<SampleEntry kind="bill" />{/if}
 
 	{#if data.page > 1 || data.hasNext}
 		<nav class="pages" aria-label={ja.bill.list.pages}>
@@ -84,9 +87,6 @@
 			{#if data.hasNext}<a href={billListHref(data.tab, data.page + 1, data.committee)}>{ja.bill.list.nextPage}</a>{/if}
 		</nav>
 	{/if}
-
-	<!-- 案の「法案の書き方を見る」の場所：スマホは一覧の下（SpBills）、PC は見出しの右（PcBills）。リンクは1つで、PC は CSS で動かす -->
-	<p class="howto"><a href="/houan/kakikata">{ja.bill.list.howto}</a></p>
 </main>
 
 <style>
@@ -204,8 +204,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
-		margin-top: 1rem;
-		grid-column: 1 / -1;
+		margin: 0 0 0.5rem;
 	}
 
 	.committees a {
@@ -243,31 +242,14 @@
 	}
 
 	.howto {
-		margin: 1rem 0 0;
+		margin: 0;
+		font-size: var(--font-size-sub);
+		text-align: right;
 	}
 
 	@media (min-width: 64rem) {
 		main {
-			grid-template-columns: minmax(0, 1fr) auto;
 			padding: 1.5rem 1rem;
-		}
-
-		h1 {
-			grid-area: 1 / 1;
-		}
-
-		.howto {
-			grid-area: 1 / 2;
-			align-self: center;
-			margin: 0;
-		}
-
-		.tabs,
-		table,
-		.empty,
-		.wide,
-		.pages {
-			grid-column: 1 / -1;
 		}
 
 		.tabs {

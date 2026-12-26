@@ -16,7 +16,8 @@
 		action = 'reportPost',
 		field = 'post',
 		named = false,
-		criteria = ja.report.postCriteria
+		criteria = ja.report.postCriteria,
+		short = false
 	}: {
 		/** 投稿、修正案、法案の番号 */
 		target: number;
@@ -39,6 +40,8 @@
 		named?: boolean;
 		/** 非表示の基準の文 */
 		criteria?: string;
+		/** 右の端に「通報する」とだけ見せる（質疑のカードのいちばん下の行）。読み上げの名前は label のまま */
+		short?: boolean;
 	} = $props();
 
 	let js = $state(false);
@@ -50,8 +53,10 @@
 	});
 </script>
 
-<div class="post-report">
-	{#if message}<p role="alert" class="refused">{message}</p>{/if}
+{#snippet refused()}{#if message}<p role="alert" class="refused">{message}</p>{/if}{/snippet}
+
+<div class="post-report" class:short>
+	{#if !short}{@render refused()}{/if}
 	{#if done || sent}
 		<p role="status" class="sub">{done ?? sent}</p>
 	{:else if reported}
@@ -59,11 +64,11 @@
 	{:else if !loggedIn}
 		<form method="get" action="/login">
 			<input type="hidden" name="next" value={back} />
-			<button class="link">{label}</button>
+			<button class="link" aria-label={short ? label : undefined}>{short ? ja.report.submit : label}</button>
 		</form>
 	{:else}
 		<details>
-			<summary>{label}</summary>
+			<summary aria-label={short ? label : undefined}>{short ? ja.report.submit : label}</summary>
 			<!-- 通っても一覧を読み直さない（2ページ目の最後のカードが消えると、読み直しが 404 になる）。カードは次に開いたときに消える -->
 			<form method="post" action="?/{action}" use:enhance={() => async ({ result, update }) => {
 					await update({ invalidateAll: false });
@@ -89,6 +94,8 @@
 			</form>
 		</details>
 	{/if}
+	<!-- 短い形では、左に並ぶボタンに重ならないよう、行の下に出す -->
+	{#if short}{@render refused()}{/if}
 </div>
 
 <style>
@@ -128,6 +135,30 @@
 		font: inherit;
 		font-size: var(--font-size-sub);
 		text-decoration: underline;
+	}
+
+	.short {
+		margin-top: 0;
+	}
+
+	.short > .sub {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		min-height: var(--tap-min);
+	}
+
+	.short > form {
+		text-align: right;
+	}
+
+	.short summary {
+		margin-left: auto;
+	}
+
+	.short summary,
+	.short .link {
+		font-size: var(--font-size-min);
 	}
 
 	.report {

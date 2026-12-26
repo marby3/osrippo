@@ -134,7 +134,6 @@
 		justify-content: space-between;
 		gap: 0.5rem;
 		min-height: var(--tap-primary);
-		margin-top: 0.5rem;
 		padding: 0 1rem;
 		border-radius: var(--radius-m);
 		background: var(--color-surface);
@@ -206,7 +205,7 @@
 
 	.assignment {
 		display: grid;
-		gap: 0.75rem;
+		gap: 0.5rem;
 		margin: 0 0 1.5rem;
 		padding: 1rem;
 		border: 2px solid var(--color-base);
@@ -246,7 +245,7 @@
 		font-size: var(--font-size-sub);
 	}
 	h2 {
-		margin: 0.5rem 0 0.75rem;
+		margin: 0.25rem 0 0.5rem;
 		font-size: var(--font-size-page-title);
 	}
 	ol {
@@ -303,7 +302,7 @@
 		white-space: nowrap;
 	}
 	.next {
-		margin: 0.75rem 0 0;
+		margin: 0.5rem 0 0;
 		font-size: var(--font-size-sub);
 	}
 	.pc {
@@ -333,8 +332,7 @@
 			margin-top: 1rem;
 		}
 		.assignment,
-		.today,
-		.entry {
+		.today {
 			margin: 0;
 		}
 		/* PcHome：見出しの行の右に「課題をもっと見る」、行は課題名と「わかる」を左右に、4件 */

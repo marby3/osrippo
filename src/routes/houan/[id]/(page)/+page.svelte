@@ -34,9 +34,10 @@
 	<title>{ja.bill.page.pageTitle(bill.title)}</title>
 </svelte:head>
 
-<div class="layout">
+<div class="layout" class:voting={data.progress === 'vote'}>
+	<!-- 採決中の主ボタン：スマホはいちばん上に全幅、PC は右の列の上（SpBillSummary・PcBillSummary）。リンクは1つで、PC は格子で動かす -->
+	{#if data.progress === 'vote'}<a class="vote" href="/saiketsu/{bill.id}">{ja.vote.billLink}</a>{/if}
 	<div class="content">
-		{#if data.progress === 'vote'}<p class="to-vote"><a href="/saiketsu/{bill.id}">{ja.vote.billLink}</a></p>{/if}
 		{#if data.progress === 'lapsed'}<p class="to-vote"><a href="/saiketsu/{bill.id}/kekka">{ja.result.link}</a></p>{/if}
 		{#if bill.summary.length}
 			<section class="summary">
@@ -392,6 +393,19 @@
 		font-weight: bold;
 	}
 
+	.vote {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: var(--tap-primary);
+		padding: 0 1rem;
+		border-radius: var(--radius-m);
+		background: var(--color-base);
+		color: var(--color-bg);
+		font-weight: bold;
+		text-decoration: none;
+	}
+
 	.summary {
 		padding: 1rem 1.5rem;
 		border-radius: var(--radius-l);
@@ -544,6 +558,18 @@
 		.layout {
 			grid-template-columns: minmax(0, 1fr) 18rem;
 			column-gap: 3rem;
+		}
+
+		.voting {
+			grid-template-rows: auto 1fr;
+		}
+
+		.voting .vote {
+			grid-area: 1 / 2;
+		}
+
+		.voting .content {
+			grid-area: 1 / 1 / span 2;
 		}
 
 		.pair {

@@ -6,15 +6,14 @@ import { DAY, LIMITS } from '../src/lib/domain/limits';
 const SECTIONS = ['法案ができるまで', '書き始める', '法案の種類', '変える条の書き方', '2本以上の法令', '発議まで', '発議のあと'];
 const box = async (page: Page, l: ReturnType<Page['getByRole']>) => (await l.boundingBox())!;
 
-test('基準1：一覧の案の場所に「法案の書き方を見る」が出て、書き方のページを開く。「法案を書く」は出ない', async ({ page }, info) => {
+test('基準1：一覧の案の場所に「法案の書き方を見る」が出て、書き方のページを開く。「法案を書く」は出ない', async ({ page }) => {
 	await page.goto('/houan');
 	await expect(page.getByRole('link', { name: '法案を書く' })).toHaveCount(0);
 	const link = page.getByRole('link', { name: '法案の書き方を見る' });
-	// スマホは一覧の下（SpBills）、PC は見出しの右（PcBills）
+	// タブのすぐ下（SpBills・PcBills。Issue #367）
 	const at = await box(page, link);
 	const tabs = await box(page, page.getByRole('navigation', { name: '法案のタブ' }));
-	if (info.project.name === 'sp') expect(at.y).toBeGreaterThan(tabs.y);
-	else expect(at.y).toBeLessThan(tabs.y);
+	expect(at.y).toBeGreaterThan(tabs.y);
 	await link.click();
 	await expect(page).toHaveURL('/houan/kakikata');
 	await expect(page.getByRole('heading', { level: 1, name: '法案の書き方' })).toBeVisible();
