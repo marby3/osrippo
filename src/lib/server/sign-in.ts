@@ -12,8 +12,14 @@ export function signInPath(page: '/login' | '/touroku', next: string, provider?:
 	return query ? `${page}?${query}` : page;
 }
 
+/** 「はじめの設定」のあとに進む所。その画面自身なら、行き先なしとみなす（「次へ」で同じ画面を出さない）。safeNext を通した値を渡す */
+export const afterHajimete = (next: string): string => (/^\/hajimete(?:[/?#]|$)/.test(next) ? '/' : next);
+
 /** 登録した直後の「はじめの設定」（Issue #349）。next は、そのあとに進む所。safeNext を通した値を渡す */
-export const hajimetePath = (next: string): string => (next === '/' ? '/hajimete' : `/hajimete?next=${encodeURIComponent(next)}`);
+export function hajimetePath(next: string): string {
+	const after = afterHajimete(next);
+	return after === '/' ? '/hajimete' : `/hajimete?next=${encodeURIComponent(after)}`;
+}
 
 /** 日本からのアクセスだけ、Turnstile が通ったときだけ（設計書 docs/spec/25.md 決めたこと7・8）。通れば null */
 export async function refuseSender(event: Pick<RequestEvent, 'url' | 'request'>, form: FormData, page: 'login' | 'touroku'): Promise<{ status: number; message: string } | null> {

@@ -153,6 +153,7 @@ async function comeBack(provider: Provider, authorize: URL, now: string, sub: st
 	const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
 	const idToken = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub, aud: 'client', exp: 9_999_999_999, ...claims })}.x`;
 	const asked: string[] = [];
+	const before = people().length;
 	vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = String(input instanceof Request ? input.url : input);
 		asked.push(url);
@@ -174,8 +175,9 @@ async function comeBack(provider: Provider, authorize: URL, now: string, sub: st
 		expect(asked.length).toBeLessThanOrEqual(provider === 'github' ? 2 : 1);
 		if (asked[1]) expect(asked[1]).toBe('https://api.github.com/user');
 		landed = await throughConsent(res.headers.get('location') ?? `status ${res.status}`, now);
-		// 登録した直後の「はじめの設定」（Issue #349）は、「次へ」を押したことにして、その先を返す
-		return landed.startsWith('/hajimete') && !/[?&](tashita|error)=/.test(landed) ? (new URL(landed, ORIGIN).searchParams.get('next') ?? '/watashi') : landed;
+		// 登録した直後（人が増えたとき）だけ、「はじめの設定」（Issue #349）を通る。「次へ」を押したことにして、その先を返す
+		if (people().length > before) expect(landed).toMatch(/^\/hajimete/);
+		return people().length > before ? (new URL(landed, ORIGIN).searchParams.get('next') ?? '/watashi') : landed;
 	} finally {
 		vi.unstubAllGlobals();
 	}
@@ -980,21 +982,36 @@ describe('Issue #269：ログイン方法を足す', () => {
 		};
 
 		test('基準1・4：登録した直後だけ通り、行き先を失わない。2回目からのログインでは通らない', async () => {
-			await enter('google', agree);
-			expect(landed).toBe('/hajimete?next=%2Fwatashi');
-			jar.clear();
-			await enter('google');
-			expect(landed).toBe('/watashi');
-			// 登録のある人が、登録の画面から入ったときも通らない
-			jar.clear();
-			await enter('google', agree);
-			expect(landed).toBe('/watashi');
-			expect(people()).toHaveLength(1);
+			for (const p of ['google', 'line', 'yahoo', 'github'] as const) {
+				jar.clear();
+				await enter(p, agree);
+				expect(landed, p).toBe('/hajimete?next=%2Fwatashi');
+				jar.clear();
+				await enter(p);
+				expect(landed, p).toBe('/watashi');
+				// 登録のある人が、登録の画面から入ったときも通らない
+				jar.clear();
+				await enter(p, agree);
+				expect(landed, p).toBe('/watashi');
+			}
+			expect(people()).toHaveLength(4);
+			// 検索文字列の付いた行き先と、行き先がないときと、この画面自身のとき
+			const start = async (next: string) => {
+				sqlite.exec('DELETE FROM account');
+				jar.clear();
+				const to = await (touroku.actions.default(eventOf(`/touroku?p=google${next}`, OPEN, { 'cf-turnstile-response': 'test-pass', ...agree }) as never) as Promise<never>).catch((e: { location: string }) => new URL(e.location));
+				sqlite.exec("UPDATE user SET email = 'mae-' || id || '@users.invalid' WHERE id <> 'op'");
+				await comeBack('google', to, OPEN, SUBS.google);
+				return landed;
+			};
+			expect(await start('&next=%2Fkadai%3Fpage%3D2')).toBe('/hajimete?next=%2Fkadai%3Fpage%3D2');
+			expect(await start('')).toBe('/hajimete');
+			expect(await start('&next=%2Fhajimete%3Fnext%3D%252Fkadai')).toBe('/hajimete');
 		});
 
 		test('基準4：「次へ」は、見ていたページへ。なければ、わたしの記録へ。外へは送らない', async () => {
 			await enter('google', agree);
-			expect(await setup('/hajimete')).toMatchObject({ next: '/watashi', query: '' });
+			for (const self of ['/hajimete', '/hajimete?next=%2Fhajimete']) expect(await setup(self), self).toMatchObject({ next: '/watashi', query: '' });
 			expect(await setup('/hajimete?next=%2Fkadai%3Fpage%3D2')).toMatchObject({ next: '/kadai?page=2', query: '&next=%2Fkadai%3Fpage%3D2' });
 			for (const evil of ['https://evil.example/', '//evil.example', '/\\evil.example', 'javascript:alert(1)']) expect((await setup(`/hajimete?next=${encodeURIComponent(evil)}`)).next, evil).toBe('/watashi');
 			await expect(hajimete.load(eventOf('/hajimete?next=%2Fkadai', OPEN) as never)).rejects.toMatchObject({ location: '/login?next=%2Fhajimete%3Fnext%3D%252Fkadai' });
@@ -1020,7 +1037,7 @@ describe('Issue #269：ログイン方法を足す', () => {
 			expect(await hajimete.actions.name((await signedIn('/hajimete?/name', { name: '運営' })) as never)).toMatchObject({ status: 400, data: { nameError: ja.names.errors.reserved } });
 			expect(await hajimete.actions.name((await signedIn('/hajimete?/name', { name: 'あおぞら' })) as never)).toEqual({ nameDone: true });
 			expect((await setup('/hajimete')).name).toBe('あおぞら');
-			expect(await hajimete.actions.name((await signedIn('/hajimete?/name', { name: 'べつのなまえ' })) as never)).toMatchObject({ status: 400 });
+			expect(await hajimete.actions.name((await signedIn('/hajimete?/name', { name: 'べつのなまえ' })) as never)).toMatchObject({ status: 400, data: { nameError: expect.stringMatching(/^次に変えられるのは、/) } });
 		});
 	});
 

@@ -23,6 +23,11 @@ test('基準2〜5：名前もログイン方法も、しなくても進める。
 	expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 	await expect(page.getByRole('region', { name: 'ログイン方法' }).getByRole('button', { name: /を足す$/ })).toHaveCount(4);
 
+	// 足せなかったときは、見出しのすぐ下に出て、読み上げもそこから始まる。行き先は残る
+	await page.goto('/hajimete?next=%2Fkadai&error=account_already_linked_to_different_user');
+	await expect(page.getByRole('main').getByRole('alert')).toBeFocused();
+	await expect(next).toHaveAttribute('href', '/kadai');
+
 	// 名前の欄は開いていて、入れる前に注意が見える
 	const name = page.getByRole('region', { name: '名前' });
 	await expect(name.getByText('本名や連絡先は書かないでください。だれでも見られます。')).toBeVisible();

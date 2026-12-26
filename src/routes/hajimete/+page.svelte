@@ -31,7 +31,8 @@
 		<LoginMethods login={data.login} suspended={data.suspended} query={data.query} />
 	</section>
 
-	<a class="next" href={data.next}>{t.next}</a>
+	<!-- 先読みしない：行き先が通知のとき、開く前に既読になる -->
+	<a class="next" href={data.next} data-sveltekit-preload-data="off">{t.next}</a>
 </main>
 
 <style>

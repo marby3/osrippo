@@ -6,11 +6,11 @@ import { addLogin, loginStateOf, resetName, setName } from '#lib/server/account-
 import { nowOf } from '#lib/server/client.ts';
 import { nameStateOf } from '#lib/server/names.ts';
 import { requireUser } from '#lib/server/require-user.ts';
-import { hajimetePath } from '#lib/server/sign-in.ts';
+import { afterHajimete, hajimetePath } from '#lib/server/sign-in.ts';
 import { activeSuspension } from '#lib/server/suspensions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-const nextOf = (url: URL) => safeNext(url.searchParams.get('next'), url.origin);
+const nextOf = (url: URL) => afterHajimete(safeNext(url.searchParams.get('next'), url.origin));
 
 export const load: PageServerLoad = async (event) => {
 	const user = requireUser(event);
