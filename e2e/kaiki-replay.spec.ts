@@ -282,6 +282,9 @@ test('#366 基準1・2・6：リプレイの結果は札、票の数は色の四
 	await expect(marks.nth(0)).toHaveCSS('background-color', BLUE);
 	await expect(marks.nth(1)).toHaveCSS('background-image', /repeating-linear-gradient/);
 	await expect(marks.nth(2)).toHaveCSS('background-color', GRAY);
+	// 参考の票は、四角と数だけ（SpReplay・PcReplay）
+	await expect(passed.locator('[data-vote-mark]')).toHaveCount(6);
+	await expect(passed.locator('[data-vote-bar]')).toHaveCount(1);
 	const [bar, count] = [(await rejected.locator('[data-vote-bar]').boundingBox())!, (await marks.first().boundingBox())!];
 	expect(bar.height).toBeLessThanOrEqual(12);
 	expect(bar.y).toBeGreaterThan(count.y);
@@ -324,7 +327,7 @@ test('#366 基準4：条文のページ、法案の一覧の「終わった」�
 		// 一覧は新しい発議が先なので、ページをたどる
 		const row = v.getByRole('row').filter({ hasText: bill.title });
 		for (let n = 1; n <= 30; n++) {
-			await v.goto(`/houan?tab=owari&page=${n}`);
+			await v.goto(n === 1 ? '/houan?tab=owari' : `/houan?tab=owari&page=${n}`);
 			if (await row.count()) break;
 		}
 		await expect(row.getByText(word, { exact: true })).toHaveCSS('background-color', color);

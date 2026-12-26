@@ -68,7 +68,7 @@
 							<div class="count">
 								<VoteCounts counts={vote.counted}><ResultBadge outcome={vote.state} /> <span class:visually-hidden={!hasReference}>{t.counted}</span></VoteCounts>
 							</div>
-							{#if hasReference}<div class="count reference"><VoteCounts counts={vote.reference}><span>{t.reference}</span></VoteCounts></div>{/if}
+							{#if hasReference}<div class="count reference"><VoteCounts counts={vote.reference} bar={false}><span>{t.reference}</span></VoteCounts></div>{/if}
 						{/if}
 					</li>
 				{/each}

@@ -1,12 +1,12 @@
 <script lang="ts">
-	// 賛成・反対・棄権の数と、すぐ下の割合の棒（Issue #366）。children は数の前に置く札や見出し
+	// 賛成・反対・棄権の数と、すぐ下の割合の棒（Issue #366）。children は数の前に置く札や見出し。可否に使わない参考の票は、bar を false にして棒を出さない
 	import type { Snippet } from 'svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import { VOTE_CHOICES, type VoteCounts } from '#lib/domain/votes.ts';
 	import VoteBar from './VoteBar.svelte';
 	import VoteMark from './VoteMark.svelte';
 
-	let { counts, children }: { counts: VoteCounts; children?: Snippet } = $props();
+	let { counts, bar = true, children }: { counts: VoteCounts; bar?: boolean; children?: Snippet } = $props();
 </script>
 
 <div class="line">
@@ -15,7 +15,7 @@
 		<span class="count"><VoteMark {choice} />{ja.result.choices[choice]} <b>{counts[choice]}</b></span>
 	{/each}
 </div>
-<VoteBar {counts} />
+{#if bar}<VoteBar {counts} />{/if}
 
 <style>
 	.line {
