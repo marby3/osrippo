@@ -99,7 +99,11 @@
 <main class="frame">
 	<LawHead law={data.law} current="real" asOf={data.current.enforcementDate} />
 	<div class="notes">
-		<LawScope lawId={data.law.id} count={data.articles.length} extras={data.extras?.count} />
+		<!-- 注意書きは1行にたたむ（Issue #368）。details なので、スクリプトがなくても開く -->
+		<details class="about">
+			<summary>{ja.law.about}</summary>
+			<LawScope lawId={data.law.id} count={data.articles.length} extras={data.extras?.count} />
+		</details>
 		<!-- 全文検索の入口（設計書 docs/spec/38.md 決めたこと7） -->
 		<p><a href="/kensaku">{ja.search.entry}</a></p>
 	</div>
@@ -190,6 +194,14 @@
 
 	.notes {
 		margin-bottom: 1.5rem;
+	}
+
+	.about summary {
+		padding: 0.5rem 0;
+		min-height: var(--tap-min);
+		color: var(--color-text-sub);
+		font-size: var(--font-size-sub);
+		cursor: pointer;
 	}
 
 	section.preamble {

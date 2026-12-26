@@ -465,6 +465,8 @@ export const ja = {
 		compareShort: '改正の変更点',
 		toc: '目次',
 		openToc: '目次から探す',
+		/** タブの下の注意書きをたたむ1行（Issue #368） */
+		about: 'このページについて（省いているもの）',
 		band: (titles: string[]) => titles.join('／'),
 		openRecord: '変わった記録を見る',
 		recordTitle: (label: string) => `${label}が変わった記録`,
@@ -1078,6 +1080,8 @@ export const ja = {
 			part: (stance: string, ratio: number) => `${stance} ${ratio}%`,
 			week: (n: number) => `${n}週目`,
 			corner: '週',
+			/** 図と同じ値の表を開く（Issue #368） */
+			openTable: '表で見る',
 			none: '人数が少ないため、考えの動きは出していません',
 			voided: 'この結果は無効になったため、考えの動きは出していません',
 			resultLink: '採決の結果へ'
@@ -1104,7 +1108,6 @@ export const ja = {
 		closed: 'すでに確認された法案です。',
 		logHeading: '採決の確認の記録',
 		logCriteria: '票の偏りが見つかり、結果を左右するときは、運営が確かめるまで結果を公開しません。回線や人数やアカウントは、ここには出しません。',
-		logEmpty: 'まだ記録はありません',
 		logColumns: { at: '見つかった日時', bill: '法案', kind: '見つかった偏り', status: 'どうなったか', decidedAt: '対応した日時', actor: 'だれが', note: '理由' },
 		logStatus: { noted: '可決かどうかを左右しないので保留していません', open: '結果を確認しています', confirmed: '結果を確定した', voided: '無効にした' },
 		logPages: '採決の確認の記録のページ'
@@ -2290,7 +2293,6 @@ export const ja = {
 		hiddenTitle: '（表示していない課題）',
 		logHeading: '議員の反応の記録',
 		logActions: { 'considering:add': '検討中を付けた', 'considering:remove': '検討中を外した', 'questioned:add': '質問で取り上げた', 'questioned:remove': '質問で取り上げたを外した' },
-		logEmpty: 'まだ記録はありません',
 		logPrev: '新しい記録',
 		logNext: '前の記録'
 	},
@@ -2352,7 +2354,6 @@ export const ja = {
 		/** 「議員の認証を付けた・試験 太郎・2036年4月3日」。日付は操作した日 */
 		logLine: (kind: 'legislator' | 'expert', action: 'grant' | 'renew' | 'revoke', name: string, field: string | null, date: string) =>
 			`${VERIFICATION_KIND_LABELS[kind]}の認証を${VERIFICATION_LOG_ACTIONS[action]}・${name}${field ? `（${field}）` : ''}・${jaDate(date)}`,
-		logEmpty: 'まだ記録はありません',
 		logPrev: '新しい記録',
 		logNext: '前の記録',
 		badges: { legislator: '認証済み議員', expert: (field: string | null) => (field ? `有識者（${field}）` : '有識者') }
@@ -2417,7 +2418,9 @@ export const ja = {
 		columns: { at: '日時', issue: '課題', action: '何をしたか', actor: 'だれが', reason: '理由', note: 'メモ' },
 		actions: { auto_hide: '自動で非表示', hide: '非表示', restore: '表示に戻した', dismiss: '通報を確かめて、問題なし', merge: '統合', point_open: '論点を立てた', point_close: '論点を閉じた' },
 		actors: { auto: '自動', moderator: '運営協力者', operator: '運営', chair: '委員長', director: '理事' },
-		empty: 'まだ記録はありません',
+		/** 記録のない節を、1つの段落にまとめる（Issue #368） */
+		noneHeading: 'まだ記録のないもの',
+		none: (headings: string[]) => headings.map((h) => `「${h}」`).join('・'),
 		/** 解決策への対応の行で、課題の番号のあとに付ける */
 		solutionOf: 'の解決策',
 		prevPage: '前の50件',
@@ -2530,7 +2533,6 @@ export const ja = {
 		},
 		bills: {
 			heading: '起草した法案',
-			empty: '起草した法案はまだありません',
 			bill: '法案',
 			role: '役',
 			now: 'いま',
@@ -2543,7 +2545,6 @@ export const ja = {
 		},
 		amendments: {
 			heading: '採用された修正案',
-			empty: '採用された修正案はまだありません',
 			more: (n: number) => `新しい${n}件を出しています。`,
 			/** "消費者契約法 第2条 ・ 取り込まれました" */
 			meta: (lawTitle: string, location: string, status: string) => `${lawTitle ? `${lawTitle} ${location}` : location} ・ ${status}`
@@ -2574,6 +2575,8 @@ export const ja = {
 			staff: '運営と運営協力者は、委員長に立候補できません。',
 			link: '委員会のページで立候補する'
 		},
+		/** 中身のない節をまとめた1行（Issue #368）："起草した法案・採用された修正案は、まだありません" */
+		none: (headings: string[]) => `${headings.join('・')}は、まだありません`,
 		note: '賛否の傾向や自分の票は、ここには出しません。'
 	},
 	/** 統計ページ（/toukei、Issue #154、設計書 docs/spec/154.md）。人数と「考えが変わった」の数は出さない */
@@ -2587,14 +2590,15 @@ export const ja = {
 		/** "2050-05" → "2050年5月の会期" */
 		session: (key: string) => (/^\d{4}-\d{2}$/.test(key) ? `${Number(key.slice(0, 4))}年${Number(key.slice(5))}月の会期` : key),
 		resultsHeading: (session: string) => `${session}の法案の結果`,
-		columns: { title: '法案', outcome: '結果', yes: '賛成', no: '反対', abstain: '棄権' },
+		columns: { title: '法案', outcome: '結果', yes: '賛成', no: '反対', abstain: '棄権', bridge: '立場を超えた支持' },
 		outcomes: { passed: '可決', rejected: '否決', lapsed: '廃案' },
 		reviewing: '結果を確認しています',
 		noBills: 'この会期に採決した法案はありません',
-		bridgeHeading: '立場を超えた支持が多い法案',
-		bridgeNote: 'その法案に賛成寄りだった人と反対寄りだった人の、それぞれの賛成の割合のうち、低いほうです。人数が少なく、だれかの票が分かるおそれのある法案は入れません。',
-		bridgeRatio: (n: number) => `立場を超えた支持 ${n}%`,
-		bridgeNone: '人数が足りる法案がまだありません',
+		bridgeNote: '立場を超えた支持は、その法案に賛成寄りだった人と反対寄りだった人の、それぞれの賛成の割合のうち、低いほうです。人数が少なく、だれかの票が分かるおそれのある法案には出しません。',
+		/** 割合を出せる法案が、出す数より多いとき */
+		bridgeTop: (n: number) => `割合を出すのは、高いほうから${n}本までです。`,
+		/** 割合を出さない法案の欄（Issue #368） */
+		bridgeWithheld: '出しません',
 		changedHeading: '考えが変わったと言われた質疑',
 		changedNote: '10人以上が「考えが変わった」を付けた質疑と答弁を、多い順に出しています。',
 		changedKinds: { question: '質疑', answer: '答弁' },
@@ -2608,9 +2612,9 @@ export const ja = {
 		pageTitle: (session: string) => `${session}のリプレイ｜オープンソース立法府`,
 		crumb: '会期のリプレイ',
 		jump: 'この会期の節',
-		headings: { issues: '1. 課題', bills: '2. 法案', points: '3. 質疑の要点', votes: '4. 採決', ifWorld: '5. 変わったIF法律の条文' },
+		headings: { issues: '1. 課題', votes: '2. 法案と採決', points: '3. 質疑の要点', ifWorld: '4. 変わったIF法律の条文' },
 		/** PC の上の、節へ移るボタン */
-		jumps: { issues: '1. 課題', bills: '2. 法案', points: '3. 質疑の要点', votes: '4. 採決', ifWorld: '5. IF法律' },
+		jumps: { issues: '1. 課題', votes: '2. 法案と採決', points: '3. 質疑の要点', ifWorld: '4. IF法律' },
 		issueMeta: (supports: number, solutions: number) => `わかる ${supports} ・ 解決策 ${solutions}`,
 		noIssues: 'この会期の法案のもとになった課題はありません',
 		billsSummary: (bills: number, amended: number) =>
@@ -2619,8 +2623,6 @@ export const ja = {
 		pointsNote: '「考えが変わった」が10人以上から付いた質疑と答弁',
 		pointKinds: { question: '質疑', answer: '答弁' },
 		noPoints: 'この会期には、ありません',
-		/** PC の採決の表の見出しの行（PcReplay） */
-		columns: { bill: '法案', outcome: '結果', counted: '数えた票', reference: '参考の票' },
 		counted: '数えた票',
 		reference: '参考の票',
 		line: (c: { yes: number; no: number; abstain: number }) => `賛成 ${c.yes} ・ 反対 ${c.no} ・ 棄権 ${c.abstain}`,

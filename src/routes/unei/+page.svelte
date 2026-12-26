@@ -21,6 +21,20 @@
 	const verifyHref = (ninsho: number) => hrefOf(data.page, data.reviewPage, data.postPage, ninsho);
 	const hirottaHref = (hirotta: number) => hrefOf(data.page, data.reviewPage, data.postPage, data.verifyPage, hirotta);
 	const tobenHref = (toben: number) => hrefOf(data.page, data.reviewPage, data.postPage, data.verifyPage, data.hirottaPage, toben);
+	/** 記録のない節の見出し。記録ができた節は、今の順番の所に出す（Issue #368） */
+	const none = $derived(
+		[
+			{ rows: data.rows, heading: ja.unei.logHeading },
+			{ rows: data.inviteLogs, heading: ja.invite.log.heading },
+			{ rows: data.reviews, heading: ja.review.logHeading },
+			{ rows: data.postLogs, heading: ja.unei.postLogHeading },
+			{ rows: data.verifyLogs, heading: ja.verification.logHeading },
+			{ rows: data.hirottaLogs, heading: ja.hirotta.logHeading },
+			{ rows: data.tobenLogs, heading: ja.toben.questions.logHeading }
+		]
+			.filter((s) => s.rows.length === 0)
+			.map((s) => s.heading)
+	);
 </script>
 
 <svelte:head>
@@ -38,10 +52,8 @@
 	<!-- 異議と削除依頼の窓口（docs/spec/231-b.md の H） -->
 	<p>{ja.contact.uneiNote} <a href="/toiawase?shurui=igi">{ja.contact.appeal}</a> <a href="/toiawase?shurui=sakujo">{ja.contact.removal}</a></p>
 
-	<h2>{ja.unei.logHeading}</h2>
-	{#if data.rows.length === 0}
-		<p>{ja.unei.empty}</p>
-	{:else}
+	{#if data.rows.length}
+		<h2>{ja.unei.logHeading}</h2>
 		<table>
 			<thead>
 				<tr>
@@ -127,11 +139,9 @@
 	{/if}
 
 	<!-- 招待コードの切り替え（Issue #274）。コードと、使った人は出さない -->
-	<section aria-labelledby="invite-log-heading">
-		<h2 id="invite-log-heading">{ja.invite.log.heading}</h2>
-		{#if data.inviteLogs.length === 0}
-			<p>{ja.unei.empty}</p>
-		{:else}
+	{#if data.inviteLogs.length}
+		<section aria-labelledby="invite-log-heading">
+			<h2 id="invite-log-heading">{ja.invite.log.heading}</h2>
 			<table>
 				<thead>
 					<tr>
@@ -148,14 +158,12 @@
 					{/each}
 				</tbody>
 			</table>
-		{/if}
-	</section>
+		</section>
+	{/if}
 
-	<h2>{ja.review.logHeading}</h2>
-	<p>{ja.review.logCriteria}</p>
-	{#if data.reviews.length === 0}
-		<p>{ja.review.logEmpty}</p>
-	{:else}
+	{#if data.reviews.length}
+		<h2>{ja.review.logHeading}</h2>
+		<p>{ja.review.logCriteria}</p>
 		<table>
 			<thead>
 				<tr>
@@ -184,11 +192,9 @@
 		</nav>
 	{/if}
 
-	<section aria-labelledby="post-log-heading">
-		<h2 id="post-log-heading">{ja.unei.postLogHeading}</h2>
-		{#if data.postLogs.length === 0}
-			<p>{ja.unei.empty}</p>
-		{:else}
+	{#if data.postLogs.length}
+		<section aria-labelledby="post-log-heading">
+			<h2 id="post-log-heading">{ja.unei.postLogHeading}</h2>
 			<table>
 				<thead>
 					<tr>
@@ -209,61 +215,55 @@
 					{/each}
 				</tbody>
 			</table>
-		{/if}
-		{#if data.postPage > 1 || data.postLogsHasNext}
-			<nav class="pages" aria-label={ja.unei.postLogPages}>
-				{#if data.postPage > 1}<a href={postHref(data.postPage - 1)}>{ja.unei.prevPage}</a>{/if}
-				{#if data.postLogsHasNext}<a href={postHref(data.postPage + 1)}>{ja.unei.nextPage}</a>{/if}
-			</nav>
-		{/if}
-	</section>
+			{#if data.postPage > 1 || data.postLogsHasNext}
+				<nav class="pages" aria-label={ja.unei.postLogPages}>
+					{#if data.postPage > 1}<a href={postHref(data.postPage - 1)}>{ja.unei.prevPage}</a>{/if}
+					{#if data.postLogsHasNext}<a href={postHref(data.postPage + 1)}>{ja.unei.nextPage}</a>{/if}
+				</nav>
+			{/if}
+		</section>
+	{/if}
 
 	<!-- 議員・有識者の認証の記録（設計書 docs/spec/157.md の 4）。だれが操作したかは出さない -->
-	<section aria-labelledby="verify-log-heading">
-		<h2 id="verify-log-heading">{ja.verification.logHeading}</h2>
-		{#if data.verifyLogs.length === 0}
-			<p>{ja.verification.logEmpty}</p>
-		{:else}
+	{#if data.verifyLogs.length}
+		<section aria-labelledby="verify-log-heading">
+			<h2 id="verify-log-heading">{ja.verification.logHeading}</h2>
 			<ul class="verify-log">
 				{#each data.verifyLogs as row (row.id)}
 					<li>{ja.verification.logLine(row.kind, row.action, row.name, row.field, row.date)}</li>
 				{/each}
 			</ul>
-		{/if}
-		{#if data.verifyPage > 1 || data.verifyLogsHasNext}
-			<nav class="pages" aria-label={ja.verification.logHeading}>
-				{#if data.verifyPage > 1}<a href={verifyHref(data.verifyPage - 1)}>{ja.verification.logPrev}</a>{/if}
-				{#if data.verifyLogsHasNext}<a href={verifyHref(data.verifyPage + 1)}>{ja.verification.logNext}</a>{/if}
-			</nav>
-		{/if}
-	</section>
+			{#if data.verifyPage > 1 || data.verifyLogsHasNext}
+				<nav class="pages" aria-label={ja.verification.logHeading}>
+					{#if data.verifyPage > 1}<a href={verifyHref(data.verifyPage - 1)}>{ja.verification.logPrev}</a>{/if}
+					{#if data.verifyLogsHasNext}<a href={verifyHref(data.verifyPage + 1)}>{ja.verification.logNext}</a>{/if}
+				</nav>
+			{/if}
+		</section>
+	{/if}
 
 	<!-- 議員の反応の記録（Issue #150）。課題が非表示なら題名を出さない -->
-	<section aria-labelledby="hirotta-log-heading">
-		<h2 id="hirotta-log-heading">{ja.hirotta.logHeading}</h2>
-		{#if data.hirottaLogs.length === 0}
-			<p>{ja.hirotta.logEmpty}</p>
-		{:else}
+	{#if data.hirottaLogs.length}
+		<section aria-labelledby="hirotta-log-heading">
+			<h2 id="hirotta-log-heading">{ja.hirotta.logHeading}</h2>
 			<ul class="verify-log">
 				{#each data.hirottaLogs as row (row.id)}
 					<li>{ja.hirotta.logActions[`${row.kind}:${row.action}`]}・{row.name}・{#if row.title !== null}<a href="/kadai/{row.issueId}">{row.title}</a>{:else}{ja.hirotta.hiddenTitle}{/if}・{jaDate(row.date)}</li>
 				{/each}
 			</ul>
-		{/if}
-		{#if data.hirottaPage > 1 || data.hirottaLogsHasNext}
-			<nav class="pages" aria-label={ja.hirotta.logHeading}>
-				{#if data.hirottaPage > 1}<a href={hirottaHref(data.hirottaPage - 1)}>{ja.hirotta.logPrev}</a>{/if}
-				{#if data.hirottaLogsHasNext}<a href={hirottaHref(data.hirottaPage + 1)}>{ja.hirotta.logNext}</a>{/if}
-			</nav>
-		{/if}
-	</section>
+			{#if data.hirottaPage > 1 || data.hirottaLogsHasNext}
+				<nav class="pages" aria-label={ja.hirotta.logHeading}>
+					{#if data.hirottaPage > 1}<a href={hirottaHref(data.hirottaPage - 1)}>{ja.hirotta.logPrev}</a>{/if}
+					{#if data.hirottaLogsHasNext}<a href={hirottaHref(data.hirottaPage + 1)}>{ja.hirotta.logNext}</a>{/if}
+				</nav>
+			{/if}
+		</section>
+	{/if}
 
 	<!-- 答弁イベントへの対応（Issue #181）。通報した人や書いた人の名前は出さない -->
-	<section aria-labelledby="toben-log-heading">
-		<h2 id="toben-log-heading">{ja.toben.questions.logHeading}</h2>
-		{#if data.tobenLogs.length === 0}
-			<p>{ja.unei.empty}</p>
-		{:else}
+	{#if data.tobenLogs.length}
+		<section aria-labelledby="toben-log-heading">
+			<h2 id="toben-log-heading">{ja.toben.questions.logHeading}</h2>
 			<table>
 				<thead>
 					<tr>
@@ -284,14 +284,22 @@
 					{/each}
 				</tbody>
 			</table>
-		{/if}
-		{#if data.tobenPage > 1 || data.tobenLogsHasNext}
-			<nav class="pages" aria-label={ja.toben.questions.logPages}>
-				{#if data.tobenPage > 1}<a href={tobenHref(data.tobenPage - 1)}>{ja.unei.prevPage}</a>{/if}
-				{#if data.tobenLogsHasNext}<a href={tobenHref(data.tobenPage + 1)}>{ja.unei.nextPage}</a>{/if}
-			</nav>
-		{/if}
-	</section>
+			{#if data.tobenPage > 1 || data.tobenLogsHasNext}
+				<nav class="pages" aria-label={ja.toben.questions.logPages}>
+					{#if data.tobenPage > 1}<a href={tobenHref(data.tobenPage - 1)}>{ja.unei.prevPage}</a>{/if}
+					{#if data.tobenLogsHasNext}<a href={tobenHref(data.tobenPage + 1)}>{ja.unei.nextPage}</a>{/if}
+				</nav>
+			{/if}
+		</section>
+	{/if}
+
+	{#if none.length}
+		<section aria-labelledby="none-heading">
+			<h2 id="none-heading">{ja.unei.noneHeading}</h2>
+			<p>{ja.unei.none(none)}</p>
+			{#if data.reviews.length === 0}<p class="sub"><strong>{ja.review.logHeading}</strong>：{ja.review.logCriteria}</p>{/if}
+		</section>
+	{/if}
 </main>
 
 <style>
@@ -328,6 +336,15 @@
 		border-bottom: 1px solid var(--color-divider);
 		padding: 0.5rem;
 		vertical-align: top;
+	}
+
+	.sub {
+		color: var(--color-text-sub);
+		font-size: var(--font-size-sub);
+	}
+
+	.sub strong {
+		color: var(--color-text);
 	}
 
 	.note {

@@ -49,7 +49,6 @@
 			<ArticlePager base={lawHref} prev={data.prev} next={data.next} />
 		</div>
 		<aside>
-			<ArticleUrl url={data.shareUrl} />
 			<ul class="links">
 				<li><a href="{lawHref}#jo-{data.article.num}">{ja.lawArticle.wholeLaw}</a></li>
 				<!-- IF世界があるのは遊べる法律だけ -->
@@ -89,6 +88,8 @@
 					<p class="empty">{ja.lawArticle.backlinks.empty}</p>
 				{/if}
 			</section>
+			<!-- スマホはいちばん下、PC は右の欄のいちばん上（Issue #368） -->
+			<div class="url"><ArticleUrl url={data.shareUrl} /></div>
 		</aside>
 	</div>
 </main>
@@ -144,14 +145,19 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* スマホは、前後の条のすぐ下に1行で並べる */
 	.links {
-		margin: 1rem 0 0;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0 1rem;
+		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
-	.links li {
-		margin: 0 0 0.75rem;
+	.url {
+		margin-top: 1.5rem;
 	}
 
 	.links a {
@@ -223,6 +229,25 @@
 			grid-template-columns: minmax(0, 1fr) 20rem;
 			gap: 2.5rem;
 			align-items: start;
+		}
+
+		aside {
+			display: flex;
+			flex-direction: column;
+		}
+
+		.url {
+			order: -1;
+			margin: 0;
+		}
+
+		.links {
+			display: block;
+			margin-top: 1rem;
+		}
+
+		.links li {
+			margin: 0 0 0.75rem;
 		}
 
 		.caption {

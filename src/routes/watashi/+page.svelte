@@ -1,6 +1,7 @@
 <script lang="ts">
 	// わたしの記録：議員としてのキャラクターシート（Issue #171。SpRecord・PcRecord）。
-	// スマホは1列（カード → 法案 → 修正案 → 立候補 → リンク）、PC は左にカードとリンク、右に法案・修正案・立候補
+	// スマホは1列（カード → 法案 → 修正案 → 立候補 → ログイン方法 → ログアウト）、PC は左にカード・ログイン方法・ログアウト、右に法案・修正案・立候補。
+	// 中身のない法案・修正案の節は、1行にまとめる（Issue #368）
 	import { hiddenBillMessage, ja } from '#lib/copy/ja.ts';
 	import LoginMethods from '#lib/components/LoginMethods.svelte';
 	import LoginResult from '#lib/components/LoginResult.svelte';
@@ -12,6 +13,7 @@
 	const steps = ja.watashi.candidacy.steps;
 	const stepText = (key: 'registered' | 'post' | 'consecutive' | 'period') =>
 		c.launch && (key === 'post' || key === 'period') ? ja.watashi.candidacy.launch[key] : key === 'period' ? steps.period(c.session) : key === 'registered' && data.launch ? steps.launchRegistered : steps[key];
+	const none = $derived([...(data.bills.rows.length ? [] : [ja.watashi.bills.heading]), ...(data.amendments.rows.length ? [] : [ja.watashi.amendments.heading])]);
 	const canStand = $derived(!c.staff && c.steps.every((s) => s.done));
 </script>
 
@@ -54,9 +56,9 @@
 	</section>
 
 	<div class="records">
-		<section aria-labelledby="watashi-bills">
-			<h2 id="watashi-bills">{ja.watashi.bills.heading}</h2>
-			{#if data.bills.rows.length}
+		{#if data.bills.rows.length}
+			<section aria-labelledby="watashi-bills">
+				<h2 id="watashi-bills">{ja.watashi.bills.heading}</h2>
 				<!-- スマホは CSS で display を変えるので、表として読めるように role を明示する（冗長ではない） -->
 				<!-- svelte-ignore a11y_no_redundant_roles -->
 				<table role="table">
@@ -86,14 +88,12 @@
 					</tbody>
 				</table>
 				{#if data.bills.more}<p class="sub">{ja.watashi.bills.more(data.bills.rows.length)}</p>{/if}
-			{:else}
-				<p class="empty">{ja.watashi.bills.empty}</p>
-			{/if}
-		</section>
+			</section>
+		{/if}
 
-		<section aria-labelledby="watashi-amendments">
-			<h2 id="watashi-amendments">{ja.watashi.amendments.heading}</h2>
-			{#if data.amendments.rows.length}
+		{#if data.amendments.rows.length}
+			<section aria-labelledby="watashi-amendments">
+				<h2 id="watashi-amendments">{ja.watashi.amendments.heading}</h2>
 				<ul class="amendments">
 					{#each data.amendments.rows as a (a.id)}
 						<li>
@@ -103,10 +103,10 @@
 					{/each}
 				</ul>
 				{#if data.amendments.more}<p class="sub">{ja.watashi.amendments.more(data.amendments.rows.length)}</p>{/if}
-			{:else}
-				<p class="empty">{ja.watashi.amendments.empty}</p>
-			{/if}
-		</section>
+			</section>
+		{/if}
+
+		{#if none.length}<p class="empty">{ja.watashi.none(none)}</p>{/if}
 
 		<section aria-labelledby="watashi-candidacy">
 			<h2 id="watashi-candidacy">{ja.watashi.candidacy.heading}</h2>
@@ -136,14 +136,9 @@
 		<LoginMethods login={data.login} suspended={data.suspension !== null} />
 	</section>
 
-	<nav class="links" aria-label={ja.watashi.heading}>
-		<a href="/tsuchi" data-sveltekit-preload-data="off">{ja.notifications.entry(data.unread)}</a>
-		<!-- スマホの下のタブに「データ」がないので、ここから行く（Issue #154） -->
-		<a href="/toukei">{ja.menu.tabs.toukei}</a>
-		<form method="post" action="/logout">
-			<button>{ja.watashi.logout}</button>
-		</form>
-	</nav>
+	<form class="logout" method="post" action="/logout">
+		<button>{ja.watashi.logout}</button>
+	</form>
 </main>
 
 <style>
@@ -155,7 +150,7 @@
 	main {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas: 'title' 'card' 'records' 'login' 'links';
+		grid-template-areas: 'title' 'card' 'records' 'login' 'logout';
 		row-gap: 1.5rem;
 		padding-top: 1rem;
 		padding-bottom: 2rem;
@@ -338,28 +333,15 @@
 	}
 
 	.empty {
-		margin: 0.75rem 0 0;
+		margin: 0;
 	}
 
 	.login {
 		grid-area: login;
 	}
 
-	.links {
-		grid-area: links;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 1.5rem;
-		align-items: center;
-	}
-
-	.links a {
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--tap-min);
-	}
-
-	.links form {
+	.logout {
+		grid-area: logout;
 		margin: 0;
 	}
 
@@ -376,17 +358,11 @@
 	@media (min-width: 64rem) {
 		main {
 			grid-template-columns: 22rem minmax(0, 1fr);
-			grid-template-areas: 'title title' 'card records' 'login records' 'links records';
+			grid-template-areas: 'title title' 'card records' 'login records' 'logout records';
 			/* 右が長いとき、余りは最後の行だけに入れる */
 			grid-template-rows: auto auto auto 1fr;
 			column-gap: 2rem;
 			padding-top: 1.5rem;
-		}
-
-		.links {
-			flex-direction: column;
-			align-items: flex-start;
-			align-self: start;
 		}
 
 		table {

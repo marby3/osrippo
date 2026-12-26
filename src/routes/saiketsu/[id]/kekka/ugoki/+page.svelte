@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 会期中の考えの動き（Issue #87）。週ごとの横の帯（動かない図）と、同じ値の表。図は色だけに頼らず各部分に文字を付け、読み上げは表に任せる
+	// 会期中の考えの動き（Issue #87）。週ごとの横の帯（動かない図）。色だけに頼らず各部分に文字を付け、読み上げもその文字を読む。同じ値の表は「表で見る」にたたむ（Issue #368）
 	import Crumbs from '#lib/components/Crumbs.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import type { PageProps } from './$types';
@@ -34,27 +34,28 @@
 			<h2 id="motion-heading">{m.heading}</h2>
 			<p class="lead">{m.lead}</p>
 			{#if data.motion}
-				<div class="chart" data-motion-chart aria-hidden="true">
+				<ul class="chart" data-motion-chart aria-labelledby="motion-heading">
 					{#each data.motion as row (row.week)}
-						<div class="week">
+						<li class="week">
 							<span class="label">{m.week(row.week)}</span>
 							<!-- 部分の文字は帯の下に並べる（狭い部分でも切れないように）。印は帯の部分と同じ塗り -->
 							<div data-motion-week>
-								<div class="bar">
+								<div class="bar" aria-hidden="true">
 									{#each STANCES as stance (stance)}
 										{#if row[stance]}<span class={stance} style:flex-grow={row[stance]}></span>{/if}
 									{/each}
 								</div>
 								<p class="parts">
 									{#each STANCES as stance (stance)}
-										{#if row[stance]}<span class="part"><span class="mark {stance}"></span>{m.part(m.stances[stance], row[stance])}</span>{/if}
+										{#if row[stance]}<span class="part"><span class="mark {stance}" aria-hidden="true"></span>{m.part(m.stances[stance], row[stance])}</span>{/if}
 									{/each}
 								</p>
 							</div>
-						</div>
+						</li>
 					{/each}
-				</div>
-				<div class="scroll">
+				</ul>
+				<details>
+					<summary>{m.openTable}</summary>
 					<table>
 						<thead>
 							<tr>
@@ -71,7 +72,7 @@
 							{/each}
 						</tbody>
 					</table>
-				</div>
+				</details>
 			{:else}
 				<p>{m.none}</p>
 			{/if}
@@ -112,6 +113,8 @@
 		display: grid;
 		gap: 0.75rem;
 		margin: 1rem 0;
+		padding: 0;
+		list-style: none;
 	}
 
 	.week {
@@ -178,8 +181,15 @@
 		border: 1px solid var(--color-text);
 	}
 
-	.scroll {
+	details {
 		overflow-x: auto;
+	}
+
+	summary {
+		padding: 0.5rem 0;
+		min-height: var(--tap-min);
+		color: var(--color-link);
+		cursor: pointer;
 	}
 
 	table {
