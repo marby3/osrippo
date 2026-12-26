@@ -171,7 +171,7 @@ test('基準2：「起草した法案」に、提出者か共同提出者の法�
 	await expect(row(co.page, draftTitle)).toHaveCount(0);
 	// 起草していない人には、ほかの人の法案は出ない
 	await other.page.goto('/watashi');
-	await expect(drafted(other.page).getByText('起草した法案はまだありません')).toBeVisible();
+	await expect(drafted(other.page)).toHaveCount(0);
 
 	// 3週目は質疑中
 	await a.setNow(at(s.month, 15));
@@ -213,7 +213,7 @@ test('基準3：「採用された修正案」に、取り込まれたか可決�
 	await amend('0:3', `取り込まれない修正案 ${s.label}`);
 
 	await g.page.goto('/watashi');
-	await expect(adopted(g.page).getByText('採用された修正案はまだありません')).toBeVisible();
+	await expect(adopted(g.page)).toHaveCount(0);
 
 	const res = await billRequest(a.page, `${path}/shusei?/accept`, {
 		amendment: taken,
@@ -229,7 +229,8 @@ test('基準3：「採用された修正案」に、取り込まれたか可決�
 	await expect(items).toContainText('取り込まれました');
 	// 修正案を出していない提出者には出ない
 	await a.page.goto('/watashi');
-	await expect(adopted(a.page).getByText('採用された修正案はまだありません')).toBeVisible();
+	await expect(adopted(a.page)).toHaveCount(0);
+	await expect(a.page.getByText('採用された修正案は、まだありません', { exact: true })).toBeVisible();
 });
 
 test('基準5：賛否の傾向、自分の票、立場は出さない。本人にしか見えない', async ({ browser }, info) => {
@@ -301,8 +302,6 @@ test('Issue #289 基準1：停止中は、停止の知らせがいちばん上�
 		await u.page.goto('/watashi');
 		const notice = u.page.getByRole('region', { name: 'アカウントの停止' });
 		await expect(notice).toBeVisible();
-		// 停止の通知があるので、未読の数も出ている
-		await expect(u.page.getByRole('main').getByRole('link', { name: /^通知（未読 [1-9]\d*件）$/ })).toBeVisible();
 		await expectNoOverlap(u.page, `停止 ${note.length}`);
 		// 停止の知らせは、本人の枠より上
 		const [top, mine] = [await notice.boundingBox(), await card(u.page).boundingBox()];
@@ -313,4 +312,20 @@ test('Issue #289 基準1：停止中は、停止の知らせがいちばん上�
 		await expect(card(u.page)).toBeVisible();
 		await expectNoOverlap(u.page, state);
 	}
+});
+
+test('#368 基準6：中身のない節は1行にまとまり、一番下はログアウトだけ', async ({ browser }, info) => {
+	const s = setup(browser, info.project.name, 7);
+	const u = await s.person(at(s.month, 5));
+	await u.page.goto('/watashi');
+	const main = u.page.getByRole('main');
+	await expect(main.getByText('起草した法案・採用された修正案は、まだありません', { exact: true })).toBeVisible();
+	await expect(main.getByRole('heading', { name: /起草した法案|採用された修正案/ })).toHaveCount(0);
+	for (const name of [/^通知/, 'データ']) await expect(main.getByRole('link', { name })).toHaveCount(0);
+	// ログアウトより下には、リンクもボタンもない（スマホは縦の1列。PC は左の列の一番下）
+	const logout = main.getByRole('button', { name: 'ログアウト' });
+	await expect(main.locator('a, button').last()).toHaveText('ログアウト');
+	const [box, card] = [(await logout.boundingBox())!, (await main.locator('[data-profile]').boundingBox())!];
+	expect(box.y).toBeGreaterThan(card.y + card.height);
+	expect(Math.abs(box.x - card.x)).toBeLessThanOrEqual(1);
 });

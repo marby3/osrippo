@@ -162,7 +162,7 @@ const page = (key: string) => `/toukei?kaiki=${key}`;
 const region = (u: Page, name: string | RegExp) => u.getByRole('region', { name });
 const dataOf = async (u: Page, path: string) => (await u.request.get(path.replace('/toukei', '/toukei/__data.json'))).text();
 
-test('基準1：PC はヘッダーの「データ」、スマホは下のタブを5つのまま、わたしの記録・採決の一覧・ホームから行ける。ログインなしで見られる', async ({ browser }, info) => {
+test('基準1：PC はヘッダーの「データ」、スマホは下のタブを5つのまま、採決の一覧・ホームから行ける。ログインなしで見られる', async ({ browser }, info) => {
 	const w = info.project.name as Width;
 	const anon = await browser.newContext({ baseURL: ORIGIN });
 	contexts.push(anon);
@@ -190,13 +190,8 @@ test('基準1：PC はヘッダーの「データ」、スマホは下のタブ�
 		await p.getByRole('link', { name: 'データを見る' }).click();
 		await expect(p).toHaveURL(/\/toukei$/);
 	}
-	// わたしの記録から
-	// 名前を渡すとログインした人になる
+	// 採決の一覧からも（名前を渡すとログインした人になる）
 	const u = await user(browser, `10.157.200.${stamp() % 250}`, LATER, `me-${w}-${stamp()}`);
-	await u.page.goto('/watashi');
-	await u.page.getByRole('main').getByRole('link', { name: 'データ', exact: true }).click();
-	await expect(u.page).toHaveURL(/\/toukei$/);
-	// 採決の一覧からも
 	await u.page.goto('/saiketsu');
 	await u.page.getByRole('link', { name: 'データを見る' }).click();
 	await expect(u.page).toHaveURL(/\/toukei$/);
@@ -234,18 +229,18 @@ test('基準3：会期の法案ごとに題名・可否・数えた票と結果�
 	await v.page.goto(page(m.month));
 	const results = region(v.page, /法案の結果/);
 	const rowA = results.getByRole('row').filter({ hasText: m.a.title });
-	await expect(rowA.getByRole('cell')).toHaveText([m.a.title, '否決', '8', '12', '0']);
+	await expect(rowA.getByRole('cell')).toHaveText([m.a.title, '否決', '8', '12', '0', '20%']);
 	await expect(rowA.getByRole('link', { name: m.a.title })).toHaveAttribute('href', `/saiketsu/${m.a.id}/kekka`);
-	await expect(results.getByRole('row').filter({ hasText: m.b.title }).getByRole('cell')).toHaveText([m.b.title, '否決', '0', '20', '0']);
+	await expect(results.getByRole('row').filter({ hasText: m.b.title }).getByRole('cell')).toHaveText([m.b.title, '否決', '0', '20', '0', '出しません']);
 
 	const l = await lapsed(browser, w);
 	await v.page.goto(page(l.month));
-	await expect(region(v.page, /法案の結果/).getByRole('row').filter({ hasText: l.d.title }).getByRole('cell')).toHaveText([l.d.title, '廃案', '3', '0', '0']);
+	await expect(region(v.page, /法案の結果/).getByRole('row').filter({ hasText: l.d.title }).getByRole('cell')).toHaveText([l.d.title, '廃案', '3', '0', '0', '出しません']);
 
 	const h = await held(browser, w);
 	await v.page.goto(page(h.month));
 	const rowF = region(v.page, /法案の結果/).getByRole('row').filter({ hasText: h.f.title });
-	await expect(rowF).toContainText('結果を確認しています');
+	await expect(rowF.getByRole('cell')).toHaveText([h.f.title, '結果を確認しています', '出しません']);
 	await expect(rowF).not.toContainText(/可決|否決|廃案/);
 	expect(await dataOf(v.page, page(h.month))).not.toMatch(/"(yes|no|abstain|passed|rejected|lapsed)"/);
 	// 運営が無効にすると廃案（結果の行の可否は可決のまま残っている）
@@ -253,26 +248,40 @@ test('基準3：会期の法案ごとに題名・可否・数えた票と結果�
 	const voided = await billRequest(op, '/kanri?/voidReview', { bill: h.f.id, session: h.month, note: `同じ回線の票 ${h.f.title}` });
 	expect(voided.status(), await voided.text()).toBe(200);
 	await v.page.goto(page(h.month));
-	await expect(region(v.page, /法案の結果/).getByRole('row').filter({ hasText: h.f.title }).getByRole('cell')).toHaveText([h.f.title, '廃案', '10', '0', '0']);
+	await expect(region(v.page, /法案の結果/).getByRole('row').filter({ hasText: h.f.title }).getByRole('cell')).toHaveText([h.f.title, '廃案', '10', '0', '0', '出しません']);
 });
 
-test('基準4：立場を超えた支持が多い法案。両方のグループが10人以上の法案だけを、割合（5%刻み）で出す。人数はページのデータにも出さない', async ({ browser }, info) => {
+test('基準4・#368 基準1：法案の結果と「立場を超えた支持」が1つの表で、同じ法案は1回だけ。割合は両方のグループが10人以上の法案だけで、ほかは「出しません」。人数はページのデータにも出さない', async ({ browser }, info) => {
 	const w = info.project.name as Width;
 	const m = await main(browser, w);
 	const v = await viewer(browser);
 	await v.page.goto(page(m.month));
-	const s = region(v.page, '立場を超えた支持が多い法案');
-	await expect(s.getByRole('listitem').filter({ hasText: m.a.title })).toContainText('立場を超えた支持 20%');
-	await expect(s.getByRole('link', { name: m.a.title })).toHaveAttribute('href', `/saiketsu/${m.a.id}/kekka`);
-	// 反対寄りが9人の法案は入らない
-	await expect(s).not.toContainText(m.b.title);
+	await expect(v.page.getByRole('heading', { name: '立場を超えた支持が多い法案' })).toHaveCount(0);
+	const s = region(v.page, /法案の結果/);
+	// 並びは法案の番号の順。同じ法案は1回だけ
+	await expect(s.getByRole('link', { name: /^支持の法案/ })).toHaveText([m.a.title, m.b.title]);
+	const cells = s.getByRole('row').filter({ hasText: m.a.title }).getByRole('cell');
+	await expect(cells.last()).toHaveText('20%');
+	// 反対寄りが9人の法案は、割合を出さない
+	await expect(s.getByRole('row').filter({ hasText: m.b.title }).getByRole('cell').last()).toHaveText('出しません');
+	await expect(s).toContainText('人数が少なく、だれかの票が分かるおそれのある法案には出しません。');
 	const data = await dataOf(v.page, page(m.month));
 	expect(data).not.toMatch(/"(for|against|undecided)"/);
 
-	// 入る法案がない会期
-	const l = await lapsed(browser, w);
-	await v.page.goto(page(l.month));
-	await expect(region(v.page, '立場を超えた支持が多い法案')).toContainText('人数が足りる法案がまだありません');
+	const box = async (n: number) => (await cells.nth(n).boundingBox())!;
+	if (w === 'pc') {
+		// 幅は 52rem までで、見出しと同じ左の端から
+		const table = (await s.getByRole('table').boundingBox())!;
+		const heading = (await s.getByRole('heading').boundingBox())!;
+		expect(table.width).toBeLessThanOrEqual(52 * 16);
+		expect(Math.abs(table.x - heading.x)).toBeLessThanOrEqual(1);
+	} else {
+		// 名前の下に結果と票が1行、その下に割合
+		const [title, outcome, yes, , abstain, ratio] = [await box(0), await box(1), await box(2), null, await box(4), await box(5)];
+		expect(outcome.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
+		for (const c of [yes, abstain]) expect(Math.abs(c.y - outcome.y)).toBeLessThanOrEqual(4);
+		expect(ratio.y).toBeGreaterThan(outcome.y + outcome.height / 2);
+	}
 });
 
 test('基準5：「考えが変わった」を10人以上が付けた質疑を出す。9人の質疑は出さない。付いた数はページのデータにも出さない', async ({ browser }, info) => {

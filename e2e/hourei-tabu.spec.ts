@@ -104,6 +104,7 @@ test('#310 基準4：IF法律の印、紫のタブ、断りとリンクが残る
 	await page.goto(PAGES.real);
 	await expect(tab(page, 'if')).toHaveCSS('color', await purple());
 	await expect(main.getByText('架空の法令')).toHaveCount(0);
+	await main.getByText('このページについて').click();
 	await expect(main.getByText('このページに載せているのは本則です。附則は、別のページで読めます。')).toBeVisible();
 	await expect(main.getByRole('link', { name: '全文をe-Gov法令検索で読む' })).toBeVisible();
 	await expect(main.getByRole('link', { name: '法令や課題を探す' })).toBeVisible();
@@ -118,4 +119,16 @@ test('#310 基準5：読める法律のページには、行き先のないタ�
 	await page.goto('/hourei/129AC0000000089');
 	await expect(h1(page)).toBeVisible();
 	await expect(tabs(page)).toHaveCount(0);
+});
+
+test('#368 基準4：タブの下の注意書きは、閉じた「このページについて」の1行。押すと、本則だけの断り、e-Gov と附則へのリンクが出る', async ({ page }) => {
+	await page.goto(PAGES.real);
+	const main = page.getByRole('main');
+	const about = main.getByRole('group').filter({ hasText: 'このページについて' });
+	await expect(about).toHaveCount(1);
+	expect((await about.boundingBox())!.height).toBeLessThanOrEqual(48);
+	const notes = [main.getByText(/このページに載せているのは本則です/), main.getByRole('link', { name: '全文をe-Gov法令検索で読む' }), main.getByRole('link', { name: /^附則を読む/ }), main.getByText(/読み上げで一部の条が抜けることがあります/)];
+	for (const note of notes) await expect(note).toBeHidden();
+	await about.getByText('このページについて').click();
+	for (const note of notes) await expect(note).toBeVisible();
 });
