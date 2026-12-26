@@ -69,7 +69,7 @@ test('基準4：表示できる課題が1件もなければ、欄を出さない
 	await context.close();
 });
 
-test('基準5：スマホは割り当てのカードの下・探す欄の上、PC は左の列の今の会期の下・探す欄の上で、見出しの行の右に「課題をもっと見る」', async ({ browser }, info) => {
+test('基準5：スマホは割り当てのカードの下、PC は左の列の今の会期の下で、見出しの行の右に「課題をもっと見る」', async ({ browser }, info) => {
 	const w = info.project.name;
 	await fourIssues(browser, w, 5);
 	const u = await newUser(browser, { name: `chumoku5b${w}${Date.now() % 1e7}`, ip: `10.130.5.${w === 'sp' ? 3 : 4}`, days: 8 });
@@ -81,8 +81,6 @@ test('基準5：スマホは割り当てのカードの下・探す欄の上、P
 	const s = await box(section(u.page).boundingBox());
 	const session = await box(u.page.getByRole('region', { name: /^いまは/ }).boundingBox());
 	const assignment = await box(u.page.getByRole('region', { name: /^あなたの割り当て法案/ }).boundingBox());
-	const search = await box(u.page.locator('main form[action="/kensaku"]').boundingBox());
-	expect(s.y + s.height).toBeLessThanOrEqual(search.y);
 	if (w === 'sp') {
 		expect(s.y).toBeGreaterThanOrEqual(assignment.y + assignment.height);
 	} else {

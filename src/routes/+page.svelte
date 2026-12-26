@@ -1,7 +1,6 @@
 <script lang="ts">
 	import LegislatorNote from '#lib/components/LegislatorNote.svelte';
 	import PeriodGuide from '#lib/components/PeriodGuide.svelte';
-	import SearchBox from '#lib/components/SearchBox.svelte';
 	import LawText from '#lib/components/LawText.svelte';
 	import VoteStanding from '#lib/components/VoteStanding.svelte';
 	import { ja } from '#lib/copy/ja.ts';
@@ -118,13 +117,8 @@
 		</section>
 	{/if}
 
-	<!-- 全文検索の入口（設計書 docs/spec/38.md 決めたこと7）。課題の一覧と同じ形（Issue #120） -->
-	<div class="search"><SearchBox id="top-search" label={ja.search.entry} action="/kensaku" /></div>
-
-	<!-- スマホは探す欄の下（SpHome）。見た目の順と読み上げの順をそろえるため、PC とスマホで別の場所に置き、片方は出さない -->
+	<!-- スマホは注目の課題の下（SpHome）。見た目の順と読み上げの順をそろえるため、PC とスマホで別の場所に置き、片方は出さない -->
 	{#if t}<div class="sp">{@render today(t, 'sp')}</div>{/if}
-	<!-- 統計ページへ。スマホの下のタブに「データ」がないので、ログインしていない人もここから行ける（Issue #154） -->
-	<p class="sp data-link"><a href="/toukei">{ja.toukei.dataLink}</a></p>
 </main>
 
 <style>
@@ -209,9 +203,6 @@
 		margin-top: 0.5rem;
 		font-size: var(--font-size-sub);
 		font-weight: bold;
-	}
-	.search {
-		max-width: 50rem;
 	}
 
 	.assignment {
@@ -320,13 +311,13 @@
 		display: none;
 	}
 	@media (min-width: 64rem) {
-		/* PcHome：左に今の会期と探す欄、右の列にカード */
+		/* PcHome：左に今の会期と注目の課題、右の列にカード */
 		.home {
 			display: grid;
 			grid-template-columns: minmax(0, 1fr) 20rem;
-			/* 右の列が高くなった分は4段目（空き）が受け持ち、左の列（今の会期・注目の課題・探す欄）は詰めたままにする。
+			/* 右の列が高くなった分は3段目（空き）が受け持ち、左の列（今の会期・注目の課題）は詰めたままにする。
 			   読み上げの順は、スマホの見た目の順（今の会期 → 割り当て → 注目の課題）に合わせ、PC では右の列のカードが注目の課題より先になる */
-			grid-template-rows: auto auto auto 1fr;
+			grid-template-rows: auto auto 1fr;
 			column-gap: 2.5rem;
 			align-content: start;
 			align-items: start;
@@ -334,7 +325,7 @@
 		.home > :not(.side, h1) {
 			grid-column: 1;
 		}
-		/* 左の列は今の会期・注目の課題・探す欄の3段と空きの段。ホームに段を足したら rows も合わせる */
+		/* 左の列は今の会期・注目の課題の2段と空きの段。ホームに段を足したら rows も合わせる */
 		.side {
 			display: grid;
 			gap: 1.5rem;

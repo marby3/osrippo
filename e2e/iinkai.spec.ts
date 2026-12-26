@@ -172,7 +172,7 @@ test('基準8：委員会のページに委員長と理事、選挙、解任動�
 	await expect(candidate.page).toHaveURL(/\/kanri$/);
 	await expect(candidate.page.getByRole('heading', { level: 1, name: '運営の画面' })).toBeVisible();
 	// ヘッダーからも行ける（通知の1ページ目でも）。ほかの人と、代行できない理事には出ない（Issue #289）
-	const menuLink = (page: Page) => page.getByRole('banner').getByRole('link', { name: /^運営の画面/ });
+	const menuLink = (page: Page) => page.getByRole('banner').getByRole('link', { name: /^運営の画面/, includeHidden: true });
 	for (const url of ['/', '/tsuchi', '/kadai']) {
 		await candidate.page.goto(url);
 		await expect(menuLink(candidate.page), url).toHaveAttribute('href', '/kanri');
@@ -221,8 +221,8 @@ test('基準8：委員会のページに委員長と理事、選挙、解任動�
 	await candidate.page.goto('/iinkai');
 	await expect(button(candidate.page, '解任に署名する')).toHaveCount(0);
 
-	// 入口：採決の一覧から委員会のページへ
-	await v2.page.goto('/saiketsu');
+	// 入口：メニューの画面から委員会のページへ（Issue #364）
+	await v2.page.goto('/menu');
 	await v2.page.getByRole('link', { name: '委員会', exact: true }).click();
 	await expect(v2.page).toHaveURL(/\/iinkai$/);
 });

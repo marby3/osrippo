@@ -118,7 +118,7 @@ test('基準4：割り当てが0本のときは、本数を出さずに「今回
 	await expect(c.getByRole('link', { name: '採決の一覧へ', exact: true })).toHaveAttribute('href', '/saiketsu');
 });
 
-test('基準5：スマホは今の会期と探す欄のあいだ、PC は右の列。枠線で囲み、ボタンは押しやすい大きさ', async ({ browser }, info) => {
+test('基準5：スマホは今の会期の下、PC は右の列。枠線で囲み、ボタンは押しやすい大きさ', async ({ browser }, info) => {
 	test.setTimeout(180_000);
 	const w = info.project.name;
 	const { person } = await proposedBill(browser, w, 4);
@@ -128,10 +128,8 @@ test('基準5：スマホは今の会期と探す欄のあいだ、PC は右の�
 	const c = card(u.page);
 	const box = (await c.boundingBox())!;
 	const session = (await u.page.getByRole('region', { name: /^いまは/ }).boundingBox())!;
-	const search = (await u.page.locator('main form[action="/kensaku"]').boundingBox())!;
 	if (w === 'sp') {
 		expect(box.y).toBeGreaterThanOrEqual(session.y + session.height);
-		expect(box.y + box.height).toBeLessThanOrEqual(search.y);
 	} else {
 		// 今の会期の右に並び、上の端がそろう
 		expect(box.x).toBeGreaterThanOrEqual(session.x + session.width);
