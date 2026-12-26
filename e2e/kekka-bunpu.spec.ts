@@ -162,7 +162,7 @@ test('#231 基準9：10人の区分があっても、除いた区分の合計が
 	await expect(s.getByRole('table')).toHaveCount(0);
 	expect(await dataOf(v.page, kekkaOf(one.id))).not.toMatch(/undecided|"for"|against/);
 	await v.page.goto(ugokiOf(one.id));
-	await expect(section(v.page, '会期中の考えの動き').getByRole('table')).toBeVisible();
+	await expect(section(v.page, '会期中の考えの動き').locator('[data-motion-week]').first()).toBeVisible();
 });
 
 test('基準3：結果のページの「会期中の考えの動きを見る」から、1〜4週目の各週の終わりの立場の割合を5%刻みで出す。まだ選んでいない週は未定', async ({ browser }, info) => {
@@ -175,6 +175,7 @@ test('基準3：結果のページの「会期中の考えの動きを見る」�
 	await expect(v.page).toHaveURL(new RegExp(`${ugokiOf(big.id)}$`));
 	await expect(v.page.getByRole('heading', { level: 1, name: big.title })).toBeVisible();
 	const s = section(v.page, '会期中の考えの動き');
+	await s.getByText('表で見る').click();
 	// 列の並びは賛成寄り・未定・反対寄り。10日（2週目）に選んだので、1週目の終わりはまだ未定
 	expect(await cells(v.page, '会期中の考えの動き', '1週目')).toEqual(['0%', '100%', '0%']);
 	// 2週目からは賛成寄り10人・反対寄り2人（83.3% と 16.7% を5%刻みに）
@@ -243,7 +244,7 @@ test('基準5：分布と動きは結果が出てからだけ出す。締切の�
 	for (const bad of ['abc', '0', '99999999']) expect((await v.page.goto(ugokiOf(bad)))?.status(), bad).toBe(404);
 });
 
-test('基準6：図の各部分に立場と割合の文字を付け、同じ値の表も出す。2つの幅で見える', async ({ browser }, info) => {
+test('基準6・#368 基準3：図の各部分に立場と割合の文字を付け、読み上げでも読める。同じ値の表は、閉じた「表で見る」にたたむ。2つの幅で見える', async ({ browser }, info) => {
 	const w = info.project.name as Width;
 	const big = await shared(browser, w, 0, BIG);
 	const v = await anonymous(browser, w, at(next(big.month), 2));
@@ -261,8 +262,13 @@ test('基準6：図の各部分に立場と割合の文字を付け、同じ値�
 	const narrow = bars.nth(1).getByText('反対寄り 15%');
 	await expect(narrow).toBeVisible();
 	expect(await narrow.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-	// 図は読み上げず、表で読む
-	await expect(s.locator('[data-motion-chart]')).toHaveAttribute('aria-hidden', 'true');
+	// 図の週と割合は、読み上げの木にもある
+	await expect(s.getByRole('list', { name: '会期中の考えの動き' }).getByRole('listitem')).toHaveCount(4);
+	await expect(s.getByRole('listitem').filter({ hasText: '2週目' })).toContainText(/賛成寄り 85%\s*反対寄り 15%/);
+	// 表は閉じていて、押すと開く
+	await expect(s.getByRole('table')).toHaveCount(0);
+	await s.getByText('表で見る').click();
+	await expect(s.getByRole('table')).toBeVisible();
 	for (const name of ['賛成寄り', '未定', '反対寄り']) await expect(s.getByRole('columnheader', { name })).toBeVisible();
 	// 横にはみ出さない
 	const width = await v.page.evaluate(() => document.documentElement.scrollWidth);

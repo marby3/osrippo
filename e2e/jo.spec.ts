@@ -112,3 +112,27 @@ test('#251：まとめて削除された条は「第38条から第84条まで」
 	expect(decodeURIComponent(new URL(page.url()).pathname)).toBe(`/hourei/${MINPO}/38:84`);
 	await expect(page.getByRole('link', { name: /次の条.*第85条/ })).toHaveAttribute('href', `/hourei/${MINPO}/85`);
 });
+
+test('#368 基準5：スマホは、条文 → 前後の条 → リンク2つが1行 → 議論 → 「この条の URL」の順。PC は、右の欄に URL・リンク・議論の順のまま', async ({ page }, info) => {
+	await page.goto(ARTICLE);
+	const main = page.getByRole('main');
+	const top = async (l: ReturnType<typeof main.locator>) => (await l.boundingBox())!;
+	const text = await top(main.getByRole('article'));
+	const pager = await top(main.getByRole('navigation', { name: '前後の条' }));
+	const whole = await top(main.getByRole('link', { name: '法律全体を読む' }));
+	const toIf = await top(main.getByRole('link', { name: 'IF法律のこの条を見る' }));
+	const talks = await top(main.getByRole('region', { name: 'この条に触れている議論' }));
+	const url = await top(main.getByRole('textbox', { name: 'この条の URL' }));
+	expect(pager.y).toBeGreaterThanOrEqual(text.y + text.height);
+	if (info.project.name === 'sp') {
+		expect(whole.y).toBeGreaterThanOrEqual(pager.y + pager.height);
+		expect(toIf.y).toBe(whole.y);
+		expect(talks.y).toBeGreaterThanOrEqual(whole.y + whole.height);
+		expect(url.y).toBeGreaterThanOrEqual(talks.y + talks.height);
+	} else {
+		for (const b of [url, whole, toIf, talks]) expect(b.x).toBeGreaterThanOrEqual(text.x + text.width);
+		expect(whole.y).toBeGreaterThan(url.y);
+		expect(toIf.y).toBeGreaterThan(whole.y);
+		expect(talks.y).toBeGreaterThan(toIf.y);
+	}
+});

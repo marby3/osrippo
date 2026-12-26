@@ -321,7 +321,8 @@ test('#274 基準5・6：運営は、確かめてから招待コードを要ら�
 	expect((await send({ required: '1', confirm: '1' })).status()).toBe(409);
 	const log = guest.page.getByRole('region', { name: '招待コードの切り替え' });
 	await guest.page.goto('/unei');
-	await expect(log).toContainText('まだ記録はありません');
+	await expect(log).toHaveCount(0);
+	await expect(guest.page.getByRole('region', { name: 'まだ記録のないもの' })).toContainText('「招待コードの切り替え」');
 
 	try {
 		await switchTo('招待コードを要らなくする');

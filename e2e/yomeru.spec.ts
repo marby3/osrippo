@@ -16,6 +16,8 @@ const NOTE = 'このページに載せているのは本則です。附則は、
 test('#229：法令のページに、本則だけであることと、e-Gov の原文へのリンクが出る。IF世界は現実の法律への切り替えを案内する', async ({ page }) => {
 	for (const [path, id] of [[MINPO, '129AC0000000089'], ['/hourei/412AC0000000061', '412AC0000000061']]) {
 		await page.goto(path);
+		// 遊べる法律では、「このページについて」にたたんである（Issue #368）
+		if (path !== MINPO) await page.getByText('このページについて').click();
 		await expect(page.getByText(NOTE)).toBeVisible();
 		await expect(page.getByRole('link', { name: '全文をe-Gov法令検索で読む' })).toHaveAttribute('href', `https://laws.e-gov.go.jp/law/${id}`);
 	}
