@@ -1,4 +1,4 @@
-// Issue #69 関連法案と併合審査。関連の決まりと20件ごとの読み方は src/lib/db/relations.test.ts
+// Issue #69 関連法案と併合審査。関連の決まりと20件ごとの読み方は src/lib/server/relations.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
 

@@ -1,4 +1,4 @@
-// Issue #158：議員にできないこと（設計書 docs/spec/158.md）。今月の参加者の数え方と議員になる前の票は src/lib/db/legislators.test.ts
+// Issue #158：議員にできないこと（設計書 docs/spec/158.md）。今月の参加者の数え方と議員になる前の票は src/lib/server/legislators.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import {
 	ORIGIN,

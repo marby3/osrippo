@@ -1,4 +1,4 @@
-// Issue #73 結果の確認。判定と保留の中身は src/lib/domain/anomalies.test.ts と src/lib/db/reviews.test.ts。
+// Issue #73 結果の確認。判定と保留の中身は src/lib/domain/anomalies.test.ts と src/lib/server/reviews.test.ts。
 // 同じ回線の5票を除くと定足数に届かない形で保留させる
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, ifTarget, IF_LAW, issueWithSolutions, newUser, postIssue, proposeRequest } from './helpers';

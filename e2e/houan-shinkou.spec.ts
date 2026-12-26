@@ -1,4 +1,4 @@
-// Issue #50 法案の状態の進み方（設計書 docs/spec/50.md）。境界の時刻とタブの分け方は src/lib/domain/bills.test.ts と src/lib/db/bills-list.test.ts
+// Issue #50 法案の状態の進み方（設計書 docs/spec/50.md）。境界の時刻とタブの分け方は src/lib/domain/bills.test.ts と src/lib/server/bills-list.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
 

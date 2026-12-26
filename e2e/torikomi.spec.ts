@@ -1,4 +1,4 @@
-// Issue #95 基準3と信頼の境界：現実の改正の取り込みの一覧のページ。中身の判定は src/lib/db/import-real.test.ts。
+// Issue #95 基準3と信頼の境界：現実の改正の取り込みの一覧のページ。中身の判定は src/lib/server/import-real.test.ts。
 // データはテストのサーバーだけの /test-import で作る（委員会の外の法令なので、共有の3法に触らない）
 import { expect, test, type APIRequestContext } from '@playwright/test';
 

@@ -1,4 +1,4 @@
-// Issue #231 基準4：問い合わせの窓口（設計書 docs/spec/231-b.md の A〜H）。件名・本文・上限の数は src/lib/db/contact.test.ts。
+// Issue #231 基準4：問い合わせの窓口（設計書 docs/spec/231-b.md の A〜H）。件名・本文・上限の数は src/lib/server/contact.test.ts。
 // 送信は、手元の wrangler のまねの送り先に入る（外へは送らない）。x-test-mail: fail で、送れなかったときにする
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { loginAs, ORIGIN, stubTurnstile } from './helpers';

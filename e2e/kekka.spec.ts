@@ -1,4 +1,4 @@
-// Issue #71 会期の終わりの処理と結果のページ。処理の中身は src/lib/db/results.test.ts
+// Issue #71 会期の終わりの処理と結果のページ。処理の中身は src/lib/server/results.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, ifTarget, issueWithSolutions, newUser, postIssue, proposeRequest } from './helpers';
 

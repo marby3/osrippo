@@ -1,4 +1,4 @@
-// Issue #66 質疑・答弁・補足と自分の考え（設計書 docs/spec/66.md）。回数の上限の DB の側は src/lib/db/posts.test.ts
+// Issue #66 質疑・答弁・補足と自分の考え（設計書 docs/spec/66.md）。回数の上限の DB の側は src/lib/server/posts.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { accountAgeApplies, billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
 

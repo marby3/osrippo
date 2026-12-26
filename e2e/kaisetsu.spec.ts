@@ -1,4 +1,4 @@
-// Issue #152：専門家の解説。通報で見えなくなる条件（関わった人の通報を数えないなど）は src/lib/db/commentaries.test.ts
+// Issue #152：専門家の解説。通報で見えなくなる条件（関わった人の通報を数えないなど）は src/lib/server/commentaries.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { ORIGIN, billSupportRequest, createAmendBill, issueWithSolutions, loginAs, proposeRequest, stubTurnstile } from './helpers';
 

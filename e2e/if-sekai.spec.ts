@@ -1,4 +1,4 @@
-// Issue #72 IF世界の版と法令ページ。反映と衝突の中身は src/lib/db/if-world.test.ts。
+// Issue #72 IF世界の版と法令ページ。反映と衝突の中身は src/lib/server/if-world.test.ts。
 // IF世界はテストのあいだで共有するので、可決するテストは IF_LAW（ほかのテストが可決しない法令）の別々の条を使う
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, ifTarget, IF_LAW, issueWithSolutions, newUser, postIssue, proposeRequest, type IfTarget } from './helpers';

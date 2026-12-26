@@ -1,4 +1,4 @@
-// Issue #155 基準1：公開ミラーの書き出しの入口。会期の選び方と中身は src/lib/db/mirror.test.ts
+// Issue #155 基準1：公開ミラーの書き出しの入口。会期の選び方と中身は src/lib/server/mirror.test.ts
 import { expect, test } from '@playwright/test';
 import { newUser } from './helpers';
 

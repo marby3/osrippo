@@ -1,4 +1,4 @@
-// Issue #75 基準4と信頼の境界：廃案・否決の法案からの出し直しの画面。中身は src/lib/db/resubmit.test.ts
+// Issue #75 基準4と信頼の境界：廃案・否決の法案からの出し直しの画面。中身は src/lib/server/resubmit.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, ifTarget, issueWithSolutions, newUser, postIssue, proposeRequest } from './helpers';
 

@@ -1,4 +1,4 @@
-// Issue #77 基準8と信頼の境界：委員会のページ。選挙と解任の中身は src/lib/db/chairs.test.ts
+// Issue #77 基準8と信頼の境界：委員会のページ。選挙と解任の中身は src/lib/server/chairs.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { accountAgeApplies, billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, ORIGIN, postIssue, proposeRequest, reportRequest, staffRequest, supportRequest } from './helpers';
 

@@ -1,5 +1,5 @@
 // Issue #149：議員ダッシュボード（SpMember・PcMember。設計書 docs/spec/149.md）。
-// 割合の値と可決の一覧の範囲は src/lib/db/bridge.test.ts・src/lib/db/giin.test.ts で確かめる（10人ずつのグループや可決を画面で作るのは重い）
+// 割合の値と可決の一覧の範囲は src/lib/server/bridge.test.ts・src/lib/server/giin.test.ts で確かめる（10人ずつのグループや可決を画面で作るのは重い）
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { ORIGIN, billSupportRequest, createAmendBill, issueWithSolutions, loginAs, postIssue, proposeRequest, reactRequest, stubTurnstile, supportRequest } from './helpers';
 

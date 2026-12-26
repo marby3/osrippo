@@ -1,4 +1,4 @@
-// Issue #80 基準8と信頼の境界：質疑・答弁・補足の通報と非表示（設計書 docs/spec/80.md）。決まりの中身は src/lib/db/post-moderation.test.ts
+// Issue #80 基準8と信頼の境界：質疑・答弁・補足の通報と非表示（設計書 docs/spec/80.md）。決まりの中身は src/lib/server/post-moderation.test.ts
 // 前の会期のカードに通報が出ることは e2e/if-sekai.spec.ts の「前の会期の質疑は読むだけ」で確かめる
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, ORIGIN, proposeRequest } from './helpers';

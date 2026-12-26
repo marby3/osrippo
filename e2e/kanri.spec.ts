@@ -1,4 +1,4 @@
-// Issue #289 基準2〜4・6：運営の画面への道と、対応が要るもののまとめ。件数の数え方は src/lib/db/staff-work.test.ts、並びは src/routes/kanri/page.test.ts
+// Issue #289 基準2〜4・6：運営の画面への道と、対応が要るもののまとめ。件数の数え方は src/lib/server/staff-work.test.ts、並びは src/routes/kanri/page.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { expectNoOverlap, newUser, ORIGIN, postIssue, reportRequest } from './helpers';
 

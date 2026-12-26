@@ -1,4 +1,4 @@
-// Issue #297：「問題なし」の受け付けの確かめ（設計書 docs/spec/297.md）。書き方と同時の操作は src/lib/db/report-checks.test.ts
+// Issue #297：「問題なし」の受け付けの確かめ（設計書 docs/spec/297.md）。書き方と同時の操作は src/lib/server/report-checks.test.ts
 import { beforeEach, expect, test, vi } from 'vitest';
 import { SUSPENSION_SOURCES, type SuspensionSource } from '#lib/domain/suspensions.ts';
 import { d1Of } from '#lib/db/memory.ts';

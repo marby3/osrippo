@@ -1,4 +1,4 @@
-// Issue #67 評価のボタンと読んだ記録（設計書 docs/spec/67.md）。立場・スコア・上限は src/lib/db/evaluations.test.ts と src/lib/domain/evaluations.test.ts
+// Issue #67 評価のボタンと読んだ記録（設計書 docs/spec/67.md）。立場・スコア・上限は src/lib/server/evaluations.test.ts と src/lib/domain/evaluations.test.ts
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { accountAgeApplies, billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
 

@@ -1,4 +1,4 @@
-// Issue #126：立場を超えた支持順（課題の橋渡しスコア）。計算と10人の基準は src/lib/db/bridge.test.ts
+// Issue #126：立場を超えた支持順（課題の橋渡しスコア）。計算と10人の基準は src/lib/server/bridge.test.ts
 import { expect, test, type Page } from '@playwright/test';
 import { newUser, postIssue } from './helpers';
 

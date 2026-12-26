@@ -1,4 +1,4 @@
-// Issue #163 基準3・4と信頼の境界：法律の一覧と検索（画面の案 SpLaws・PcLaws）。基準1・2 の中身は src/lib/db/law-list.test.ts。
+// Issue #163 基準3・4と信頼の境界：法律の一覧と検索（画面の案 SpLaws・PcLaws）。基準1・2 の中身は src/lib/server/law-list.test.ts。
 // 読める法律は db:reset でテストデータの一覧から入る（民法・日本国憲法と、遊べる3法）
 import { expect, test, type Page } from '@playwright/test';
 
