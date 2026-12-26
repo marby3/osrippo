@@ -29,6 +29,10 @@ test('基準1：「わたしの記録」にログイン方法が並び、「足�
 		await expect(logo).toBeVisible();
 		expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 	}
+	// 名前の頭：ロゴの枠の右端がそろう
+	const edges = await section.locator('.logo').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().right)));
+	expect(edges).toHaveLength(4);
+	expect(new Set(edges).size).toBe(1);
 	await expect(section.getByText('足した方法を外す機能は、まだありません。')).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
@@ -70,6 +74,11 @@ test('信頼の境界：知らない提供元と、ログインしていない�
 	expect(await y(page.getByRole('heading', { level: 1 }))).toBeLessThan(await y(alert));
 	expect(await y(alert)).toBeLessThan(await y(page.locator('[data-profile]')));
 	expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+	// 名前を変えたら、URL に残っている前の結果は消える
+	await page.locator('summary', { hasText: '名前を付ける' }).click();
+	await expect(page.getByRole('textbox', { name: '名前を付ける' })).toBeVisible();
+	await page.locator('form[action="?/name"]').evaluate((f: HTMLFormElement) => { f.noValidate = true; f.requestSubmit(); });
+	await expect(page.getByText('別のアカウントで使われています')).toHaveCount(0);
 	// Better Auth の「つなぐ」の道は、外から呼べない
 	expect((await page.request.post('/api/auth/link-social', { data: { provider: 'github' }, headers: { origin: ORIGIN } })).status()).toBe(404);
 	expect((await page.request.post('/api/auth/unlink-account', { data: { providerId: 'github' }, headers: { origin: ORIGIN } })).status()).toBe(404);

@@ -12,7 +12,9 @@
 	const c = $derived(data.candidacy);
 	const steps = ja.watashi.candidacy.steps;
 	const t = ja.watashi.login;
-	const loginError = $derived(form && 'tasuError' in form && form.tasuError ? form.tasuError : data.login.failed ? t.failed[data.login.failed] : null);
+	const loginError = $derived(form && 'tasuError' in form && form.tasuError ? form.tasuError : !form && data.login.failed ? t.failed[data.login.failed] : null);
+	// ほかの操作（名前の変更）をしたら、URL に残っている前の結果は出さない
+	const loginAdded = $derived(form ? null : data.login.added);
 	let main: HTMLElement;
 	// 開いたときからある文は、読み上げられないことがあるので、そこへ移す（ログインの画面と同じ）
 	onMount(() => main.querySelector<HTMLElement>('.result')?.focus());
@@ -36,7 +38,7 @@
 		<h1>{ja.watashi.heading}</h1>
 		<!-- ログイン方法を足した結果。提供元が一瞬で戻すことがあるので、開いてすぐ見える所に出す（docs/spec/269.md） -->
 		{#if loginError}<p class="result failed" role="alert" tabindex="-1">{loginError}</p>
-		{:else if data.login.added}<p class="result" role="status" tabindex="-1">{t.added(ja.login.providers[data.login.added])}</p>{/if}
+		{:else if loginAdded}<p class="result" role="status" tabindex="-1">{t.added(ja.login.providers[loginAdded])}</p>{/if}
 		<!-- 運営に止められているとき（Issue #231 基準3） -->
 		{#if data.suspension}
 			<section class="stopped" aria-labelledby="watashi-suspension">
@@ -395,6 +397,12 @@
 		min-height: var(--tap-min);
 		padding: 0.25rem 0;
 		border-bottom: 1px solid var(--color-divider);
+	}
+
+	/* 文字を大きくしても、ボタンの中では折らない */
+	.login li > button,
+	.login li > .meta {
+		flex: none;
 	}
 
 	.provider {
