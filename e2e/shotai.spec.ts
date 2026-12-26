@@ -1,4 +1,4 @@
-// Issue #199・#274 招待コード（設計書 docs/spec/199.md・274.md）。同時に使っても上限を超えないことの DB の確かめは src/lib/db/invites.test.ts
+// Issue #199・#274 招待コード（設計書 docs/spec/199.md・274.md）。同時に使っても上限を超えないことの DB の確かめは src/lib/server/invites.test.ts
 import { expect, test, type APIResponse, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { ORIGIN, THREE_ORIGIN, loginAs, newUser } from './helpers';
 

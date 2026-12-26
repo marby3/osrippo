@@ -1,5 +1,5 @@
 // Issue #290：自分で決める名前（設計書 docs/spec/290.md）。名前の決まりは src/lib/domain/names.test.ts、
-// 30日に1回、前の名前、戻す人の範囲は src/lib/db/names.test.ts、退会は src/lib/db/taikai.test.ts
+// 30日に1回、前の名前、戻す人の範囲は src/lib/server/names.test.ts、退会は src/lib/db/taikai.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, ORIGIN, postIssueRequest, proposeRequest, reportRequest } from './helpers';
 

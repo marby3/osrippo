@@ -1,4 +1,4 @@
-// Issue #231 の A：法案の通報と非表示（設計書 docs/spec/231.md）。委員長と理事が扱えないことは ronten.spec.ts の基準2。決まりの中身は src/lib/db/bill-moderation.test.ts と hidden-*.test.ts
+// Issue #231 の A：法案の通報と非表示（設計書 docs/spec/231.md）。委員長と理事が扱えないことは ronten.spec.ts の基準2。決まりの中身は src/lib/server/bill-moderation.test.ts と hidden-*.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, ifTarget, IF_LAW, issueWithSolutions, newUser, ORIGIN, postIssue, proposeRequest, type IfTarget } from './helpers';
 
@@ -323,7 +323,7 @@ test('基準2：非表示の法案の題名と中身は、採決の間も、IF�
 	await expect(guest.page.getByRole('heading', { level: 1, name: '運営が非表示にした法律' })).toBeVisible();
 
 	// 公開ミラー。DB をほかのテストと共有していて、前の会期に確かめている途中の法案が残ると、この会期も確定にならず 404 になる。
-	// そのときも、隠した中身が出ないことは src/lib/db/hidden-if-world.test.ts の「基準2・M・N・R・S」と「基準2・S」が必ず見ている
+	// そのときも、隠した中身が出ないことは src/lib/server/hidden-if-world.test.ts の「基準2・M・N・R・S」と「基準2・S」が必ず見ている
 	const mirror = () => guest.page.request.get(`/mirror/${s.month}`, { headers: { authorization: 'Bearer test-mirror-token' } });
 	const hiddenMirror = await mirror();
 	if (hiddenMirror.status() === 404) info.annotations.push({ type: 'skipped-part', description: '確定していない前の会期があり、公開ミラーは見ていない（中身は hidden-if-world.test.ts）' });

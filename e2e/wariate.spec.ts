@@ -1,4 +1,4 @@
-// Issue #127：ホームの「あなたの割り当て法案」のカード（SpHome・PcHome）。割り当てのくじと固定は src/lib/db/votes.test.ts
+// Issue #127：ホームの「あなたの割り当て法案」のカード（SpHome・PcHome）。割り当てのくじと固定は src/lib/server/votes.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billSupportRequest, billRequest, createAmendBill, issueWithSolutions, newUser, postIssue, proposeRequest } from './helpers';
 

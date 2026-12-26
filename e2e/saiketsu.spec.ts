@@ -1,4 +1,4 @@
-// Issue #70 採決の一覧と投票の画面。票の記録と上限の数えは src/lib/db/votes.test.ts
+// Issue #70 採決の一覧と投票の画面。票の記録と上限の数えは src/lib/server/votes.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, postIssue, proposeRequest, type BillForm } from './helpers';
 

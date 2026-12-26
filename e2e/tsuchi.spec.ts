@@ -1,4 +1,4 @@
-// Issue #78 基準9と信頼の境界：通知の一覧。中身は src/lib/db/notifications.test.ts
+// Issue #78 基準9と信頼の境界：通知の一覧。中身は src/lib/server/notifications.test.ts
 // ホームの入口は、全体のメニューのベルに替わった（Issue #85）
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, ORIGIN, proposeRequest } from './helpers';

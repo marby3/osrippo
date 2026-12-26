@@ -16,14 +16,14 @@ Issue #190 の決めたこと8のうち、コードでやるものを確かめ�
 
 | 操作 | 送信先 | Turnstile | レート制限 | テスト |
 | --- | --- | --- | --- | --- |
-| ログインと、はじめての方の登録 | `/login?/google`・`?/line`、`/touroku` | あり | なし（下の「残っていること」）。新規登録には、人数の残っている招待コードが要る（1つのコードで1〜1000人。運営が `/kanri` で作り、要らなくする切り替えもできる。Issue #199・#274） | `kadai.spec.ts`、`shotai.spec.ts`、`src/lib/db/invites.test.ts` |
-| 問い合わせの窓口（ログインなし・国外からも使える。Issue #231） | `/toiawase` | あり | 1回線24時間に5件、全体で200件（削除依頼は全体に数えない）。`CONTACT_LIMITS`（`src/lib/domain/contact.ts`） | `toiawase.spec.ts`、`src/lib/db/contact.test.ts` |
+| ログインと、はじめての方の登録 | `/login?/google`・`?/line`、`/touroku` | あり | なし（下の「残っていること」）。新規登録には、人数の残っている招待コードが要る（1つのコードで1〜1000人。運営が `/kanri` で作り、要らなくする切り替えもできる。Issue #199・#274） | `kadai.spec.ts`、`shotai.spec.ts`、`src/lib/server/invites.test.ts` |
+| 問い合わせの窓口（ログインなし・国外からも使える。Issue #231） | `/toiawase` | あり | 1回線24時間に5件、全体で200件（削除依頼は全体に数えない）。`CONTACT_LIMITS`（`src/lib/domain/contact.ts`） | `toiawase.spec.ts`、`src/lib/server/contact.test.ts` |
 | 課題 | `/kadai/kaku` | あり | `post-account`・`post-new`・`post-ip` | `kadai.spec.ts`、`kaiki.spec.ts` |
 | 解決策 | `/kadai/[id]/kaiketsu/kaku` | あり | `solution-account`・`solution-new`・`solution-ip` | `kaiketsu.spec.ts` |
 | 法案の下書きを作る | `/houan/kaku` | あり | `bill-draft-account`・`bill-draft-ip` | `houan.spec.ts` |
 | 法案の下書きを保存する | `/houan/[id]/kaku` | あり | `bill-save-account` | `houan.spec.ts` |
 | 質疑 | `/houan/[id]/shitsugi/kaku` | あり | `question-day`・`bill-post-burst`・`bill-post-ip` | `shitsugi.spec.ts` |
-| 答弁・補足 | `/houan/[id]/shitsugi?/answer`・`?/supplement` | あり | `answer-day`・`supplement-day`・`bill-post-burst`・`bill-post-ip` | `src/lib/db/posts.test.ts` |
+| 答弁・補足 | `/houan/[id]/shitsugi?/answer`・`?/supplement` | あり | `answer-day`・`supplement-day`・`bill-post-burst`・`bill-post-ip` | `src/lib/server/posts.test.ts` |
 | 修正案を出す・更新する | `/houan/[id]/shusei/kaku` | あり | `amendment-account`・`amendment-ip` | `src/lib/domain/amendments.test.ts` |
 | 専門家の解説 | `/houan/[id]?/commentary` | あり | なし（有識者だけ。1つの法案に1人1件） | — |
 | 答弁イベントの質問 | `/toben/[id]?/ask` | あり | なし（1回のイベントに1人1件） | `toben-shitsumon.spec.ts` |
@@ -46,15 +46,15 @@ Issue #190 の決めたこと8のうち、コードでやるものを確かめ�
 | 課題の「わかる」 | `/kadai/[id]?/support` | `support-day`・`support-burst`・`support-ip` | `kadai.spec.ts`、`kaiketsu.spec.ts` |
 | 解決策の「わかる」「考えが変わった」 | `/kadai/[id]?/react`・`/kadai/[id]/kaiketsu?/react` | `support-day`・`support-burst`・`reaction-ip`（課題の「わかる」と合わせて数える） | `kaiketsu.spec.ts` |
 | 評価（「筋が通っている」「考えが変わった」） | `/houan/[id]/shitsugi?/evaluate` | `evaluation-day`・`evaluation-burst`・`evaluation-ip` | `src/lib/domain/evaluations.test.ts`（判定の関数） |
-| 「わたしも聞きたい」 | `/toben/[id]?/want` | `want-day`・`want-burst`・`want-ip` | `src/lib/db/toben-questions.test.ts` |
+| 「わたしも聞きたい」 | `/toben/[id]?/want` | `want-day`・`want-burst`・`want-ip` | `src/lib/server/toben-questions.test.ts` |
 | 法案の賛同 | `/houan/[id]?/support` | `bill-support-day`・`bill-support-burst`・`bill-support-ip` | `sandou.spec.ts` |
 | 修正案の賛同（本案より先に採決するため） | `/houan/[id]/shusei?/support` | `amendment-support-day`・`amendment-support-burst`・`amendment-support-ip` | `src/lib/domain/amendments.test.ts` |
-| 共同提出者の申し出 | `/houan/[id]?/cosponsor` | `bill-cosponsor-day` | `src/lib/db/cosponsors.test.ts` |
+| 共同提出者の申し出 | `/houan/[id]?/cosponsor` | `bill-cosponsor-day` | `src/lib/server/cosponsors.test.ts` |
 | 出し直し、統合案を作る | `/houan/[id]?/resubmit`・`?/merge` | `bill-draft-account`・`bill-draft-ip` | — |
-| 立場 | `/houan/[id]/shitsugi?/stance` | 1つの法案で変えられる回数（`STANCE_CHANGES`） | `src/lib/db/posts.test.ts` |
-| 通報（課題・解決策・法案・質疑・修正案・解説・答弁イベント） | 各画面の `?/report…` | `report-day` | `tsuho.spec.ts`、`kaiketsu-tsuho.spec.ts`、`houan-tsuho.spec.ts`、`src/lib/db/bill-moderation.test.ts` |
+| 立場 | `/houan/[id]/shitsugi?/stance` | 1つの法案で変えられる回数（`STANCE_CHANGES`） | `src/lib/server/posts.test.ts` |
+| 通報（課題・解決策・法案・質疑・修正案・解説・答弁イベント） | 各画面の `?/report…` | `report-day` | `tsuho.spec.ts`、`kaiketsu-tsuho.spec.ts`、`houan-tsuho.spec.ts`、`src/lib/server/bill-moderation.test.ts` |
 
-運営に止められている人（Issue #231。`docs/teishi-kijun.md`）の書き込みは、`writeGuard` と、委員会のページの取り下げと取り消しが断ります。停止の前に割り当てられた法案の票と、提出者が要調整を直すことだけは通します（`teishi.spec.ts`、`src/lib/db/suspensions.test.ts`）。
+運営に止められている人（Issue #231。`docs/teishi-kijun.md`）の書き込みは、`writeGuard` と、委員会のページの取り下げと取り消しが断ります。停止の前に割り当てられた法案の票と、提出者が要調整を直すことだけは通します（`teishi.spec.ts`、`src/lib/server/suspensions.test.ts`）。
 
 運営の画面（`/kanri`、`/unei`）は運営だけの操作です。テスト用のログインと取り込み、Cron の入口は、本番にはありません。公開ミラーはトークンで守ります。
 

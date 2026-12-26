@@ -1,4 +1,4 @@
-// Issue #104 基準7と信頼の境界：似た質疑をまとめる（設計書 docs/spec/104.md）。決まりの中身は src/lib/db/question-merge.test.ts
+// Issue #104 基準7と信頼の境界：似た質疑をまとめる（設計書 docs/spec/104.md）。決まりの中身は src/lib/server/question-merge.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, ORIGIN, proposeRequest } from './helpers';
 

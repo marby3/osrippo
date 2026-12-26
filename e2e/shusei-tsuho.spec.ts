@@ -1,4 +1,4 @@
-// Issue #103 基準8と信頼の境界：修正案の通報と非表示（設計書 docs/spec/103.md）。決まりの中身は src/lib/db/amendment-moderation.test.ts
+// Issue #103 基準8と信頼の境界：修正案の通報と非表示（設計書 docs/spec/103.md）。決まりの中身は src/lib/server/amendment-moderation.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, ORIGIN, proposeRequest } from './helpers';
 

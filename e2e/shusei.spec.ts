@@ -1,4 +1,4 @@
-// Issue #68 修正案のタブ（設計書 docs/spec/68.md）。締切のあとの処理と数え方は src/lib/db/amendments.test.ts
+// Issue #68 修正案のタブ（設計書 docs/spec/68.md）。締切のあとの処理と数え方は src/lib/server/amendments.test.ts
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { accountAgeApplies, billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
 

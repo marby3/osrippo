@@ -1,4 +1,4 @@
-// Issue #278：2027年1月だけ、委員長を1月のはじめに選ぶ。中身の決まりは src/lib/db/launch-chair.test.ts。
+// Issue #278：2027年1月だけ、委員長を1月のはじめに選ぶ。中身の決まりは src/lib/server/launch-chair.test.ts。
 // 1月の選挙は DB に1つしかないので、票を入れる流れは、ほかのテストが1月を使わない3つ目のサーバー（4175番）で、pc のときだけ流して、2つの幅を見る。
 // 特例を消すときは、このファイルも消す
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';

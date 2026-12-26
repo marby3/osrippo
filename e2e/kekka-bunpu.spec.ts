@@ -1,4 +1,4 @@
-// Issue #87 採決の結果の立場別の分布と「会期中の考えの動き」。集計のルールは src/lib/domain/stance-stats.test.ts、残し方は src/lib/db/stance-stats.test.ts
+// Issue #87 採決の結果の立場別の分布と「会期中の考えの動き」。集計のルールは src/lib/domain/stance-stats.test.ts、残し方は src/lib/server/stance-stats.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, postIssue, proposeRequest } from './helpers';
 
@@ -105,7 +105,7 @@ const section = (u: Page, name: string) => u.getByRole('region', { name });
 const cells = async (u: Page, region: string, row: string) => (await section(u, region).getByRole('row').filter({ hasText: row }).getByRole('cell').allInnerTexts()).map((t) => t.trim());
 const dataOf = async (u: Page, path: string) => (await u.request.get(`${path}/__data.json`)).text();
 
-test('基準1：結果のページの票の下に、立場ごとの賛成・反対・棄権の割合を5%刻みで出す。人数は出さない（参考の票を入れないことは src/lib/db/stance-stats.test.ts）', async ({ browser }, info) => {
+test('基準1：結果のページの票の下に、立場ごとの賛成・反対・棄権の割合を5%刻みで出す。人数は出さない（参考の票を入れないことは src/lib/server/stance-stats.test.ts）', async ({ browser }, info) => {
 	const w = info.project.name as Width;
 	const big = await shared(browser, w, 0, BIG);
 	const v = await anonymous(browser, w, at(next(big.month), 2));

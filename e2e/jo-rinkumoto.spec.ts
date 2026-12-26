@@ -1,5 +1,5 @@
 // Issue #166：条の「リンク元」（受入基準は Issue #198 の「#166」の節）。
-// 非表示・統合済みと下書きを外す決まりの細かいところは src/lib/db/law-backlinks.test.ts。ここでは条だけのページに出ることを確かめる
+// 非表示・統合済みと下書きを外す決まりの細かいところは src/lib/server/law-backlinks.test.ts。ここでは条だけのページに出ることを確かめる
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, newUser, postIssue, proposeRequest, solutionRequest, staffRequest } from './helpers';
 

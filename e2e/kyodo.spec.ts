@@ -1,4 +1,4 @@
-// Issue #76 基準6・10と信頼の境界：共同提出者、撤回、統合案の画面。中身は src/lib/db/cosponsors.test.ts
+// Issue #76 基準6・10と信頼の境界：共同提出者、撤回、統合案の画面。中身は src/lib/server/cosponsors.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { accountAgeApplies, billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
 

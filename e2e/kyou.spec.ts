@@ -1,4 +1,4 @@
-// Issue #128：ホームの「今日の条文」（SpHome・PcHome）。選び方は src/lib/db/today.test.ts
+// Issue #128：ホームの「今日の条文」（SpHome・PcHome）。選び方は src/lib/server/today.test.ts
 import { expect, test, type Page } from '@playwright/test';
 import { newUser } from './helpers';
 

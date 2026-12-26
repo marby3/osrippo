@@ -1,4 +1,4 @@
-// Issue #231 基準3：アカウントの停止（設計書 docs/spec/231-b.md の I〜R）。長さの決まり、票の数、役職、件数は src/lib/db/suspensions.test.ts
+// Issue #231 基準3：アカウントの停止（設計書 docs/spec/231-b.md の I〜R）。長さの決まり、票の数、役職、件数は src/lib/server/suspensions.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, ORIGIN, postIssue, postIssueRequest, proposeRequest, reportRequest } from './helpers';
 

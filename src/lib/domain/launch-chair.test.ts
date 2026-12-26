@@ -1,4 +1,4 @@
-// Issue #278：2027年1月だけの委員長選挙の時刻の決まり（設計書 docs/spec/278.md）。DB のテストは src/lib/db/launch-chair.test.ts
+// Issue #278：2027年1月だけの委員長選挙の時刻の決まり（設計書 docs/spec/278.md）。DB のテストは src/lib/server/launch-chair.test.ts
 import { expect, test } from 'vitest';
 import { candidacyOpen, candidacySteps, electionOf, electionOpen } from './chairs';
 import { chairStartsAt, electionSkipped, LAUNCH_ELECTION } from './launch-chair';

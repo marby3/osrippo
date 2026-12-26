@@ -1,4 +1,4 @@
-// Issue #49 賛同と発議（設計書 docs/spec/49.md）。人数と会期の組み合わせは src/lib/db/bill-supports.test.ts
+// Issue #49 賛同と発議（設計書 docs/spec/49.md）。人数と会期の組み合わせは src/lib/server/bill-supports.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { accountAgeApplies, billRequest, billSupportRequest, createAmendBill, issueWithSolutions, newUser, proposeRequest } from './helpers';
 

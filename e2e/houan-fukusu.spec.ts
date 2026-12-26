@@ -1,4 +1,4 @@
-// Issue #53 法案で2本以上の法令と、別の課題の解決策を扱う（設計書 docs/spec/53.md）。反映と出し直しの中身は src/lib/db/multi-law.test.ts
+// Issue #53 法案で2本以上の法令と、別の課題の解決策を扱う（設計書 docs/spec/53.md）。反映と出し直しの中身は src/lib/server/multi-law.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billPath, billRequest, billSupportRequest, ifTarget, IF_LAW, issueWithSolutions, newUser, ORIGIN, postIssue, proposeRequest, solutionStaffRequest, type BillForm } from './helpers';
 

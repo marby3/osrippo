@@ -1,5 +1,5 @@
 // Issue #171「わたしの記録」をキャラクターシートにする（受入基準は Issue #198 の「#171」の節）。
-// 基準4（立候補できるまでの判定が standBlock と同じになる）は src/lib/db/watashi.test.ts
+// 基準4（立候補できるまでの判定が standBlock と同じになる）は src/lib/server/watashi.test.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { billRequest, billSupportRequest, createAmendBill, expectNoOverlap, issueWithSolutions, newUser, ORIGIN, postIssue, proposeRequest, reportRequest } from './helpers';
 
