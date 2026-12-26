@@ -164,9 +164,11 @@ async function reportRow(card: Locator, left: Locator, name: string) {
 	expect(right(c) - right(r)).toBeLessThanOrEqual(18);
 	expect(r.height).toBeGreaterThanOrEqual(44);
 	await report.click();
+	// 押すと画面が送られることがあるので、行の位置を測り直す
+	const row = await box(left);
 	const form = await box(card.getByRole('group', { name: /^通報の理由/ }).filter({ visible: true }));
-	expect(form.y).toBeGreaterThanOrEqual(bottom(l));
-	expect(form.y - bottom(l)).toBeLessThanOrEqual(24);
+	expect(form.y).toBeGreaterThanOrEqual(bottom(row));
+	expect(form.y - bottom(row)).toBeLessThanOrEqual(24);
 	return l;
 }
 
