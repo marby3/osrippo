@@ -1,5 +1,7 @@
 // 全体のメニューのタブと、ページがどのタブに属するか（Issue #85）
 
+import { safeNext } from './domain/auth.ts';
+
 export type Tab = 'home' | 'kadai' | 'houan' | 'saiketsu' | 'hourei' | 'toukei';
 
 export const TABS: { key: Tab; href: string }[] = [
@@ -24,6 +26,12 @@ export function tabOf(pathname: string): Tab | null {
 	// 会期のリプレイは「データ」の下（PcReplay のパンくず。Issue #170）
 	if (under(pathname, '/kaiki')) return 'toukei';
 	return TABS.find((t) => t.key !== 'home' && under(pathname, t.href))?.key ?? null;
+}
+
+/** ログインの画面へ。いまのページに戻る（Issue #348）。ログイン・登録・メニューの画面では、もとの行き先を引き継ぐ。ないページには戻さない */
+export function loginHref({ pathname, search, searchParams, origin }: Pick<URL, 'pathname' | 'search' | 'origin'> & { searchParams: Pick<URLSearchParams, 'get'> }, error = false): string {
+	const next = error ? '/' : ['/login', '/touroku', '/menu'].includes(pathname) ? safeNext(searchParams.get('next'), origin) : pathname + search;
+	return next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`;
 }
 
 /**

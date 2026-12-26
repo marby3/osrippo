@@ -72,20 +72,21 @@ test('基準1：議員だけが開ける。ほかの人には 404', async ({ bro
 	expect((await (await anon.newPage()).goto('/giin'))?.status(), 'ログインしていない人').toBe(404);
 });
 
-test('基準2：議員のヘッダーに「議員用」、ダッシュボードに「認証済み・氏名」', async ({ browser }, info) => {
+test('基準2：議員のヘッダー（スマホはメニューの画面）に「議員用」、ダッシュボードに「認証済み・氏名」', async ({ browser }, info) => {
 	const w = info.project.name as Width;
 	const now = at(MONTH[w], 3);
 	const { p, name } = await legislator(browser, w, now);
-	await p.page.goto('/');
+	await p.page.goto(w === 'pc' ? '/' : '/menu');
 	const header = p.page.getByRole('banner');
-	await expect(header.getByRole('link', { name: /議員用/ })).toHaveAttribute('href', '/giin');
-	await expect(header.getByRole('link', { name: /議員用/ })).toBeVisible();
+	const entry = (w === 'pc' ? header : p.page.getByRole('main')).getByRole('link', { name: /議員用/ });
+	await expect(entry).toHaveAttribute('href', '/giin');
+	await expect(entry).toBeVisible();
 	await p.page.goto('/giin');
 	if (w === 'pc') await expect(header.getByText(`認証済み・${name}`)).toBeVisible();
 	else await expect(p.page.getByText(`認証済み議員・${name}`)).toBeVisible();
 	// 一般の利用者には出さない
 	const g = await user(browser, w, 'g2', now);
-	await g.page.goto('/');
+	await g.page.goto(w === 'pc' ? '/' : '/menu');
 	await expect(g.page.getByRole('link', { name: /議員用/ })).toHaveCount(0);
 });
 
@@ -97,12 +98,11 @@ test('#277：スマホの議員のヘッダーは、文字をとても大きく�
 		await p.page.setViewportSize({ width, height: 800 });
 		for (const path of ['/', '/yakusoku', '/hourei/412AC0000000061']) {
 			await p.page.goto(path);
-			await expect(p.page.getByRole('banner').getByRole('link', { name: /議員用/ })).toBeVisible();
 			const at = await p.page.evaluate(() => {
 				document.documentElement.dataset.textSize = 'xl';
 				const header = document.querySelector('header:has([data-menu-title])')!.getBoundingClientRect();
-				const mine = document.querySelector('header a.mine')!.getBoundingClientRect();
-				return { height: header.height, stuck: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop), right: mine.right };
+				const last = document.querySelector('header a.menu')!.getBoundingClientRect();
+				return { height: header.height, stuck: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop), right: last.right };
 			});
 			expect(Math.abs(at.height - at.stuck), `${width} ${path} ${JSON.stringify(at)}`).toBeLessThanOrEqual(1);
 			expect(at.right, `${width} ${path}`).toBeLessThanOrEqual(width);

@@ -9,7 +9,8 @@ test.afterEach(async () => {
 test.use({ actionTimeout: 15_000 });
 
 const stamp = () => Date.now() % 1e8;
-const menuLink = (page: Page) => page.getByRole('banner').getByRole('link', { name: /^運営の画面/ });
+/** ヘッダーの印。スマホの幅では見えず、メニューの画面に出る（Issue #364） */
+const menuLink = (page: Page) => page.getByRole('banner').getByRole('link', { name: /^運営の画面/, includeHidden: true });
 /** ヘッダーの件数（なければ 0） */
 const countOf = async (page: Page) => Number(/(\d+)件/.exec((await menuLink(page).getAttribute('aria-label')) ?? '')?.[1] ?? 0);
 
@@ -32,7 +33,7 @@ test('基準2・6・7：運営と運営協力者には、どのページのヘ�
 	const guest = await browser.newContext({ baseURL: ORIGIN });
 	contexts.push(guest);
 	const stranger = await guest.newPage();
-	for (const path of ['/', '/kadai', '/hourei', '/tsuchi', '/watashi', '/iinkai']) {
+	for (const path of ['/', '/kadai', '/hourei', '/tsuchi', '/watashi', '/iinkai', '/menu']) {
 		for (const page of [op, mod]) {
 			await page.goto(path);
 			await expect(menuLink(page), path).toHaveAttribute('href', '/kanri');
@@ -49,6 +50,10 @@ test('基準2・6・7：運営と運営協力者には、どのページのヘ�
 	for (const width of [390, 1024, 1200, 1280]) {
 		await op.setViewportSize({ width, height: 800 });
 		expect(await op.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), String(width)).toBeLessThanOrEqual(0);
+		if (width < 1024) {
+			await expect(menuLink(op)).toBeHidden();
+			continue;
+		}
 		const box = (await menuLink(op).boundingBox())!;
 		expect([box.width >= 44, box.height >= 44, box.y + box.height <= 66], String(width)).toEqual([true, true, true]);
 	}

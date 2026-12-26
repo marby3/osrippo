@@ -53,7 +53,7 @@ test('基準1：PC はどのページにも上のメニュー（ロゴ・5つの
 	for (const id of ['337AC0000000134', '351AC0000000057', LAW]) await expect(playable.locator(`a[href="/hourei/${id}"]`)).toHaveCount(1);
 });
 
-test('基準2：スマホは上の帯（ロゴ・見出し・ベル・人のアイコン）と、下に固定した5つのタブを出す', async ({ browser }, info) => {
+test('基準2：スマホは上の帯（ロゴ・見出し・ベル・メニュー）と、下に固定した5つのタブを出す', async ({ browser }, info) => {
 	test.skip(info.project.name !== 'sp', 'スマホの案（SpNav）');
 	const page = await person(browser, 'sp', 2, at('sp', 2, 10));
 	const title = page.locator('[data-menu-title]');
@@ -72,9 +72,9 @@ test('基準2：スマホは上の帯（ロゴ・見出し・ベル・人のア�
 	const banner = page.getByRole('banner');
 	await expect(banner.getByRole('link', { name: SITE, exact: true })).toHaveAttribute('href', '/');
 	await expect(bell(page)).toBeVisible();
-	const mine = banner.getByRole('link', { name: 'わたしの記録', exact: true });
-	await expect(mine).toBeVisible();
-	await expect(mine).toHaveAttribute('href', '/watashi');
+	// 「わたしの記録」はメニューの中（Issue #364。e2e/menu-gamen.spec.ts）
+	await expect(banner.getByRole('link', { name: 'メニュー', exact: true })).toBeVisible();
+	await expect(banner.getByRole('link', { name: 'わたしの記録', exact: true })).toHaveCount(0);
 
 	// 下のタブ：5つ、アイコン付き、画面の下に固定
 	await expect(menu(page).getByRole('link')).toHaveCount(TABS.length);
@@ -146,14 +146,15 @@ test('基準4：ベルはログインしているときだけ出し、読み上�
 	await expect(page).toHaveURL(/\/tsuchi$/);
 	await expect(bell(page)).toHaveAccessibleName('通知（未読 0件）');
 
-	// ログインしていなければベルを出さず、「わたしの記録」の代わりに「ログイン」を出す（Issue #348）。いまのページに戻れる
+	// ログインしていなければベルを出さず、「わたしの記録」の代わりに「ログイン」を出す（Issue #348）。いまのページに戻れる。スマホの「ログイン」はメニューの中で、メニューが行き先を引き継ぐ（Issue #364）
 	const anonymous = await browser.newContext({ baseURL: ORIGIN });
 	contexts.push(anonymous);
 	const stranger = await anonymous.newPage();
 	await stranger.goto('/kadai');
 	await expect(stranger.getByRole('link', { name: /^通知/ })).toHaveCount(0);
 	const banner = stranger.getByRole('banner');
-	const login = banner.getByRole('link', { name: 'ログイン', exact: true });
+	const login = w === 'pc' ? banner.getByRole('link', { name: 'ログイン', exact: true }) : banner.getByRole('link', { name: 'メニュー', exact: true });
+	const to = (href: string) => (w === 'pc' ? href : href.replace('/login', '/menu'));
 	await expect(banner.getByRole('link', { name: 'わたしの記録' })).toHaveCount(0);
 	if (w === 'pc') await expect(login).toHaveText('ログイン');
 	expect((await login.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -166,10 +167,11 @@ test('基準4：ベルはログインしているときだけ出し、読み上�
 		['/login?next=https%3A%2F%2Fevil.example', '/login']
 	]) {
 		await stranger.goto(path);
-		await expect(login, path).toHaveAttribute('href', href);
+		await expect(login, path).toHaveAttribute('href', to(href));
 	}
 	await stranger.goto('/kadai');
 	await login.click();
+	if (w === 'sp') await stranger.getByRole('main').getByRole('link', { name: 'ログイン', exact: true }).click();
 	await expect(stranger).toHaveURL(/\/login\?next=%2Fkadai$/);
 	await expect(stranger.locator('input[name="next"]')).toHaveValue('/kadai');
 });
@@ -201,13 +203,12 @@ test('基準5：PC はタブの一覧より下のページに「課題 ／ 課�
 	}
 });
 
-test('基準6：ホームの「課題」「法案」「採決」「通知」へのリンクの段を外し、検索の欄は残す', async ({ browser }, info) => {
+test('基準6：ホームの「課題」「法案」「採決」「通知」へのリンクの段を外す', async ({ browser }, info) => {
 	const page = await person(browser, info.project.name, 6, at(info.project.name, 6, 10));
 	await page.goto('/');
 	const main = page.getByRole('main');
 	for (const name of ['課題を見る', '法案を見る', '採決を見る']) await expect(page.getByRole('link', { name, exact: true })).toHaveCount(0);
 	await expect(main.getByRole('link', { name: /^通知/ })).toHaveCount(0);
-	await expect(main.getByRole('searchbox', { name: '法令や課題を探す' })).toBeVisible();
 });
 
 // Issue #118：スマホで入力・投票中は下のタブを隠し（Tokens）、画面の下に留めたボタンをタブに重ねない
@@ -431,7 +432,7 @@ test('#277：送った所からヘッダーの中へキーボードで移って�
 		await expect.poll(() => page.evaluate(() => scrollY)).toBe(400);
 		// ヘッダーのすぐ後ろ（本文の最初）と、すぐ前から、ヘッダーの中へ入る
 		const inHeader = () => page.evaluate(() => document.activeElement!.closest('header:has([data-menu-title])') !== null);
-		await page.evaluate(() => (document.querySelector('header:has([data-menu-title]) a.mine') as HTMLElement).focus({ preventScroll: true }));
+		await page.evaluate(() => ([...document.querySelectorAll<HTMLElement>('header:has([data-menu-title]) .actions a')].findLast((el) => el.offsetWidth > 0)!).focus({ preventScroll: true }));
 		for (const key of ['Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Tab', 'Tab']) {
 			await page.keyboard.press(key);
 			if (!(await inHeader())) continue;
@@ -500,14 +501,14 @@ test('#293 基準1〜3・8：架空の法律の印はヘッダーの中に出て
 	for (const image of pattern) expect(image).toContain('repeating-linear-gradient');
 });
 
-test('#293：運営の人がスマホで開いても、文字をとても大きくしても、「架空の法律です」が切れない', async ({ browser }, info) => {
+test('#293：スマホの運営の人が開いても、文字をとても大きくしても、「架空の法律です」が切れない', async ({ browser }, info) => {
 	test.skip(info.project.name !== 'sp', 'スマホの上の帯だけ、並ぶものが多い');
 	const u = await newUser(browser, { name: `menu293${Date.now() % 1e8}`, ip: '10.110.93.1', role: 'operator' });
 	contexts.push(u.context);
 	for (const width of [390, 360]) {
 		await u.page.setViewportSize({ width, height: 800 });
 		await u.page.goto(`/if/hourei/${LAW}`);
-		await expect(u.page.getByRole('banner').locator('a[href="/kanri"]')).toBeVisible();
+		await expect(u.page.getByRole('banner').locator('a[href="/kanri"]')).toBeHidden();
 		const size = await u.page.evaluate(() => {
 			document.documentElement.dataset.textSize = 'xl';
 			const el = document.querySelector('[data-if-band]')!;

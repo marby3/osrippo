@@ -85,7 +85,8 @@ test('基準5：ないページと、見る権限のないページは、同じ�
 
 test('Issue #289：運営では、ないページでも見る権限のないページでも、同じ入口がヘッダーに出る', async ({ page }, info) => {
 	await loginAs(page, `ayamari-un-${info.project.name}`, 2, 'operator');
-	const link = page.getByRole('banner').getByRole('link', { name: /^運営の画面/ });
+	// スマホのヘッダーには印を出さない（メニューの画面に出す。Issue #364）。中身は同じかを比べる
+	const link = page.getByRole('banner').getByRole('link', { name: /^運営の画面/, includeHidden: true });
 	const seen: string[] = [];
 	for (const path of ['/nai-page', '/giin']) {
 		expect((await page.goto(path))?.status(), path).toBe(404);

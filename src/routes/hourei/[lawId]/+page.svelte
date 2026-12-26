@@ -104,8 +104,6 @@
 			<summary>{ja.law.about}</summary>
 			<LawScope lawId={data.law.id} count={data.articles.length} extras={data.extras?.count} />
 		</details>
-		<!-- 全文検索の入口（設計書 docs/spec/38.md 決めたこと7） -->
-		<p><a href="/kensaku">{ja.search.entry}</a></p>
 	</div>
 
 	{#if data.extras?.preamble}
