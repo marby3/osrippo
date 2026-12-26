@@ -168,6 +168,7 @@ test('#364 基準9：スマホで、どのタブの画面からでも、2回押�
 		for (const [name, href] of [['データ', '/toukei'], ['委員会', '/iinkai'], ['検索', '/kensaku'], ['遊び方（5分）', '/asobikata'], ['法案の書き方', '/houan/kakikata'], ['お問い合わせ・削除依頼', '/toiawase']]) {
 			await page.goto(from);
 			await page.getByRole('banner').getByRole('link', { name: 'メニュー', exact: true }).click();
+			await expect(page).toHaveURL(`${ORIGIN}/menu`);
 			const row = page.getByRole('main').getByRole('link', { name, exact: true });
 			const box = (await row.boundingBox())!;
 			const tabs = (await page.getByRole('navigation', { name: 'メニュー', exact: true }).boundingBox())!;
