@@ -436,6 +436,22 @@
 
 	}
 
+	/* 狭い PC：右に検索が増えた分（Issue #364）、間をつめて、タブの名前を1行に収める */
+	@media (min-width: 64rem) and (max-width: 74.99rem) {
+		.bar {
+			gap: 1rem;
+		}
+
+		nav a,
+		nav a.pc-only {
+			padding: 0 0.5rem;
+		}
+
+		.actions {
+			gap: 0.25rem;
+		}
+	}
+
 	/* 運営の画面の名前は、上の帯に入る幅のときだけ出す（それより狭いときは印だけ。Issue #289） */
 	@media (min-width: 75rem) {
 		.kanri {
