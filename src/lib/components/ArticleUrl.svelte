@@ -5,6 +5,8 @@
 	import { ja } from '../copy/ja';
 
 	let { url }: { url: string } = $props();
+	// 条文のページは、スマホと PC で別の場所に置く（片方は出さない）ので、欄の id を分ける
+	const id = $props.id();
 	let ready = $state(false);
 	let status = $state('');
 	let input = $state<HTMLInputElement>();
@@ -23,9 +25,9 @@
 </script>
 
 <div class="share">
-	<label for="article-url">{ja.lawArticle.url}</label>
+	<label for="{id}-url">{ja.lawArticle.url}</label>
 	<div class="row">
-		<input id="article-url" type="text" readonly value={url} bind:this={input} onfocus={(e) => e.currentTarget.select()} />
+		<input id="{id}-url" type="text" readonly value={url} bind:this={input} onfocus={(e) => e.currentTarget.select()} />
 		{#if ready}<button type="button" onclick={copy}>{ja.lawArticle.copy}</button>{/if}
 	</div>
 	<p class="status" role="status">{status}</p>

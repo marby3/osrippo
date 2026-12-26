@@ -49,6 +49,8 @@
 			<ArticlePager base={lawHref} prev={data.prev} next={data.next} />
 		</div>
 		<aside>
+			<!-- この条の URL は、PC は右の欄のいちばん上、スマホはいちばん下（Issue #368）。見た目の順と読み上げの順をそろえるため、2か所に置いて片方は出さない -->
+			<div class="pc"><ArticleUrl url={data.shareUrl} /></div>
 			<ul class="links">
 				<li><a href="{lawHref}#jo-{data.article.num}">{ja.lawArticle.wholeLaw}</a></li>
 				<!-- IF世界があるのは遊べる法律だけ -->
@@ -88,8 +90,7 @@
 					<p class="empty">{ja.lawArticle.backlinks.empty}</p>
 				{/if}
 			</section>
-			<!-- スマホはいちばん下、PC は右の欄のいちばん上（Issue #368） -->
-			<div class="url"><ArticleUrl url={data.shareUrl} /></div>
+			<div class="sp"><ArticleUrl url={data.shareUrl} /></div>
 		</aside>
 	</div>
 </main>
@@ -156,7 +157,11 @@
 		list-style: none;
 	}
 
-	.url {
+	.pc {
+		display: none;
+	}
+
+	.sp {
 		margin-top: 1.5rem;
 	}
 
@@ -231,14 +236,12 @@
 			align-items: start;
 		}
 
-		aside {
-			display: flex;
-			flex-direction: column;
+		.pc {
+			display: block;
 		}
 
-		.url {
-			order: -1;
-			margin: 0;
+		.sp {
+			display: none;
 		}
 
 		.links {
