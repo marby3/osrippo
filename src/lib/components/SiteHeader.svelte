@@ -1,16 +1,16 @@
 <script lang="ts">
-	// 全体のメニュー（案 PcHeader・SpNav、Issue #85）。PC は上の帯にタブを並べ、スマホはタブを画面の下に固定する
+	// 全体のメニュー（案 PcHeader・SpNav、Issue #85）。PC は上の帯にタブを並べ、スマホはタブを画面の下に固定する。
+	// タブにない画面へは、スマホは右の「メニュー」（/menu）から行く（Issue #364）
 	import { page } from '$app/state';
 	import logo from '../assets/logo.svg';
 	import { ja } from '../copy/ja';
-	import { safeNext } from '../domain/auth';
-	import { PC_ONLY_TABS, TABS, tabOf, type Tab } from '../menu';
+	import { loginHref, PC_ONLY_TABS, TABS, tabOf, type Tab } from '../menu';
 
 	/**
 	 * unread：未読の数。ログインしていなければ null（ベルを出さない）。
 	 * hideTabsOnSp：スマホで下のタブを隠す（入力・投票中。Issue #118）
-	 * kanri：運営の画面を開ける人だけ。対応が要るものの件数（Issue #289）
-	 * legislatorName：議員でログインしているときの氏名（「議員用」と「認証済み・氏名」。Issue #149）。
+	 * kanri：運営の画面を開ける人だけ。対応が要るものの件数（Issue #289）。印は PC だけで、スマホは /menu に出す（Issue #364）
+	 * legislatorName：議員でログインしているときの氏名（「議員用」と「認証済み・氏名」。Issue #149）。印は PC だけで、スマホは /menu に出す
 	 * fictional：IF法律を扱うページか（サイト名の下の1行を「架空の法律です」の紫の札に、下の線を紫の斜線にする。Issue #293）
 	 */
 	let {
@@ -23,14 +23,12 @@
 	const onDashboard = $derived(page.url.pathname === '/giin');
 
 	const current = $derived(tabOf(page.url.pathname));
-	/** スマホの上の帯の見出し：タブの下のページはタブの名前、それ以外はサイト名 */
-	const title = $derived(current === null || current === 'home' ? ja.siteName : ja.menu.tabs[current]);
-	/** ログインの画面へ。いまのページに戻る（Issue #348）。ログインと登録の画面では、もとの行き先を引き継ぐ。ないページには戻さない */
-	const loginHref = $derived.by(() => {
-		const { pathname, search, searchParams, origin } = page.url;
-		const next = page.error ? '/' : ['/login', '/touroku'].includes(pathname) ? safeNext(searchParams.get('next'), origin) : pathname + search;
-		return next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`;
-	});
+	const onMenu = $derived(page.url.pathname === '/menu');
+	/** スマホの上の帯の見出し：タブの下のページはタブの名前、メニューの画面は「メニュー」、それ以外はサイト名 */
+	const title = $derived(onMenu ? ja.menu.label : current === null || current === 'home' ? ja.siteName : ja.menu.tabs[current]);
+	const login = $derived(loginHref(page.url, page.error !== null));
+	/** ログインしていないスマホの人は、メニューの中の「ログイン」から進む。もとのページに戻れるように、行き先を渡す */
+	const menuHref = $derived(unread === null ? login.replace('/login', '/menu') : '/menu');
 </script>
 
 {#snippet icon(key: Tab)}
@@ -51,7 +49,7 @@
 	</svg>
 {/snippet}
 
-<header data-site-header class:fictional class:legislator={legislatorName !== null} class:staff={kanri !== undefined}>
+<header data-site-header class:fictional>
 	<div class="bar frame">
 		<a class="brand" href="/">
 			<!-- 「立」の字が国会議事堂に見える形（Issue #282）。名前は右のサイト名で読み上げる -->
@@ -60,7 +58,7 @@
 		</a>
 		<!-- サイト名（スマホは見出し）の下の1行。どのページでも同じ場所と高さにして、ヘッダーの位置を動かさない -->
 		<div class="words">
-			<span class="title" data-menu-title>{title}</span>
+			<span class="title" class:site={title === ja.siteName} data-menu-title>{title}</span>
 			<span class="note" data-site-note data-if-band={fictional ? '' : undefined}>{fictional ? ja.siteNote.fictional : ja.siteNote.game}</span>
 		</div>
 		{#if legislatorName}<a class="giin" href="/giin" aria-current={onDashboard ? 'page' : undefined}>{ja.giin.headerLink}</a>{/if}
@@ -89,6 +87,9 @@
 					{#if kanri.count > 0}<span class="count" aria-hidden="true">{kanri.count}</span>{/if}
 				</a>
 			{/if}
+			<a class="search" href="/kensaku" aria-label={ja.menu.search}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m15.5 15.5 5 5" /></svg>
+			</a>
 			{#if unread !== null}
 				<!-- 先読みすると通知を開いたことになり、既読になってしまう -->
 				<a class="bell" href="/tsuchi" aria-label={ja.notifications.entry(unread)} data-sveltekit-preload-data="off">
@@ -96,9 +97,12 @@
 					{#if unread > 0}<span class="count" aria-hidden="true">{unread}</span>{/if}
 				</a>
 			{/if}
-			<a class="mine" href={unread === null ? loginHref : '/watashi'}>
+			<a class="mine" href={unread === null ? login : '/watashi'}>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
 				<span class="mine-label">{unread === null ? ja.menu.login : ja.menu.mine}</span>
+			</a>
+			<a class="menu" href={menuHref} aria-label={ja.menu.label} aria-current={onMenu ? 'page' : undefined}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
 			</a>
 		</div>
 	</div>
@@ -134,7 +138,7 @@
 
 	.bar {
 		display: flex;
-		gap: 0.75rem;
+		gap: 0.5rem;
 		align-items: center;
 		min-height: var(--bar);
 	}
@@ -166,10 +170,9 @@
 		height: 2.25rem;
 	}
 
-	/* スマホ：サイト名は見出しで、「わたしの記録」（ログイン）は人のアイコンで代わりにする（リンクの読み上げの名前には残す） */
+	/* スマホのサイト名は見出しで、狭い PC の運営の画面は印で代わりにする（リンクの読み上げの名前には残す） */
 	.name,
-	.kanri-label,
-	.mine-label {
+	.kanri-label {
 		position: absolute;
 		width: 1px;
 		height: 1px;
@@ -189,24 +192,6 @@
 		font-size: var(--font-size-sub);
 		font-weight: 700;
 		white-space: nowrap;
-	}
-
-	/* 議員や運営の人がスマホで開いたとき：「議員用」や「運営の画面」の印が並んで幅が足りないので、ロゴ（ホームは下のタブにもある）を外して、印を切らさない。両方の人は「議員用」も外す */
-	@media (max-width: 63.99rem) {
-		.fictional:is(.legislator, .staff) .brand,
-		.fictional.legislator.staff .giin {
-			display: none;
-		}
-
-		.fictional:is(.legislator, .staff) .bar {
-			gap: 0.375rem;
-		}
-
-		.fictional:is(.legislator, .staff) .note,
-		.fictional.legislator .giin {
-			padding-right: 0.25rem;
-			padding-left: 0.25rem;
-		}
 	}
 
 	/* 認証済み・氏名は PC だけ（スマホはダッシュボードの帯。SpMember） */
@@ -230,6 +215,7 @@
 		flex-direction: column;
 		align-items: flex-start;
 		min-width: 0;
+		margin-right: -0.5rem;
 	}
 
 	.title,
@@ -245,6 +231,11 @@
 		font-size: var(--font-size-heading);
 		font-weight: 700;
 		line-height: 1.625rem;
+	}
+
+	/* サイト名は、幅360px でも切れないように、見出しより1段小さくする */
+	.title.site {
+		font-size: var(--font-size-body);
 	}
 
 	.note {
@@ -264,15 +255,18 @@
 		print-color-adjust: exact;
 	}
 
+	/* 右の端の印の線を、本文の右の端にそろえる */
 	.actions {
 		display: flex;
-		gap: 0.25rem;
 		align-items: center;
+		margin-right: -0.625rem;
 	}
 
+	.search,
 	.bell,
 	.kanri,
-	.mine {
+	.mine,
+	.menu {
 		display: inline-flex;
 		position: relative;
 		align-items: center;
@@ -281,11 +275,16 @@
 		min-height: var(--tap-min);
 	}
 
+	.menu[aria-current='page'] {
+		border-radius: var(--radius-m);
+		background: var(--color-surface);
+	}
+
 	.count {
 		position: absolute;
-		top: 0.125rem;
-		right: -0.25rem;
-		min-width: 1.25rem;
+		top: 0;
+		right: -0.125rem;
+		min-width: 0.75rem;
 		padding: 0 0.25rem;
 		border: 2px solid var(--color-bg);
 		border-radius: var(--radius-pill);
@@ -338,6 +337,20 @@
 		display: none;
 	}
 
+	/* スマホの右は、検索・通知・メニューの3つだけ（Issue #364）。議員用・運営の画面・わたしの記録（ログイン）は /menu にある。PC にはメニューを出さない */
+	@media (max-width: 63.99rem) {
+		.giin,
+		.kanri,
+		.mine {
+			display: none;
+		}
+
+		/* 文字がとても大きいときは印も大きくなるので、幅だけつめて「架空の法律です」を切らさない。2.25rem でも 44px より広い */
+		:global(:root[data-text-size='xl']) :is(.search, .bell, .menu) {
+			min-width: 2.25rem;
+		}
+	}
+
 	@media (min-width: 64rem) {
 		.verified {
 			display: inline-flex;
@@ -347,8 +360,7 @@
 			gap: 1.5rem;
 		}
 
-		.name,
-		.mine-label {
+		.name {
 			position: static;
 			width: auto;
 			height: auto;
@@ -367,6 +379,7 @@
 		.words {
 			position: absolute;
 			top: calc((var(--bar) - 2.875rem) / 2 + 1.625rem);
+			margin-right: 0;
 			margin-left: 3rem;
 			pointer-events: none;
 		}
@@ -406,7 +419,12 @@
 		}
 
 		.actions {
-			gap: 1rem;
+			gap: 0.75rem;
+			margin-right: 0;
+		}
+
+		.menu {
+			display: none;
 		}
 
 		.mine {
@@ -421,6 +439,22 @@
 			height: 1.25rem;
 		}
 
+	}
+
+	/* 狭い PC：右に検索が増えた分（Issue #364）、間をつめて、タブの名前を1行に収める */
+	@media (min-width: 64rem) and (max-width: 74.99rem) {
+		.bar {
+			gap: 1rem;
+		}
+
+		nav a,
+		nav a.pc-only {
+			padding: 0 0.5rem;
+		}
+
+		.actions {
+			gap: 0.25rem;
+		}
 	}
 
 	/* 運営の画面の名前は、上の帯に入る幅のときだけ出す（それより狭いときは印だけ。Issue #289） */

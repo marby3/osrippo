@@ -12,7 +12,7 @@ async function visuallyHidden(target: Locator) {
 	expect(box.width * box.height).toBeLessThanOrEqual(1);
 }
 
-/** 探す欄の形（基準3・7）：薄い字、見えないボタン、キーボードの「検索」キー */
+/** 探す欄の形（基準3）：薄い字、見えないボタン、キーボードの「検索」キー */
 async function searchBox(page: Page, label: string) {
 	const input = page.getByRole('searchbox', { name: label, exact: true });
 	await expect(input).toBeVisible();
@@ -108,14 +108,4 @@ test('基準5：PC は左の列に探す・表示する課題（丸い選択肢�
 test('基準6：ホームの本文の「オープンソース立法府」は見えない見出し', async ({ page }) => {
 	await page.goto('/');
 	await visuallyHidden(page.getByRole('heading', { level: 1, name: 'オープンソース立法府', exact: true }));
-});
-
-test('基準7：ホームの探す欄は課題の一覧と同じ形', async ({ page }) => {
-	await page.goto('/');
-	await page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
-	const input = await searchBox(page, '法令や課題を探す');
-	await expect(input).toHaveCSS('border-top-left-radius', '8px');
-	await input.fill('契約');
-	await input.press('Enter');
-	await expect(page).toHaveURL(/\/kensaku\?q=/);
 });

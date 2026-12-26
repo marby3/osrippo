@@ -51,9 +51,6 @@
 	{/if}
 	<PeriodGuide session={data.session} />
 	{#if data.sample}<SampleEntry kind="vote" />{/if}
-	<p class="other"><a href="/iinkai">{ja.chair.link}</a></p>
-	<!-- 統計ページへ（Issue #154、設計書 docs/spec/154.md の I）。ログインしていない人の入り口はホームの下 -->
-	<p class="other"><a href="/toukei">{ja.toukei.dataLink}</a></p>
 </main>
 
 <style>

@@ -99,14 +99,13 @@ test('議員アカウントで課題に「検討中」を付け、選挙期間�
 	await v.goto(issuePath);
 	const title = (await v.getByRole('heading', { level: 1 }).innerText()).trim();
 
-	// 3. 議員の画面：ヘッダーに「議員用」と「認証済み・氏名」、ダッシュボードの「課題」のタブに A の課題
+	// 3. 議員の画面：ヘッダー（スマホはメニューの画面）に「議員用」、ヘッダーに「認証済み・氏名」、ダッシュボードの「課題」のタブに A の課題
 	await p.setNow(at(month, 5));
 	await loginAs(p.page, name('P'), 8);
-	await p.page.goto('/');
+	await p.page.goto(w === 'pc' ? '/' : '/menu');
 	await hydrated(p.page);
 	const header = p.page.getByRole('banner');
-	await expect(header.getByRole('link', { name: /議員用/ })).toHaveAttribute('href', '/giin');
-	if (w === 'pc') await expect(header.getByRole('link', { name: /議員用/ })).toBeVisible();
+	await expect((w === 'pc' ? header : p.page.getByRole('main')).getByRole('link', { name: /議員用/ })).toHaveAttribute('href', '/giin');
 	await p.page.goto('/giin');
 	await hydrated(p.page);
 	// 認証の表示：PC はヘッダーの右（PcMember）、スマホはヘッダーの下の帯（SpMember）

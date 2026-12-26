@@ -391,6 +391,11 @@ export const ja = {
 	/** 全体のメニュー（PcHeader・SpNav、Issue #85） */
 	menu: {
 		label: 'メニュー',
+		pageTitle: 'メニュー｜オープンソース立法府',
+		search: '検索',
+		/** メニューの画面（/menu、Issue #364）の組の見出し。「きまり」と「このサイト」はフッターと同じ */
+		groups: { you: 'あなた', see: '見る', howto: '使い方' },
+		asobikata: '遊び方（5分）',
 		tabs: { home: 'ホーム', kadai: '課題', houan: '法案', saiketsu: '採決', hourei: '法律', toukei: 'データ' },
 		mine: 'わたしの記録',
 		/** ログインしていないとき、「わたしの記録」の代わりに出す（Issue #348） */
@@ -1828,7 +1833,6 @@ export const ja = {
 		label: '探す言葉',
 		submit: '探す',
 		placeholder: '例：自転車',
-		entry: '法令や課題を探す',
 		issueLabel: '課題を探す',
 		errors: {
 			short: '2文字以上で入力してください',
@@ -2603,7 +2607,6 @@ export const ja = {
 		changedNote: '10人以上が「考えが変わった」を付けた質疑と答弁を、多い順に出しています。',
 		changedKinds: { question: '質疑', answer: '答弁' },
 		changedNone: 'まだありません',
-		dataLink: 'データを見る',
 		/** 会期のリプレイへ（Issue #170） */
 		replayLink: 'この会期のリプレイを読む'
 	},

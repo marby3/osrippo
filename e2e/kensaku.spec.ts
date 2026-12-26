@@ -175,7 +175,7 @@ test('基準6：課題の一覧の「課題を探す」で課題だけを探し�
 	await expect(page.locator('main a[href^="/kadai/"]:not([href="/kadai/kaku"])')).toHaveCount(0);
 });
 
-test('基準7：トップページと法令のページから探せる。新しく書いた課題と解決策もすぐ探せる', async ({ browser, page }, info) => {
+test('基準7：ヘッダーの検索から探せる。新しく書いた課題と解決策もすぐ探せる', async ({ browser, page }, info) => {
 	const p = info.project.name;
 	const c = code(p, 7);
 	const author = await user(browser, `ks7-author-${p}-${c}`, ip(p, 7, 1));
@@ -184,17 +184,14 @@ test('基準7：トップページと法令のページから探せる。新し�
 
 	await page.goto('/');
 	await hydrated(page);
-	await page.getByLabel('法令や課題を探す').fill(c);
-	// 見えるボタンはなく、Enter で探す（Issue #120）
-	await page.getByLabel('法令や課題を探す').press('Enter');
+	// ホームの欄と法律のページのリンクの代わりに、どのページのヘッダーからも行ける（Issue #364）
+	await page.getByRole('banner').getByRole('link', { name: '検索', exact: true }).click();
+	await expect(page).toHaveURL('/kensaku');
+	await page.getByLabel('探す言葉').fill(c);
+	await page.getByLabel('探す言葉').press('Enter');
 	await expect(page).toHaveURL(searchUrl(c));
 	await expect(section(page, '課題').getByRole('link', { name: `${c} 書いたばかりの課題` })).toBeVisible();
 	await expect(section(page, '解決策')).toContainText(`${c} 書いたばかりの解決策`);
-
-	await page.goto('/hourei/412AC0000000061');
-	await page.getByRole('link', { name: '法令や課題を探す' }).click();
-	await expect(page).toHaveURL('/kensaku');
-	await expect(page.getByLabel('探す言葉')).toBeVisible();
 });
 
 test('信頼の境界：shurui と page の形が違えば 404', async ({ request }) => {

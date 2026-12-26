@@ -162,7 +162,7 @@ const page = (key: string) => `/toukei?kaiki=${key}`;
 const region = (u: Page, name: string | RegExp) => u.getByRole('region', { name });
 const dataOf = async (u: Page, path: string) => (await u.request.get(path.replace('/toukei', '/toukei/__data.json'))).text();
 
-test('基準1：PC はヘッダーの「データ」、スマホは下のタブを5つのまま、採決の一覧・ホームから行ける。ログインなしで見られる', async ({ browser }, info) => {
+test('基準1：PC はヘッダーの「データ」、スマホは下のタブを5つのまま、メニューから行ける。ログインなしで見られる', async ({ browser }, info) => {
 	const w = info.project.name as Width;
 	const anon = await browser.newContext({ baseURL: ORIGIN });
 	contexts.push(anon);
@@ -185,16 +185,12 @@ test('基準1：PC はヘッダーの「データ」、スマホは下のタブ�
 	await expect(p.locator('[data-if-band]')).toBeVisible();
 	await expect(p.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
 	if (w === 'sp') {
-		// ログインしていない人は、ホームの下から
+		// ログインしていない人も、メニューから（Issue #364）
 		await p.goto('/');
-		await p.getByRole('link', { name: 'データを見る' }).click();
+		await p.getByRole('banner').getByRole('link', { name: 'メニュー', exact: true }).click();
+		await p.getByRole('main').getByRole('link', { name: 'データ', exact: true }).click();
 		await expect(p).toHaveURL(/\/toukei$/);
 	}
-	// 採決の一覧からも（名前を渡すとログインした人になる）
-	const u = await user(browser, `10.157.200.${stamp() % 250}`, LATER, `me-${w}-${stamp()}`);
-	await u.page.goto('/saiketsu');
-	await u.page.getByRole('link', { name: 'データを見る' }).click();
-	await expect(u.page).toHaveURL(/\/toukei$/);
 });
 
 test('基準2：終わった会期を選べ、最初はいちばん新しい会期。選んだ会期は URL に残る。形の違う会期・まだ終わっていない会期は 404', async ({ browser }, info) => {
