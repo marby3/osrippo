@@ -84,10 +84,12 @@ test('基準1：/yakusoku でお約束が読め、フッターからリンクが
 	// ログインしていなくても、どの画面のフッターからも行ける
 	for (const path of ['/', '/kadai']) {
 		await guest.page.goto(path);
-		const link = guest.page.getByRole('contentinfo').getByRole('link', { name: 'β版のお約束' });
+		// スマホは「きまり」からメニューの画面の組へ（Issue #365）
+		if (p === 'sp') await guest.page.getByRole('contentinfo').getByRole('link', { name: 'きまり', exact: true }).click();
+		const link = guest.page.getByRole(p === 'sp' ? 'main' : 'contentinfo').getByRole('link', { name: 'β版のお約束' });
 		await expect(link, path).toHaveAttribute('href', '/yakusoku');
 	}
-	await guest.page.getByRole('contentinfo').getByRole('link', { name: 'β版のお約束' }).click();
+	await guest.page.getByRole(p === 'sp' ? 'main' : 'contentinfo').getByRole('link', { name: 'β版のお約束' }).click();
 	await expect(guest.page).toHaveURL('/yakusoku');
 	await expect(guest.page.getByRole('heading', { name: 'β版のお約束', level: 1 })).toBeVisible();
 
@@ -322,7 +324,7 @@ test('#291 基準5：ログインの直後の同意の画面は、同意して�
 	await expect(u.page).toHaveURL(`${ORIGIN}/`);
 });
 
-/** フッターのリンク。スマホは短い字で出し、読み上げの名前は PC と同じ */
+/** PC のフッターのリンク */
 const FOOTER = {
 	きまり: ['β版のお約束', '利用規約', 'プライバシーポリシー'],
 	このサイト: ['お問い合わせ・削除依頼', 'このサイトのプログラム（GitHub）'],
@@ -336,7 +338,9 @@ test('#365 基準1：スマホのフッターは、見出しなしで、非公�
 	await expect(footer.getByText('国会・政府とは無関係の非公式サービスです')).toBeVisible();
 	await expect(footer.getByRole('heading')).toHaveCount(0);
 	const rows = new Set<number>();
-	for (const name of [...FOOTER.きまり, ...FOOTER.このサイト]) {
+	await expect(footer.getByRole('link')).toHaveText(['きまり', 'お問い合わせ']);
+	await expect(footer.getByRole('link', { name: 'きまり' })).toHaveAttribute('href', '/menu#menu-rules');
+	for (const name of ['きまり', 'お問い合わせ・削除依頼']) {
 		const box = (await footer.getByRole('link', { name, exact: true }).boundingBox())!;
 		expect(box.height, name).toBeGreaterThanOrEqual(44);
 		rows.add(Math.round(box.y));

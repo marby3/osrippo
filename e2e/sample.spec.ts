@@ -17,7 +17,7 @@ const open = async (browser: Browser, options: Parameters<Browser['newContext']>
 	return context.newPage();
 };
 const at = (day: string) => ({ extraHTTPHeaders: { 'x-test-now': `${day}T09:00:00+09:00` } });
-const guide = (page: Page) => page.getByRole('region', { name: 'いまできること' });
+const guide = (page: Page) => page.getByRole('region', { name: 'いまの時期' });
 
 test('基準1〜4・8：ログインなし・スクリプトなしで、3つのサンプルを順にたどれる。どれもサンプルと分かり、検索に載せない', async ({ browser }) => {
 	const page = await open(browser, { javaScriptEnabled: false });

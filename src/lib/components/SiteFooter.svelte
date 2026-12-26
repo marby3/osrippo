@@ -1,15 +1,20 @@
 <script lang="ts">
-	// フッター（Issue #291 基準7）。リンクは「きまり」と「このサイト」の2組。PC は横に並べ、スマホは組ごとに折り返す
+	// フッター（Issue #291 基準7・#365）。PC は3組を横に並べ、スマホは見出しなしの2つのリンクだけにする（PcFooter・SpFooter）。
+	// スマホのほかのリンクは、メニューの画面にある
 	import { ja } from '#lib/copy/ja.ts';
-	import { RULE_LINKS, SITE_LINKS } from '#lib/menu.ts';
+	import { OTHER_LINKS, RULE_LINKS, SITE_LINKS } from '#lib/menu.ts';
+
+	/** hideOnSp：スマホでは出さない（書く画面） */
+	let { hideOnSp = false }: { hideOnSp?: boolean } = $props();
 
 	const groups = [
 		{ id: 'footer-rules', heading: ja.footer.rules, links: RULE_LINKS },
-		{ id: 'footer-site', heading: ja.footer.site, links: SITE_LINKS }
+		{ id: 'footer-site', heading: ja.footer.site, links: SITE_LINKS },
+		{ id: 'footer-others', heading: ja.footer.others, links: OTHER_LINKS }
 	];
 </script>
 
-<footer>
+<footer class:hide-on-sp={hideOnSp}>
 	<div class="frame">
 		<div class="groups">
 			{#each groups as group (group.id)}
@@ -24,21 +29,24 @@
 			{/each}
 		</div>
 		<p>{ja.unofficial}</p>
+		<ul class="sp">
+			<li><a href="/menu#menu-rules">{ja.footer.rules}</a></li>
+			<li><a href="/toiawase" aria-label={ja.contact.footerLink}>{ja.footer.contactShort}</a></li>
+		</ul>
 	</div>
 </footer>
 
 <style>
 	footer {
 		margin-top: 2rem;
-		padding: 1rem 0;
+		padding: 0.75rem 0 0.25rem;
 		border-top: 1px solid var(--color-divider);
 		color: var(--color-text-sub);
 		font-size: var(--font-size-sub);
 	}
 
 	.groups {
-		display: grid;
-		gap: 0.5rem;
+		display: none;
 	}
 
 	h2 {
@@ -63,13 +71,32 @@
 	}
 
 	p {
-		margin: 0.5rem 0 0;
+		margin: 0;
+	}
+
+	@media (max-width: 63.99rem) {
+		.hide-on-sp {
+			display: none;
+		}
 	}
 
 	@media (min-width: 64rem) {
+		footer {
+			padding: 1rem 0;
+		}
+
 		.groups {
 			display: flex;
 			justify-content: space-between;
+			gap: 1.25rem;
+		}
+
+		p {
+			margin-top: 0.5rem;
+		}
+
+		.sp {
+			display: none;
 		}
 	}
 </style>

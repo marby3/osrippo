@@ -6,14 +6,14 @@ import { ja } from './ja';
 const at = (d: string) => sessionAt(Date.parse(`${d}T12:00:00+09:00`), null);
 
 test('いまの期間と、その最後の日', () => {
-	expect(ja.period.now(at('2027-01-14'))).toBe('いまは発議の期間です（1月14日まで）');
-	expect(ja.period.now(at('2027-01-15'))).toBe('いまは質疑と修正の期間です（1月21日まで）');
-	expect(ja.period.now(at('2027-02-28'))).toBe('いまは採決の期間です（2月28日まで）');
+	expect(ja.period.now(at('2027-01-14'))).toEqual(['いまは発議', '（1月14日まで）']);
+	expect(ja.period.now(at('2027-01-15'))).toEqual(['いまは質疑と修正', '（1月21日まで）']);
+	expect(ja.period.now(at('2027-02-28'))).toEqual(['いまは採決', '（2月28日まで）']);
 });
 
 test('開発用の短い会期は、時刻で出す', () => {
 	const s = sessionAt(40 * 60 * 1000 * 700_000, 40);
-	expect(ja.period.now(s)).toMatch(/^いまは発議の期間です（\d+時\d\d分まで）$/);
+	expect(ja.period.now(s).join('')).toMatch(/^いまは発議（\d+時\d\d分まで）$/);
 });
 
 test('質疑と修正案：始まる前と、終わったあと', () => {

@@ -106,7 +106,7 @@
 				<!-- 議員は投票できない（docs/spec/158.md の 3） -->
 				<LegislatorNote />
 			{:else}
-			<div class="standing"><VoteStanding eligible={data.eligible} total={data.total} done={data.done} /></div>
+			<div class="standing"><VoteStanding eligible={data.eligible} total={data.total} done={data.done} brief /></div>
 			<form
 				method="post"
 				action="?/vote"

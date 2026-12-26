@@ -1,7 +1,8 @@
-// Issue #295 基準6・9・10：採決のタブのサンプルの入口と、議員に出す「いまできること」。時刻と件数に左右されないよう、ここで描いて見る
+// Issue #295 基準6・9・10：採決のタブのサンプルの入口と、議員に出すホームの「ほかにいまできること」。時刻と件数に左右されないよう、ここで描いて見る
 import { render } from 'svelte/server';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { sessionAt } from '#lib/domain/session.ts';
+import MoreTodo from '#lib/components/MoreTodo.svelte';
 import SaiketsuPage from './+page.svelte';
 
 const state = vi.hoisted(() => ({ page: { url: new URL('https://example.com/saiketsu'), params: {}, data: {} as Record<string, unknown> } }));
@@ -25,11 +26,10 @@ test('入口は、期間外にも、採決の期間中は割り当て法案の�
 test('議員には、質疑の期間だけ質問への案内を出す。選挙期間中は出さない', () => {
 	const body = (day: number, data: object) => {
 		state.page.data = { legislator: true, ...data };
-		return html({ session: on(day), open: false, sample: false });
+		return render(MoreTodo, { props: { session: on(day) } }).body.replace(/<!--.*?-->/g, '');
 	};
 	expect(body(16, {})).toContain('審議中の法案に質問する');
 	expect(body(16, {})).not.toMatch(/修正案を出す|課題を書く/);
 	expect(body(16, { electionStopped: true })).not.toContain('審議中の法案に質問する');
-	expect(body(3, {})).toContain('いまは発議の期間です');
-	expect(body(3, {})).not.toContain('法案を書く');
+	expect(body(3, {})).toBe('');
 });
