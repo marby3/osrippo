@@ -322,24 +322,47 @@ test('#291 基準5：ログインの直後の同意の画面は、同意して�
 	await expect(u.page).toHaveURL(`${ORIGIN}/`);
 });
 
-test('#291 基準7：フッターは「きまり」と「このサイト」の2組。PC は横に並び、スマホは組ごとに折り返す', async ({ browser }, info) => {
-	const guest = await person(browser, info.project.name, 'footer', { login: false });
-	await guest.page.goto('/');
-	const footer = guest.page.getByRole('contentinfo');
-	const groups = { きまり: ['β版のお約束', '利用規約', 'プライバシーポリシー'], このサイト: ['お問い合わせ・削除依頼', 'このサイトのプログラム（GitHub）'] };
+/** フッターのリンク。スマホは短い字で出し、読み上げの名前は PC と同じ */
+const FOOTER = {
+	きまり: ['β版のお約束', '利用規約', 'プライバシーポリシー'],
+	このサイト: ['お問い合わせ・削除依頼', 'このサイトのプログラム（GitHub）'],
+	ほかの画面: ['委員会', '遊び方', '法案の書き方', '運営の記録']
+};
+
+test('#365 基準1：スマホのフッターは、見出しなしで、非公式の1行とリンクが2行以内に収まる', async ({ page }, info) => {
+	test.skip(info.project.name !== 'sp', 'スマホの案（SpFooter）');
+	await page.goto('/');
+	const footer = page.getByRole('contentinfo');
+	await expect(footer.getByText('国会・政府とは無関係の非公式サービスです')).toBeVisible();
+	await expect(footer.getByRole('heading')).toHaveCount(0);
+	const rows = new Set<number>();
+	for (const name of [...FOOTER.きまり, ...FOOTER.このサイト]) {
+		const box = (await footer.getByRole('link', { name, exact: true }).boundingBox())!;
+		expect(box.height, name).toBeGreaterThanOrEqual(44);
+		rows.add(Math.round(box.y));
+	}
+	expect(rows.size).toBeLessThanOrEqual(2);
+	expect((await footer.boundingBox())!.height).toBeLessThanOrEqual(140);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('#365 基準2：PC のフッターは「きまり」「このサイト」「ほかの画面」の3組が横に並ぶ', async ({ page }, info) => {
+	test.skip(info.project.name !== 'pc', 'PC の案（PcFooter）');
+	await page.goto('/');
+	const footer = page.getByRole('contentinfo');
 	const boxes = [];
-	for (const [name, links] of Object.entries(groups)) {
+	for (const [name, links] of Object.entries(FOOTER)) {
 		const nav = footer.getByRole('navigation', { name, exact: true });
 		await expect(nav.getByRole('link')).toHaveText(links);
-		for (const link of await nav.getByRole('link').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 		boxes.push((await nav.boundingBox())!);
 	}
+	for (const i of [1, 2]) {
+		expect(boxes[i].x).toBeGreaterThan(boxes[i - 1].x + boxes[i - 1].width);
+		expect(Math.abs(boxes[i].y - boxes[0].y)).toBeLessThan(1);
+	}
+	const hrefs = await footer.getByRole('navigation', { name: 'ほかの画面', exact: true }).getByRole('link').evaluateAll((a) => a.map((x) => x.getAttribute('href')));
+	expect(hrefs).toEqual(['/iinkai', '/asobikata', '/houan/kakikata', '/unei']);
 	await expect(footer).toContainText('国会・政府とは無関係の非公式サービスです');
-	if (info.project.name === 'pc') {
-		expect(boxes[1].x).toBeGreaterThan(boxes[0].x + boxes[0].width);
-		expect(Math.abs(boxes[1].y - boxes[0].y)).toBeLessThan(1);
-	} else expect(boxes[1].y).toBeGreaterThanOrEqual(boxes[0].y + boxes[0].height);
-	expect(await guest.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test('#290：画面の準備が終わる前に入れた同意のチェックと招待コードが、準備のあとも残る', async ({ browser }, info) => {
