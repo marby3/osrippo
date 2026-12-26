@@ -226,7 +226,7 @@ test('法案に質疑し、修正案を取り込み、採決で可決される�
 	// Z は前の月に何もしていないので、参考の票になる
 	await z.setNow(at(now, 22));
 	await vote(z.page, voteAt, '賛成');
-	await expect(z.page.getByText('参考の票として数えます')).toBeVisible();
+	await expect(z.page.getByRole('main').getByText('参考の票', { exact: true })).toBeVisible();
 
 	// A・B・C・D には割り当てられない（自分が提出・賛同した法案）
 	await a.setNow(at(now, 22));
