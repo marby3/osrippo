@@ -170,7 +170,14 @@ export const ja = {
 		recordsHelp: '法案への票と、賛成寄り・反対寄りなどの立場を、票の集計や不正の防止に使います。だれがどう投票したかは公開しません。',
 		recordsRequired: 'この同意も要ります。チェックを入れてください。'
 	},
-	footer: { rules: 'きまり', site: 'このサイト' },
+	footer: {
+		rules: 'きまり',
+		site: 'このサイト',
+		others: 'ほかの画面',
+		asobikata: '遊び方',
+		/** スマホで見せる短い字。読み上げの名前は PC と同じ */
+		contactShort: 'お問い合わせ'
+	},
 	/** 問い合わせの窓口（Issue #231 基準4。設計書 docs/spec/231-b.md の A〜H） */
 	contact: {
 		pageTitle: 'お問い合わせ・削除依頼｜オープンソース立法府',
@@ -578,13 +585,16 @@ export const ja = {
 		/** PC の 2:1:1 の区切り */
 		segments: (s: Session) => ['1〜2週 発議', '3週 質疑・修正', `4週 採決（${sessionPoint(s, s.voteAt, false)}から）`]
 	},
-	/** いまの期間と、いまできること（Issue #295）。日付は会期の決まりの値から作る */
+	/** いまの時期の帯と、いまできること（Issue #295・#365）。日付は会期の決まりの値から作る */
 	period: {
-		label: 'いまできること',
-		now: (s: Session) => {
+		label: 'いまの時期',
+		/** 一覧の帯：[太字, 後] */
+		now: (s: Session): [string, string] => {
 			const end = { proposal: s.deliberationAt, deliberation: s.voteAt, vote: s.endsAt }[s.stage];
-			return `いまは${STAGE_NAMES[s.stage]}の期間です（${lastDay(s, end)}まで）`;
+			return [`いまは${STAGE_NAMES[s.stage]}`, `（${lastDay(s, end)}まで）`];
 		},
+		/** ホームの折りたたみの見出し */
+		more: 'ほかにいまできること',
 		/** 期間ごとにできること。「課題を書く」「課題に解決策を書く」は、どの期間でもできる */
 		todo: {
 			proposal: [
@@ -608,6 +618,19 @@ export const ja = {
 		},
 		/** 議員にできるのは、質疑の期間の質問だけ（docs/spec/158.md の 3） */
 		legislatorTodo: { proposal: [], deliberation: [{ href: '/houan', label: '審議中の法案に質問する' }], vote: [] },
+		/** 法案の一覧の帯のリンク（Issue #365）。先にあるものから、いま開いているタブでない1つを出す。スマホの1行に収まる長さにする */
+		bills: {
+			proposal: [{ href: '/houan/kaku', label: '法案を書く' }],
+			deliberation: [
+				{ href: '/houan?tab=shitagaki', label: '下書きに賛同する' },
+				{ href: '/houan', label: '法案に質問する' }
+			],
+			vote: [
+				{ href: '/houan?tab=shitagaki', label: '法案の下書きに賛同する' },
+				{ href: '/saiketsu', label: '割り当て法案に投票する' }
+			]
+		},
+		legislatorBills: { proposal: [], deliberation: [{ href: '/houan', label: '法案に質問する' }], vote: [] },
 		/** 発議の期間のほかで出す */
 		drafts: 'いま発議した法案は、次の会期で審議します。',
 		/** 質疑・修正案のタブ。s はその法案を審議する会期 */
@@ -1026,6 +1049,9 @@ export const ja = {
 		reference: 'このアカウントの票は参考の票として数えます。会期が始まる前日までに登録し、それまでに参加したことのある人の票を、可否に使います。',
 		/** 公開月だけ（Issue #228） */
 		launchReference: 'このアカウントの票は参考の票として数えます。1月の採決では、1月21日までに登録し、それまでに参加したことのある人の票を、可否に使います。',
+		/** ホームと投票の画面では、説明を折りたたむ（Issue #365） */
+		referenceBadge: '参考の票',
+		referenceMore: 'くわしく',
 		changesCount: (n: number) => `変更点 ${n}か所`,
 		changesOpen: 'を見る',
 		yourVote: 'あなたの票',

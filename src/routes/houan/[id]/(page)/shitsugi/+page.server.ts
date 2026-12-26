@@ -58,7 +58,7 @@ export const load: PageServerLoad = async (event) => {
 		points: points.map(({ no, title, closed }) => ({ no, title, closed })),
 		canPoint,
 		// 書けない時期の案内（Issue #295）。撤回と非表示の法案には出さない
-		closedWindow: hidden || progress === 'deliberation' || progress === 'withdrawn' ? null : { session, current, ended: progress !== 'proposed' },
+		closedWindow: hidden || progress === 'deliberation' || progress === 'withdrawn' ? null : { session, ended: progress !== 'proposed' },
 		questions: rows,
 		// 質疑・答弁・補足の本文の「特商法9条」を条へのリンクにする（Issue #165）
 		lawRefs: await lawRefsFor(

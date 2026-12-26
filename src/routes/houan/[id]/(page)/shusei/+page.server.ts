@@ -43,7 +43,7 @@ export const load: PageServerLoad = async (event) => {
 		page,
 		total: await amendmentCount(db, bill.id),
 		// 書けない時期の案内（Issue #295）。撤回と非表示の法案には出さない
-		closedWindow: hidden || progress === 'deliberation' || progress === 'withdrawn' ? null : { session, current: sessionsAt(now).session, ended: progress !== 'proposed' },
+		closedWindow: hidden || progress === 'deliberation' || progress === 'withdrawn' ? null : { session, ended: progress !== 'proposed' },
 		progress,
 		isAuthor,
 		isSide,

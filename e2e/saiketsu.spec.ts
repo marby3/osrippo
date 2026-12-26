@@ -241,16 +241,23 @@ test('基準6：投票すると一覧が投票済みになり、開き直すと�
 	await expect(radio(other.page, '反対')).not.toBeChecked();
 });
 
-test('基準7：投票資格がなければ参考の票と理由を出す。資格があって割り当てが残っていれば、すべて投票すると数えた票になると出す', async ({ browser }, info) => {
+test('#365 基準7：参考の票の説明の全文は採決の一覧だけ。ホームと投票の画面は「参考の票」の札と「くわしく」。資格があって割り当てが残っていれば、すべて投票すると数えた票になると出す', async ({ browser }, info) => {
 	const w = info.project.name;
 	const s = setup(browser, w, 7);
 	const bills = [await s.bill(`案内の法案1 ${s.label}`), await s.bill(`案内の法案2 ${s.label}`)];
 
 	// 前の月に何もしていない人
 	const newcomer = await s.person(at(s.month, 22));
-	for (const path of ['/saiketsu', votePath(bills[0].id)]) {
+	for (const path of ['/saiketsu', '/', votePath(bills[0].id)]) {
 		await openPage(newcomer.page, path);
-		await expect(newcomer.page.getByText('参考の票として数えます')).toBeVisible();
+		const reason = newcomer.page.getByText('参考の票として数えます');
+		if (path !== '/saiketsu') {
+			await expect(reason).toBeHidden();
+			await expect(main(newcomer.page).getByText('参考の票', { exact: true })).toBeVisible();
+			await main(newcomer.page).getByText('くわしく', { exact: true }).click();
+			await expect(newcomer.page).toHaveURL(path);
+		} else await expect(main(newcomer.page).getByText('くわしく', { exact: true })).toHaveCount(0);
+		await expect(reason).toBeVisible();
 		await expect(newcomer.page.getByText(/数えた票になります/)).toHaveCount(0);
 	}
 

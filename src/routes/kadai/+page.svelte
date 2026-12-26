@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import PeriodGuide from '#lib/components/PeriodGuide.svelte';
+	import PeriodBand from '#lib/components/PeriodBand.svelte';
 	import SampleEntry from '#lib/components/SampleEntry.svelte';
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import { ja } from '#lib/copy/ja.ts';
@@ -39,7 +39,7 @@
 			{#if !data.legislator}<a class="write" href="/kadai/kaku"><span aria-hidden="true">＋</span> {ja.issue.write}</a>{/if}
 		</div>
 	</header>
-	<PeriodGuide session={data.session} />
+	<PeriodBand session={data.session} />
 
 	<div class="layout">
 		<div class="side">
