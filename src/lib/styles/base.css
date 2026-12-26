@@ -93,6 +93,17 @@ a:hover {
 	}
 }
 
+/* 賛成・反対・棄権の塗り（Issue #366）。四角（VoteMark）と棒（VoteBar）で使う。反対は斜線も付け、色だけで示さない */
+.vote-yes {
+	background: var(--color-support);
+}
+.vote-no {
+	background: var(--color-oppose) repeating-linear-gradient(135deg, var(--color-oppose) 0 6px, var(--color-del-text) 6px 12px);
+}
+.vote-abstain {
+	background: var(--color-divider);
+}
+
 /* 画面には出さず、読み上げにだけ残す */
 .visually-hidden {
 	position: absolute;

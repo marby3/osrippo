@@ -376,7 +376,7 @@ export async function simulate(http: Recorder, opts: SimulateOptions): Promise<S
 	const reader = bots[0];
 	reader.now = timeOf(next, 1, 60);
 	const settled = await reader.ok('修正案の一覧', `/houan/${billA.id}/shusei`);
-	steps.amendmentsAdopted = [...settled.text.matchAll(/<p class="status[^"]*">可決<\/p>/g)].length;
+	steps.amendmentsAdopted = [...settled.text.matchAll(/<p class="status[^"]*">(?:<!--[^>]*-->)*<span[^>]*>可決<\/span>/g)].length;
 	const committee = await reader.ok('委員会のページ', '/iinkai');
 	steps.chairElected = named(committee.text, candidate.name) && !committee.text.includes('今月は委員長がいません');
 

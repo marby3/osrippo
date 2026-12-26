@@ -5,6 +5,7 @@
 	import CommentarySection from '#lib/components/CommentarySection.svelte';
 	import TobenItem from '#lib/components/TobenItem.svelte';
 	// 法案のページの概要（SpBillSummary・PcBillSummary）
+	import StageText from '#lib/components/StageText.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { ja } from '#lib/copy/ja.ts';
@@ -21,11 +22,11 @@
 	const remaining = $derived(support.required === null ? null : Math.max(0, support.required - support.count));
 	/** いまの段の位置 */
 	const current = $derived(BILL_PROGRESS_STEP[data.progress]);
-	/** 段の名前：次の段には日付を出し、会期が終わったら最後の段「結果」を可決・否決・廃案にする（docs/spec/50.md 決めたこと6、docs/spec/71.md 決めたこと9） */
+	/** 段の名前：次の段には日付を出し、会期が終わったら最後の段「結果」を可決・否決・廃案の札にする（docs/spec/50.md 決めたこと6、docs/spec/71.md 決めたこと9） */
 	const stageName = (name: string, i: number) => {
 		const next = data.next;
 		if (next && i === BILL_PROGRESS_STEP[next.stage]) return ja.bill.page.stageFrom(name, next.session, next.at);
-		return data.progress === 'lapsed' && i === BILL_PROGRESS_STEP.lapsed ? ja.bill.progress[data.stage] : name;
+		return name;
 	};
 </script>
 
@@ -93,7 +94,7 @@
 			<ol>
 				{#each ja.bill.page.stages as stage, i (stage)}
 					<li class:done={i < current} class:current={i === current}>
-						<span class="dot" aria-hidden="true"></span>{stageName(stage, i)}{#if i === current}{ja.bill.page.here}{/if}
+						<span class="dot" aria-hidden="true"></span>{#if data.progress === 'lapsed' && i === BILL_PROGRESS_STEP.lapsed}<StageText stage={data.stage} words={ja.bill.progress} />{:else}{stageName(stage, i)}{/if}{#if i === current}{ja.bill.page.here}{/if}
 					</li>
 				{/each}
 			</ol>

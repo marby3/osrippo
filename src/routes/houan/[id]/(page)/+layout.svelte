@@ -2,6 +2,7 @@
 	// 法案のページの上の部分とタブ（SpBillSummary・PcBillSummary）。質疑のタブは発議から出す（Issue #66）
 	import Crumbs from '#lib/components/Crumbs.svelte';
 	import { page } from '$app/state';
+	import StageText from '#lib/components/StageText.svelte';
 	import { hiddenBillMessage, ja } from '#lib/copy/ja.ts';
 	import type { LayoutProps } from './$types';
 
@@ -41,7 +42,7 @@
 		<p class="formal">{ja.bill.merge.link}{#each data.merge.merged as other, i (other.id)}{#if i > 0}{ja.bill.merge.separator}{/if}<a href="/houan/{other.id}">{other.title}</a>{/each}</p>
 	{/if}
 	<p class="now sp">
-		{ja.bill.page.now}<strong>{ja.bill.progress[data.stage]}</strong>{#if data.progress === 'deliberation'}{ja.session.week(3)}{:else if data.progress === 'vote'}{ja.session.week(4)}{/if}
+		{ja.bill.page.now}<strong><StageText stage={data.stage} words={ja.bill.progress} /></strong>{#if data.progress === 'deliberation'}{ja.session.week(3)}{:else if data.progress === 'vote'}{ja.session.week(4)}{/if}
 	</p>
 	{#if data.next}<p class="next sp">{ja.bill.page.nextLine(ja.bill.progress[data.next.stage], data.next.session, data.next.at)}</p>{/if}
 	{#if data.adjustment}<p class="adjusting">{ja.ifLaw.adjusting[data.adjustment.reason as 'article' | 'title']} {ja.ifLaw.due(data.adjustment.dueAt)}</p>{/if}

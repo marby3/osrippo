@@ -1,7 +1,10 @@
 <script lang="ts">
-	// 採決の結果（SpResult・PcResult）。帯グラフは色だけで示さない（反対は斜線、棄権は白で、数も出す）。
+	// 採決の結果（SpResult・PcResult）。可決は青、否決は橙。帯グラフは色だけで示さない（反対は斜線、棄権は灰で、数も出す。Issue #366）。
 	// 参考の票はスマホでは開閉し、PC は最初から出す。見出しの文字は1か所に置き、開くボタンはその上に重ねる
+	import AmendmentStatus from '#lib/components/AmendmentStatus.svelte';
 	import Crumbs from '#lib/components/Crumbs.svelte';
+	import VoteBar from '#lib/components/VoteBar.svelte';
+	import VoteMark from '#lib/components/VoteMark.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import { VOTE_CHOICES } from '#lib/domain/votes.ts';
 	import type { PageProps } from './$types';
@@ -46,7 +49,7 @@
 	{:else}
 		<div class="layout">
 			<div class="content">
-				<section class="verdict" class:passed={data.outcome === 'passed'}>
+				<section class="verdict" class:passed={data.outcome === 'passed'} class:rejected={data.outcome === 'rejected'}>
 					<p class="word">{ja.result.words[data.outcome]}</p>
 					<p class="note">{note}</p>
 					{#if data.voidedNote}<p class="due">{ja.review.voidedReason(data.voidedNote)}</p>{/if}
@@ -57,17 +60,11 @@
 
 				<section class="counts">
 					<h2>{ja.result.counted(total)}</h2>
-					{#if total}
-						<div class="bar" aria-hidden="true">
-							{#each VOTE_CHOICES as choice (choice)}
-								{#if data.counted[choice]}<span class={choice} style:flex-grow={data.counted[choice]}></span>{/if}
-							{/each}
-						</div>
-					{/if}
+					<VoteBar counts={data.counted} big />
 					<dl>
 						{#each VOTE_CHOICES as choice (choice)}
 							<div>
-								<dt>{ja.result.choices[choice]}</dt>
+								<dt><VoteMark {choice} /> {ja.result.choices[choice]}</dt>
 								<dd>{data.counted[choice]}</dd>
 							</div>
 						{/each}
@@ -110,7 +107,7 @@
 						<h2>{ja.result.amendmentsHeading}</h2>
 						<ul>
 							{#each data.amendments as a (a.id)}
-								<li>{ja.result.amendmentRow(a.location, ja.amendment.statuses[a.status])}</li>
+								<li>{ja.result.amendmentRow(a.location)}<AmendmentStatus status={a.status} /></li>
 							{/each}
 						</ul>
 						<p><a href="/houan/{data.bill.id}/shusei">{ja.result.amendmentsLink}</a></p>
@@ -198,7 +195,11 @@
 	}
 
 	.verdict.passed {
-		border-color: var(--color-base);
+		border-color: var(--color-support);
+	}
+
+	.verdict.rejected {
+		border-color: var(--color-oppose);
 	}
 
 	.word {
@@ -207,6 +208,14 @@
 		font-size: calc(var(--font-size-page-title) * 1.75);
 		font-weight: bold;
 		line-height: 1.2;
+	}
+
+	.passed .word {
+		color: var(--color-support);
+	}
+
+	.rejected .word {
+		color: var(--color-oppose);
 	}
 
 	.note {
@@ -272,31 +281,6 @@
 	.stance td {
 		font-size: var(--font-size-body);
 		font-weight: bold;
-	}
-
-	.bar {
-		display: flex;
-		height: 1.5rem;
-		margin-top: 0.5rem;
-		overflow: hidden;
-		border: 1px solid var(--color-text);
-		border-radius: var(--radius-s);
-	}
-
-	.bar span {
-		flex-basis: 0;
-	}
-
-	.bar .yes {
-		background: var(--color-support);
-	}
-
-	.bar .no {
-		background-image: repeating-linear-gradient(135deg, var(--color-oppose) 0 6px, var(--color-del-text) 6px 12px);
-	}
-
-	.bar .abstain {
-		background: var(--color-bg);
 	}
 
 	dl {
