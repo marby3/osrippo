@@ -12,7 +12,7 @@ const EMPTY = {
 	hirottaPage: 1, hirottaLogs: [], hirottaLogsHasNext: false,
 	tobenPage: 1, tobenLogs: [], tobenLogsHasNext: false
 };
-const html = (over: object = {}) => render(UneiPage, { props: { data: { ...EMPTY, ...over }, params: {} } as never }).body.replace(/<!--.*?-->/g, '');
+const html = (over: object = {}) => render(UneiPage, { props: { data: { ...EMPTY, ...over }, params: {} } as never }).body.split('<!--').map((part, i) => (i ? part.slice(part.indexOf('-->') + 3) : part)).join('');
 const headings = (body: string) => [...body.matchAll(/<h2[^>]*>(.*?)<\/h2>/g)].map((m) => m[1]);
 const NONE = ['対応の記録', '招待コードの切り替え', '採決の確認の記録', '法案と、その質疑・修正案・専門家の解説への対応', '認証の記録', '議員の反応の記録', '答弁イベントへの対応'];
 const FIXED = ['非表示にする基準', 'アカウントの停止', '名前を戻した件数'];
