@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 会期のリプレイ（SpReplay・PcReplay、Issue #170）。課題 → 法案 → 質疑の要点 → 採決 → IF世界で変わった条文の順。
+	// 会期のリプレイ（SpReplay・PcReplay、Issue #170）。課題 → 法案と採決 → 質疑の要点 → IF世界で変わった条文の順（Issue #368）。
 	// 採決は票の数だけ（個人の票と立場別の区分は出さない）。IF世界の条文の節には帯を付ける。変更点は色だけで示さない（DiffText）
 	import Crumbs from '#lib/components/Crumbs.svelte';
 	import DiffText from '#lib/components/DiffText.svelte';
@@ -13,7 +13,8 @@
 	const name = $derived(ja.toukei.session(data.session));
 	/** 何もないときの文。結果を数え終わるまでは、「ありません」と言い切らない（Issue #311） */
 	const none = (text: string) => (data.counting ? ja.result.counting : text);
-	const keys = ['issues', 'bills', 'points', 'votes', 'ifWorld'] as const;
+	const sum = (c: { yes: number; no: number; abstain: number }) => c.yes + c.no + c.abstain;
+	const keys = ['issues', 'votes', 'points', 'ifWorld'] as const;
 </script>
 
 <svelte:head>
@@ -47,15 +48,32 @@
 		{/if}
 	</section>
 
-	<section id="kaiki-bills" aria-labelledby="kaiki-bills-heading">
-		<h2 id="kaiki-bills-heading">{t.headings.bills}</h2>
-		{#if data.bills.length}
+	<section id="kaiki-votes" aria-labelledby="kaiki-votes-heading">
+		<h2 id="kaiki-votes-heading">{t.headings.votes}</h2>
+		{#if data.votes.length}
 			<!-- 数え終わるまでは、そのときの本数を全体の本数のように出さない -->
-			{#if !data.counting}<p>{t.billsSummary(data.bills.length, data.amended)}</p>{/if}
-			<ul class="plain bills">
-				{#each data.bills as bill (bill.id)}<li><a href="/houan/{bill.id}">{bill.title}</a></li>{/each}
+			{#if !data.counting}<p>{t.billsSummary(data.votes.length, data.amended)}</p>{/if}
+			<ul class="plain votes">
+				{#each data.votes as vote (vote.billId)}
+					<li>
+						<a class="title" href="/saiketsu/{vote.billId}/kekka">{vote.title}</a>
+						{#if vote.state === 'reviewing'}
+							<p class="reviewing">{ja.toukei.reviewing}</p>
+						{:else}
+							{@const hasReference = sum(vote.reference) > 0}
+							<!-- 参考の票がなければ、見出しは読み上げにだけ残す -->
+							<p class="count">
+								<span class="word">{ja.result.words[vote.state]}</span>
+								<span class:visually-hidden={!hasReference}>{t.counted}</span>
+								{t.line(vote.counted)}
+							</p>
+							{#if hasReference}<p class="count reference"><span>{t.reference}</span> {t.line(vote.reference)}</p>{/if}
+						{/if}
+					</li>
+				{/each}
 			</ul>
 			{#if data.counting}<p class="empty">{ja.result.counting}</p>{/if}
+			<p class="note">{ja.result.notice}{t.stanceNote}</p>
 		{:else}
 			<p class="empty">{none(t.noBills)}</p>
 		{/if}
@@ -78,34 +96,6 @@
 			</ul>
 		{:else}
 			<p class="empty">{none(t.noPoints)}</p>
-		{/if}
-	</section>
-
-	<section id="kaiki-votes" aria-labelledby="kaiki-votes-heading">
-		<h2 id="kaiki-votes-heading">{t.headings.votes}</h2>
-		{#if data.votes.length}
-			<!-- PC は表の形にし、見出しの行を出す。各行の「数えた票」「参考の票」は読み上げにだけ残す（PcReplay） -->
-			<div class="vote-head" aria-hidden="true">
-				<span>{t.columns.bill}</span><span>{t.columns.outcome}</span><span>{t.columns.counted}</span><span>{t.columns.reference}</span>
-			</div>
-			<ul class="plain votes">
-				{#each data.votes as vote (vote.billId)}
-					<li>
-						<a class="title" href="/saiketsu/{vote.billId}/kekka">{vote.title}</a>
-						{#if vote.state === 'reviewing'}
-							<p class="reviewing">{ja.toukei.reviewing}</p>
-						{:else}
-							<p class="word">{ja.result.words[vote.state]}</p>
-							<p class="count"><span class="label">{t.counted}</span> {t.line(vote.counted)}</p>
-							<p class="count reference"><span class="label">{t.reference}</span> {t.line(vote.reference)}</p>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-			{#if data.counting}<p class="empty">{ja.result.counting}</p>{/if}
-			<p class="note">{ja.result.notice}{t.stanceNote}</p>
-		{:else}
-			<p class="empty">{none(t.noBills)}</p>
 		{/if}
 	</section>
 
@@ -185,13 +175,11 @@
 		display: none;
 	}
 
-	.issues li,
-	.bills li {
+	.issues li {
 		padding: 0.5rem 0;
 	}
 
-	.issues a,
-	.bills a {
+	.issues a {
 		font-weight: bold;
 	}
 
@@ -217,15 +205,9 @@
 		font-weight: bold;
 	}
 
-	.vote-head {
-		display: none;
-	}
-
 	.votes li {
-		margin-top: 0.75rem;
-		padding: 1rem;
-		border: 1px solid var(--color-input-border);
-		border-radius: var(--radius-l);
+		padding: 0.75rem 0;
+		border-bottom: 1px solid var(--color-divider);
 	}
 
 	.votes .title {
@@ -233,8 +215,7 @@
 	}
 
 	.word {
-		margin: 0.25rem 0;
-		font-size: var(--font-size-page-title);
+		margin-right: 0.5rem;
 		font-weight: bold;
 	}
 
@@ -244,7 +225,7 @@
 	}
 
 	.count {
-		margin: 0;
+		margin: 0.25rem 0 0;
 		font-size: var(--font-size-sub);
 	}
 
@@ -283,7 +264,7 @@
 
 		.jumps ul {
 			display: grid;
-			grid-template-columns: repeat(5, minmax(0, 1fr));
+			grid-template-columns: repeat(4, minmax(0, 1fr));
 			gap: 0.5rem;
 			margin: 0;
 			padding: 0;
@@ -308,58 +289,12 @@
 			color: var(--color-if);
 		}
 
-		.issues li,
-		.bills li {
+		.issues li {
 			padding: 0.25rem 0;
 		}
 
 		.issues .meta {
 			display: inline;
-		}
-
-		/* PC は1行に、法案・結果・数えた票・参考の票（PcReplay の表） */
-		.vote-head,
-		.votes li {
-			display: grid;
-			grid-template-columns: minmax(0, 2fr) 4rem minmax(0, 1.5fr) minmax(0, 1.5fr);
-			gap: 1rem;
-			align-items: baseline;
-			margin: 0;
-			padding: 0.75rem 0;
-			border: none;
-			border-bottom: 1px solid var(--color-divider);
-			border-radius: 0;
-		}
-
-		.vote-head {
-			padding-bottom: 0.5rem;
-			border-bottom: 2px solid var(--color-text);
-			color: var(--color-text-sub);
-			font-size: var(--font-size-sub);
-		}
-
-		.votes .title {
-			font-weight: normal;
-		}
-
-		/* 見出しの行があるので、各行の見出しは読み上げにだけ残す（.visually-hidden と同じ形） */
-		.count .label {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
-			white-space: nowrap;
-		}
-
-		.word {
-			margin: 0;
-			font-size: var(--font-size-body);
-		}
-
-		.reviewing {
-			grid-column: 2 / -1;
-			margin: 0;
 		}
 	}
 </style>

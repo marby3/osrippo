@@ -109,7 +109,7 @@ async function build(browser: Browser, w: Width) {
 	// 結果を数え終わるまでは、「ありません」と言わず、集計中と出す（Issue #311）
 	const early = await anonymous(browser, at(next(month), 1));
 	await early.goto(replayOf(month));
-	for (const name of ['1. 課題', '2. 法案', '3. 質疑の要点', '4. 採決', '5. 変わったIF法律の条文']) await expect(region(early, name)).toContainText('結果を集計しています');
+	for (const name of ['1. 課題', '2. 法案と採決', '3. 質疑の要点', '4. 変わったIF法律の条文']) await expect(region(early, name)).toContainText('結果を集計しています');
 	await expect(early.getByRole('main')).not.toContainText(/(課題|法案)はありません|この会期には、ありません/);
 
 	// 次の月に結果のページを読むと、会期の結果が記録され、可決した法案が IF世界に反映される
@@ -138,7 +138,7 @@ async function anonymous(browser: Browser, now: string) {
 const region = (u: Page, name: string) => u.getByRole('region', { name, exact: true });
 const dataOf = async (u: Page, path: string) => (await u.request.get(`${path}/__data.json`)).text();
 
-test('基準1：終わった会期のページに、課題 → 法案 → 質疑の要点 → 採決 → IF世界で変わった条文の順に出る。終わっていない会期は 404。ログインなしで読める', async ({ browser }, info) => {
+test('基準1：終わった会期のページに、課題 → 法案と採決 → 質疑の要点 → IF世界で変わった条文の順に出る。終わっていない会期は 404。ログインなしで読める', async ({ browser }, info) => {
 	const w = info.project.name as Width;
 	const s = await session(browser, w);
 	const v = await anonymous(browser, at(next(s.month), 3));
@@ -146,17 +146,14 @@ test('基準1：終わった会期のページに、課題 → 法案 → 質疑
 	expect(res?.status()).toBe(200);
 	await expect(v.getByRole('main')).not.toContainText('結果を集計しています');
 	await expect(v.getByRole('heading', { level: 1, name: `${Number(s.month.slice(0, 4))}年5月の会期` })).toBeVisible();
-	await expect(v.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(['1. 課題', '2. 法案', '3. 質疑の要点', '4. 採決', '5. 変わったIF法律の条文']);
+	await expect(v.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(['1. 課題', '2. 法案と採決', '3. 質疑の要点', '4. 変わったIF法律の条文']);
 
 	// 課題は、この会期の法案のもとになった課題
 	const issues = region(v, '1. 課題');
 	await expect(issues.getByRole('link', { name: s.p.issueTitle })).toHaveAttribute('href', `/kadai/${s.p.issueId}`);
 	await expect(issues.getByRole('link', { name: s.q.issueTitle })).toHaveAttribute('href', `/kadai/${s.q.issueId}`);
 	await expect(issues).not.toContainText(s.r.issueTitle);
-	const bills = region(v, '2. 法案');
-	await expect(bills.getByRole('link', { name: s.p.title })).toHaveAttribute('href', s.p.path);
-	await expect(bills.getByRole('link', { name: s.q.title })).toHaveAttribute('href', s.q.path);
-	await expect(bills).not.toContainText(s.r.title);
+	await expect(region(v, '2. 法案と採決')).not.toContainText(s.r.title);
 
 	// 会期の途中・まだ来ていない会期は 404
 	const during = await anonymous(browser, at(s.month, 25));
@@ -169,7 +166,7 @@ test('基準2：採決の節に、数えた票と参考の票の内訳と「ゲ�
 	const s = await session(browser, w);
 	const v = await anonymous(browser, at(next(s.month), 3));
 	await v.goto(replayOf(s.month));
-	const votes = region(v, '4. 採決');
+	const votes = region(v, '2. 法案と採決');
 	const passed = votes.getByRole('listitem').filter({ hasText: s.p.title });
 	await expect(passed.getByText('可決', { exact: true })).toBeVisible();
 	await expect(passed).toContainText(/数えた票\s*賛成\s*10\s*・\s*反対\s*0\s*・\s*棄権\s*0/);
@@ -177,16 +174,34 @@ test('基準2：採決の節に、数えた票と参考の票の内訳と「ゲ�
 	await expect(passed.getByRole('link', { name: s.p.title })).toHaveAttribute('href', `/saiketsu/${s.p.id}/kekka`);
 	const rejected = votes.getByRole('listitem').filter({ hasText: s.q.title });
 	await expect(rejected.getByText('否決', { exact: true })).toBeVisible();
-	await expect(rejected).toContainText(/数えた票\s*賛成\s*0\s*・\s*反対\s*10\s*・\s*棄権\s*0/);
-	await expect(rejected).toContainText(/参考の票\s*賛成\s*0\s*・\s*反対\s*0\s*・\s*棄権\s*0/);
+	await expect(rejected).toContainText(/賛成\s*0\s*・\s*反対\s*10\s*・\s*棄権\s*0/);
 	await expect(votes).toContainText('ゲームの中の結果です。世論調査ではありません。');
 
 	// 確認中の法案だけの会期
 	const later = await anonymous(browser, at(next(s.heldMonth), 3));
 	await later.goto(replayOf(s.heldMonth));
-	const held = region(later, '4. 採決').getByRole('listitem').filter({ hasText: s.r.title });
+	const held = region(later, '2. 法案と採決').getByRole('listitem').filter({ hasText: s.r.title });
 	await expect(held).toContainText('結果を確認しています');
 	await expect(held).not.toContainText(/可決|否決|廃案|数えた票|参考の票|賛成|反対|棄権/);
+});
+
+test('#368 基準2：「法案と採決」は1つの節で、同じ法案は1回だけ、結果のページへのリンクで出る。「参考の票」の行は、0のときは出ない', async ({ browser }, info) => {
+	const w = info.project.name as Width;
+	const s = await session(browser, w);
+	const v = await anonymous(browser, at(next(s.month), 3));
+	await v.goto(replayOf(s.month));
+	const votes = region(v, '2. 法案と採決');
+	await expect(votes).toContainText('2本が採決されました。');
+	// 同じ法案へのリンクは1つだけ（ページの中の、この節と質疑の要点のほかには法案の名前のリンクがない）
+	const main = v.getByRole('main');
+	for (const bill of [s.p, s.q]) {
+		await expect(main.getByRole('link', { name: bill.title, exact: true })).toHaveCount(1);
+		await expect(votes.getByRole('link', { name: bill.title, exact: true })).toHaveAttribute('href', `/saiketsu/${bill.id}/kekka`);
+	}
+	await expect(votes.getByRole('listitem').filter({ hasText: s.p.title }).getByText('参考の票')).toBeVisible();
+	await expect(votes.getByRole('listitem').filter({ hasText: s.q.title })).not.toContainText('参考の票');
+	// PC の節へ移るボタンも4つ
+	if (w === 'pc') await expect(v.getByRole('navigation', { name: 'この会期の節' }).getByRole('link')).toHaveText(['1. 課題', '2. 法案と採決', '3. 質疑の要点', '4. IF法律']);
 });
 
 test('基準3：個人の票と、10人未満の区分は出さない', async ({ browser }, info) => {
@@ -214,7 +229,7 @@ test('基準4：IF世界で変わった条文の節に、紫の斜線の帯と�
 	await v.goto(replayOf(s.month));
 	await hydrated(v);
 	await expect(v.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
-	const ifWorld = region(v, '5. 変わったIF法律の条文');
+	const ifWorld = region(v, '4. 変わったIF法律の条文');
 	const band = ifWorld.locator('[data-if-band]');
 	await expect(band).toBeVisible();
 	await expect(band).toHaveCSS('background-image', /gradient/);
