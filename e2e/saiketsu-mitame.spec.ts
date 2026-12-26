@@ -115,3 +115,17 @@ test('基準3：結果のページの下のリンクは「›」の付いた行�
 		expect(list.y).toBeGreaterThan(reference.y + reference.height);
 	}
 });
+
+test('#366 基準5：投票の画面の選ぶ所と、投票の前の一覧には、賛成・反対の色も棒も付かない', async ({ browser }, info) => {
+	test.setTimeout(120_000);
+	const { reader } = await voteRow(browser, info.project.name, 6);
+	const choices = reader.getByRole('radiogroup').locator('label');
+	await expect(choices).toHaveCount(3);
+	const looks = await choices.evaluateAll((els) => els.slice(0, 2).map((el) => { const c = getComputedStyle(el); return [c.color, c.backgroundColor, c.backgroundImage, c.borderTopColor].join(); }));
+	expect(looks[0]).toBe(looks[1]);
+	const colored = '[data-vote-mark], [data-vote-bar], [data-result]';
+	await expect(reader.locator(colored)).toHaveCount(0);
+	await reader.goto('/saiketsu');
+	await expect(reader.getByRole('heading', { level: 1 })).toBeAttached();
+	await expect(reader.locator(colored)).toHaveCount(0);
+});

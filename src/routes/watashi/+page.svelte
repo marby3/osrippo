@@ -3,9 +3,11 @@
 	// スマホは1列（カード → 法案 → 修正案 → 立候補 → ログイン方法 → ログアウト）、PC は左にカード・ログイン方法・ログアウト、右に法案・修正案・立候補。
 	// 中身のない法案・修正案の節は、1行にまとめる（Issue #368）
 	import { hiddenBillMessage, ja } from '#lib/copy/ja.ts';
+	import AmendmentStatus from '#lib/components/AmendmentStatus.svelte';
 	import LoginMethods from '#lib/components/LoginMethods.svelte';
 	import LoginResult from '#lib/components/LoginResult.svelte';
 	import NameForm from '#lib/components/NameForm.svelte';
+	import StageText from '#lib/components/StageText.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -80,7 +82,7 @@
 								<td role="cell" class="meta">{ja.watashi.bills.roles[bill.role]}</td>
 								<td role="cell" class="meta">
 									<span class="separator" aria-hidden="true">{ja.watashi.bills.separator}</span><span class:strong={bill.stage === 'passed' || bill.stage === 'rejected'}
-										>{ja.watashi.bills.stage(ja.bill.list.stages[bill.stage], bill.session)}</span
+										><StageText stage={bill.stage} words={ja.bill.list.stages} />{ja.watashi.bills.session(bill.session)}</span
 									>
 								</td>
 							</tr>
@@ -98,7 +100,7 @@
 					{#each data.amendments.rows as a (a.id)}
 						<li>
 							<a href="/houan/{a.billId}/shusei">{a.billTitle}</a>
-							<span class="meta">{ja.watashi.amendments.meta(a.lawTitle, a.location, ja.amendment.statuses[a.status])}</span>
+							<span class="meta">{ja.watashi.amendments.meta(a.lawTitle, a.location)}<AmendmentStatus status={a.status} /></span>
 						</li>
 					{/each}
 				</ul>

@@ -2,6 +2,7 @@
 	import LegislatorNote from '#lib/components/LegislatorNote.svelte';
 	// 法案の質疑のタブ（SpBillQA・PcBillQA）。スマホは 考え → 絞り込み → カード → 質疑を書く、PC はカードの右に考えと質疑を書く。
 	// 同じものを2つ描かず、1つの要素を CSS の格子で動かす
+	import StageText from '#lib/components/StageText.svelte';
 	import { enhance } from '$app/forms';
 	import WindowNote from '#lib/components/WindowNote.svelte';
 	import { beforeNavigate } from '$app/navigation';
@@ -56,7 +57,7 @@
 	/** 関連法案の質疑は読むだけ（Issue #69）。書くのと評価はその法案のページで行う */
 	const relatedOf = (billId: number) => (billId === data.bill.id ? null : (data.relatedShown.find((r) => r.id === billId) ?? { id: billId, title: '' }));
 	/** いまの場面（Issue #168）。採決の締切のあとは法案の段（可決・廃案など）を出す */
-	const sceneText = $derived(data.scene ? ja.post.points.scene(data.scene.week, ja.session.stages[data.scene.stage]) : ja.bill.progress[data.stage]);
+	const sceneText = $derived(data.scene ? ja.post.points.scene(data.scene.week, ja.session.stages[data.scene.stage]) : null);
 	const openPoints = $derived(data.points.filter((p) => !p.closed));
 	const closedPoints = $derived(data.points.filter((p) => p.closed));
 	const pointResult = $derived(form && 'pointMessage' in form ? { alert: true, text: form.pointMessage } : form && 'pointDone' in form ? { alert: false, text: form.pointDone } : null);
@@ -72,7 +73,7 @@
 		<section class="scene" aria-labelledby="scene-label">
 			<div class="scene-head">
 				<p class="scene-label" id="scene-label">{ja.post.points.sceneLabel}</p>
-				<h2>{ja.post.points.heading(sceneText, ja.post.points.count(openPoints.length))}</h2>
+				<h2>{#if sceneText === null}<StageText stage={data.stage} words={ja.bill.progress} />{/if}{ja.post.points.heading(sceneText ?? '', ja.post.points.count(openPoints.length))}</h2>
 			</div>
 			{#if openPoints.length}
 				<ol class="points">

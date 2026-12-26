@@ -189,7 +189,7 @@ test('基準6：結果のページ（可決）に帯・noindex・文言・数え
 	await expect(v.page.getByText('架空の法律です', { exact: true })).toBeVisible();
 	await expect(robots(v.page)).toHaveAttribute('content', /noindex/);
 	await expect(v.page.getByRole('heading', { level: 1, name: title })).toBeVisible();
-	await expect(v.page.getByText('可決', { exact: true })).toBeVisible();
+	await expect(v.page.locator('.verdict').getByText('可決', { exact: true })).toBeVisible();
 	await expect(v.page.getByText('IF法律になりました')).toBeVisible();
 	await expect(v.page.getByText('ゲームの中の結果です。世論調査ではありません。')).toBeVisible();
 	await expect(main(v.page)).toContainText(/数えた票\s*13(?!\d)/);

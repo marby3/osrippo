@@ -33,7 +33,7 @@ async function user(browser: Browser, address: string, now: string, name?: strin
 }
 
 /**
- * 主な会期：可決する法案P（IF_LAW の1条を書きかえる。数えた票 賛成10、参考の票 賛成2）と、否決する法案Q（数えた票 反対10）。
+ * 主な会期：可決する法案P（IF_LAW の1条を書きかえる。数えた票 賛成10、参考の票 賛成2）と、否決する法案Q（数えた票 反対9・棄権1）。
  * 割り当てられた法案すべてに投票した人の票だけを数えるので、数えた票の10人は両方に投票する。法案Pの質疑2件に、10人と9人が「考えが変わった」を付ける。
  * 確認中の会期：法案R（賛成10、うち5票は同じ回線）。最後に次の月に結果のページを読んで確定させる
  */
@@ -70,7 +70,7 @@ async function build(browser: Browser, w: Width) {
 		await u.setNow(at(m, 22));
 		return u;
 	}
-	const vote = async (u: User, id: string, choice: 'yes' | 'no' = 'yes') => {
+	const vote = async (u: User, id: string, choice: 'yes' | 'no' | 'abstain' = 'yes') => {
 		const res = await billRequest(u.page, `/saiketsu/${id}?/vote`, { choice, 'cf-turnstile-response': 'test-pass' });
 		expect(res.status(), await res.text()).toBe(200);
 	};
@@ -95,7 +95,7 @@ async function build(browser: Browser, w: Width) {
 	for (let i = 0; i < 10; i++) {
 		const u = await voter(month);
 		await vote(u, p.id);
-		await vote(u, q.id, 'no');
+		await vote(u, q.id, i < 9 ? 'no' : 'abstain');
 		// 10人が1件目に、9人が2件目に「考えが変わった」
 		for (const question of i < 9 ? questions : questions.slice(0, 1)) {
 			const res = await billRequest(u.page, `${p.path}/shitsugi?/evaluate`, { post: question, kind: 'changed', op: 'add' });
@@ -169,12 +169,12 @@ test('基準2：採決の節に、数えた票と参考の票の内訳と「ゲ�
 	const votes = region(v, '2. 法案と採決');
 	const passed = votes.getByRole('listitem').filter({ hasText: s.p.title });
 	await expect(passed.getByText('可決', { exact: true })).toBeVisible();
-	await expect(passed).toContainText(/数えた票\s*賛成\s*10\s*・\s*反対\s*0\s*・\s*棄権\s*0/);
-	await expect(passed).toContainText(/参考の票\s*賛成\s*2\s*・\s*反対\s*0\s*・\s*棄権\s*0/);
+	await expect(passed).toContainText(/数えた票\s*賛成\s*10\s*反対\s*0\s*棄権\s*0/);
+	await expect(passed).toContainText(/参考の票\s*賛成\s*2\s*反対\s*0\s*棄権\s*0/);
 	await expect(passed.getByRole('link', { name: s.p.title })).toHaveAttribute('href', `/saiketsu/${s.p.id}/kekka`);
 	const rejected = votes.getByRole('listitem').filter({ hasText: s.q.title });
 	await expect(rejected.getByText('否決', { exact: true })).toBeVisible();
-	await expect(rejected).toContainText(/賛成\s*0\s*・\s*反対\s*10\s*・\s*棄権\s*0/);
+	await expect(rejected).toContainText(/賛成\s*0\s*反対\s*9\s*棄権\s*1/);
 	await expect(votes).toContainText('ゲームの中の結果です。世論調査ではありません。');
 
 	// 確認中の法案だけの会期
@@ -260,4 +260,76 @@ test('信頼の境界：形の違う会期は 404', async ({ browser }) => {
 	}
 	// 終わった会期は、法案がなくても読める
 	expect((await v.goto(replayOf('1000-01')))?.status()).toBe(200);
+});
+
+const BLUE = 'rgb(26, 86, 199)';
+const ORANGE = 'rgb(181, 72, 11)';
+const GRAY = 'rgb(148, 148, 153)';
+
+test('#366 基準1・2・6：リプレイの結果は札、票の数は色の四角と細い棒、課題の「わかる」「解決策」は数字が太く大きい', async ({ browser }, info) => {
+	const w = info.project.name as Width;
+	const s = await session(browser, w);
+	const v = await anonymous(browser, at(next(s.month), 3));
+	await v.goto(replayOf(s.month));
+	const votes = region(v, '2. 法案と採決');
+	const passed = votes.getByRole('listitem').filter({ hasText: s.p.title });
+	const rejected = votes.getByRole('listitem').filter({ hasText: s.q.title });
+	await expect(passed.getByText('可決', { exact: true })).toHaveCSS('background-color', BLUE);
+	await expect(rejected.getByText('否決', { exact: true })).toHaveCSS('background-color', ORANGE);
+	await expect(rejected.getByText('否決', { exact: true })).toHaveCSS('background-image', /repeating-linear-gradient/);
+	const marks = rejected.locator('[data-vote-mark]');
+	await expect(marks).toHaveCount(3);
+	await expect(marks.nth(0)).toHaveCSS('background-color', BLUE);
+	await expect(marks.nth(1)).toHaveCSS('background-image', /repeating-linear-gradient/);
+	await expect(marks.nth(2)).toHaveCSS('background-color', GRAY);
+	// 参考の票は、四角と数だけ（SpReplay・PcReplay）
+	await expect(passed.locator('[data-vote-mark]')).toHaveCount(6);
+	await expect(passed.locator('[data-vote-bar]')).toHaveCount(1);
+	const [bar, count] = [(await rejected.locator('[data-vote-bar]').boundingBox())!, (await marks.first().boundingBox())!];
+	expect(bar.height).toBeLessThanOrEqual(12);
+	expect(bar.y).toBeGreaterThan(count.y);
+	expect(bar.y - count.y).toBeLessThan(32);
+
+	const issue = region(v, '1. 課題').getByRole('listitem').filter({ hasText: s.p.issueTitle });
+	for (const label of ['わかる', '解決策']) {
+		await expect(issue.getByText(label, { exact: true })).toHaveCSS('font-size', '13px');
+		const number = issue.getByText(label, { exact: true }).locator('xpath=following-sibling::*[1]');
+		await expect(number).toHaveText(/^\d+$/);
+		await expect(number).toHaveCSS('font-size', '18px');
+		await expect(number).toHaveCSS('font-weight', '700');
+	}
+});
+
+test('#366 基準3：結果のページは「可決」「否決」の文字と枠に色が付き、棄権の棒は灰', async ({ browser }, info) => {
+	const w = info.project.name as Width;
+	const s = await session(browser, w);
+	const v = await anonymous(browser, at(next(s.month), 3));
+	for (const [bill, word, color] of [[s.p, '可決', BLUE], [s.q, '否決', ORANGE]] as const) {
+		await v.goto(`/saiketsu/${bill.id}/kekka`);
+		const text = v.getByText(word, { exact: true }).first();
+		await expect(text).toHaveCSS('color', color);
+		await expect(text.locator('xpath=..')).toHaveCSS('border-top-color', color);
+	}
+	// 否決の法案は反対9・棄権1
+	await expect(v.locator('[data-vote-bar] span').last()).toHaveCSS('background-color', GRAY);
+});
+
+test('#366 基準4：条文のページ、法案の一覧の「終わった」、法案の詳細も同じ札', async ({ browser }, info) => {
+	const w = info.project.name as Width;
+	const s = await session(browser, w);
+	const v = await anonymous(browser, at(next(s.month), 3));
+	await v.goto(`/hourei/${IF_LAW}/${s.target.num}`);
+	const link = region(v, 'この条に触れている議論').getByRole('listitem').filter({ hasText: s.p.title });
+	await expect(link.getByText('可決', { exact: true })).toHaveCSS('background-color', BLUE);
+	for (const [bill, word, color] of [[s.p, '可決', BLUE], [s.q, '否決', ORANGE]] as const) {
+		await v.goto(bill.path);
+		await expect(v.getByText(word, { exact: true }).locator('visible=true')).toHaveCSS('background-color', color);
+		// 一覧は新しい発議が先なので、ページをたどる
+		const row = v.getByRole('row').filter({ hasText: bill.title });
+		for (let n = 1; n <= 30; n++) {
+			await v.goto(n === 1 ? '/houan?tab=owari' : `/houan?tab=owari&page=${n}`);
+			if (await row.count()) break;
+		}
+		await expect(row.getByText(word, { exact: true })).toHaveCSS('background-color', color);
+	}
 });

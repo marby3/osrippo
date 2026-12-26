@@ -27,7 +27,7 @@ test('基準1：ログインしていなくても、ホームに「注目の課�
 	await expect(section(page).getByRole('heading', { name: '注目の課題', exact: true })).toBeVisible();
 	const first = section(page).getByRole('listitem').first();
 	await expect(first.getByRole('link')).toHaveAttribute('href', /^\/kadai\/\d+$/);
-	await expect(first.getByText(/^わかる \d+$/)).toBeVisible();
+	await expect(first.getByText(/^わかる\s*\d+$/)).toBeVisible();
 	// リンクの文字は、その課題のページの課題名
 	const title = (await first.getByRole('link').innerText()).trim();
 	await first.getByRole('link').click();

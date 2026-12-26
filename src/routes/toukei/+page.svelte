@@ -1,7 +1,11 @@
 <script lang="ts">
 	// 統計ページ（Issue #154）。会期の選択は JavaScript がなくても動く GET のフォーム。人数と「考えが変わった」の数は出さない
+	import ResultBadge from '#lib/components/ResultBadge.svelte';
+	import VoteBar from '#lib/components/VoteBar.svelte';
+	import VoteMark from '#lib/components/VoteMark.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import { RANK_SIZE } from '#lib/domain/toukei.ts';
+	import { VOTE_CHOICES } from '#lib/domain/votes.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -50,9 +54,9 @@
 						<tr role="row">
 							<th role="columnheader" scope="col">{t.columns.title}</th>
 							<th role="columnheader" scope="col">{t.columns.outcome}</th>
-							<th role="columnheader" scope="col" class="num">{t.columns.yes}</th>
-							<th role="columnheader" scope="col" class="num">{t.columns.no}</th>
-							<th role="columnheader" scope="col" class="num">{t.columns.abstain}</th>
+							{#each VOTE_CHOICES as choice (choice)}
+								<th role="columnheader" scope="col" class="num vote"><VoteMark {choice} /> {t.columns[choice]}</th>
+							{/each}
 							<th role="columnheader" scope="col" class="num">{t.columns.bridge}</th>
 						</tr>
 					</thead>
@@ -65,12 +69,16 @@
 								{#if r.state === 'reviewing'}
 									<td role="cell" class="outcome" colspan="4">{t.reviewing}</td>
 								{:else}
-									<td role="cell" class="outcome">{t.outcomes[r.state]}</td>
-									<td role="cell" class="num" data-label={t.columns.yes}>{r.yes}</td>
-									<td role="cell" class="num" data-label={t.columns.no}>{r.no}</td>
-									<td role="cell" class="num" data-label={t.columns.abstain}>{r.abstain}</td>
+									<td role="cell" class="outcome"><ResultBadge outcome={r.state} /></td>
+									<!-- 四角は、スマホは数の前、PC は見出しに付ける -->
+									{#each VOTE_CHOICES as choice (choice)}
+										<td role="cell" class="num vote" data-label={t.columns[choice]}><span class="mark"><VoteMark {choice} /></span>{r[choice]}</td>
+									{/each}
 								{/if}
-								<td role="cell" class="num bridge" data-label={t.columns.bridge}>{ratioText(r.billId)}</td>
+								<td role="cell" class="num bridge" data-label={t.columns.bridge}>
+									<!-- 割合の棒は、どちらの幅でも票の数のすぐ下に見えるよう、CSS で置く -->
+									{#if r.state !== 'reviewing'}<span class="bar"><VoteBar counts={r} /></span>{/if}{ratioText(r.billId)}
+								</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -146,10 +154,7 @@
 
 	/* スマホ：法案の名前の下に、結果と票を1行、立場を超えた支持を1行 */
 	table,
-	tbody,
-	tr,
-	td.title,
-	td.bridge {
+	tbody {
 		display: block;
 	}
 
@@ -164,19 +169,21 @@
 	}
 
 	tr {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.75rem;
 		padding: 0.75rem 0;
 		border-bottom: 1px solid var(--color-divider);
 	}
 
 	td {
-		display: inline-block;
-		margin-right: 0.75rem;
 		padding: 0.25rem 0 0;
 		overflow-wrap: anywhere;
 	}
 
 	td.title {
-		margin: 0;
+		flex-basis: 100%;
 		padding: 0;
 		font-size: var(--font-size-body);
 	}
@@ -187,7 +194,37 @@
 
 	/* 見出しの行を出さないので、数の前に見出しを出す */
 	td[data-label]::before {
-		content: attr(data-label) ' ';
+		content: attr(data-label);
+		font-weight: normal;
+	}
+
+	td.vote,
+	td.bridge {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.25rem;
+	}
+
+	td.vote {
+		font-weight: bold;
+	}
+
+	td.bridge {
+		flex-basis: 100%;
+		padding: 0;
+	}
+
+	/* 四角は「賛成」の前、棒は「立場を超えた支持」の前の行 */
+	.mark {
+		order: -1;
+		line-height: 1;
+	}
+
+	.bar {
+		order: -1;
+		flex-basis: 100%;
+		margin-bottom: 0.25rem;
 	}
 
 	.num {
@@ -222,15 +259,19 @@
 		th,
 		td,
 		td.title,
+		td.vote,
 		td.bridge {
 			display: table-cell;
 			padding: 0.5rem 0.75rem 0.5rem 0;
 			border-bottom: 1px solid var(--color-divider);
 			font-size: var(--font-size-sub);
+			font-weight: normal;
 			text-align: left;
+			vertical-align: top;
 		}
 
 		th {
+			font-weight: bold;
 			border-bottom: 2px solid var(--color-text);
 			white-space: nowrap;
 		}
@@ -240,8 +281,31 @@
 			text-align: right;
 		}
 
-		td.outcome {
-			font-weight: normal;
+		/* 棒は「立場を超えた支持」の欄から左へ出し、票の3列の下に置く。列の幅を決めておき、3列分にする */
+		th.vote,
+		td.vote {
+			box-sizing: border-box;
+			width: 5rem;
+		}
+
+		td.vote {
+			padding-bottom: 1.25rem;
+		}
+
+		td.bridge {
+			position: relative;
+		}
+
+		.mark {
+			display: none;
+		}
+
+		.bar {
+			position: absolute;
+			top: 1.75rem;
+			right: calc(100% + 0.75rem);
+			width: 13.5rem;
+			margin: 0;
 		}
 
 		td[data-label]::before {
