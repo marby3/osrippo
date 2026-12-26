@@ -17,7 +17,7 @@ async function visuallyHidden(target: Locator) {
 
 /** メニューの右端（「わたしの記録」の右端） */
 const menuRight = async (page: Page) =>
-	right(await box(page.getByRole('banner').getByRole('link', { name: 'わたしの記録', exact: true })));
+	right(await box(page.getByRole('banner').getByRole('link', { name: /^(わたしの記録|ログイン)$/ })));
 
 let seq = 0;
 /** 解決策のある課題を書き、別の人がそのページを開く */

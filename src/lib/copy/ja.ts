@@ -393,6 +393,8 @@ export const ja = {
 		label: 'メニュー',
 		tabs: { home: 'ホーム', kadai: '課題', houan: '法案', saiketsu: '採決', hourei: '法律', toukei: 'データ' },
 		mine: 'わたしの記録',
+		/** ログインしていないとき、「わたしの記録」の代わりに出す（Issue #348） */
+		login: 'ログイン',
 		crumbs: 'いまいる場所',
 		crumbSeparator: '／',
 		/** パンくずの後ろ（そのページの名前）。中身が題名のページは題名を出す */

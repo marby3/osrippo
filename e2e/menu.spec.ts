@@ -146,14 +146,32 @@ test('基準4：ベルはログインしているときだけ出し、読み上�
 	await expect(page).toHaveURL(/\/tsuchi$/);
 	await expect(bell(page)).toHaveAccessibleName('通知（未読 0件）');
 
-	// ログインしていなければベルを出さず、「わたしの記録」はログインへ
+	// ログインしていなければベルを出さず、「わたしの記録」の代わりに「ログイン」を出す（Issue #348）。いまのページに戻れる
 	const anonymous = await browser.newContext({ baseURL: ORIGIN });
 	contexts.push(anonymous);
 	const stranger = await anonymous.newPage();
 	await stranger.goto('/kadai');
 	await expect(stranger.getByRole('link', { name: /^通知/ })).toHaveCount(0);
-	await stranger.getByRole('banner').getByRole('link', { name: 'わたしの記録', exact: true }).click();
-	await expect(stranger).toHaveURL(/\/login\?next=%2Fwatashi$/);
+	const banner = stranger.getByRole('banner');
+	const login = banner.getByRole('link', { name: 'ログイン', exact: true });
+	await expect(banner.getByRole('link', { name: 'わたしの記録' })).toHaveCount(0);
+	if (w === 'pc') await expect(login).toHaveText('ログイン');
+	expect((await login.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+	for (const [path, href] of [
+		['/', '/login'],
+		['/kensaku?q=%E6%B6%88%E8%B2%BB', '/login?next=%2Fkensaku%3Fq%3D%25E6%25B6%2588%25E8%25B2%25BB'],
+		['/nai-page', '/login'],
+		// ログインの画面では、もとの行き先を失わない
+		['/login?next=%2Fkadai', '/login?next=%2Fkadai'],
+		['/login?next=https%3A%2F%2Fevil.example', '/login']
+	]) {
+		await stranger.goto(path);
+		await expect(login, path).toHaveAttribute('href', href);
+	}
+	await stranger.goto('/kadai');
+	await login.click();
+	await expect(stranger).toHaveURL(/\/login\?next=%2Fkadai$/);
+	await expect(stranger.locator('input[name="next"]')).toHaveValue('/kadai');
 });
 
 test('基準5：PC はタブの一覧より下のページに「課題 ／ 課題の詳細」の形のパンくずを出す（スマホは出さない）', async ({ browser }, info) => {
@@ -297,7 +315,7 @@ test('#118 基準3：スマホの質疑のタブで、「質疑を書く」が�
 async function edges(page: Page) {
 	const banner = page.getByRole('banner');
 	const logo = (await banner.getByRole('link', { name: SITE, exact: true }).boundingBox())!;
-	const mine = (await banner.getByRole('link', { name: 'わたしの記録', exact: true }).boundingBox())!;
+	const mine = (await banner.getByRole('link', { name: /^(わたしの記録|ログイン)$/ }).boundingBox())!;
 	const main = await page.getByRole('main').evaluate((el) => {
 		const r = el.getBoundingClientRect();
 		const s = getComputedStyle(el);

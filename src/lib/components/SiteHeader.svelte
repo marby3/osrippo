@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import logo from '../assets/logo.svg';
 	import { ja } from '../copy/ja';
+	import { safeNext } from '../domain/auth';
 	import { PC_ONLY_TABS, TABS, tabOf, type Tab } from '../menu';
 
 	/**
@@ -24,6 +25,12 @@
 	const current = $derived(tabOf(page.url.pathname));
 	/** スマホの上の帯の見出し：タブの下のページはタブの名前、それ以外はサイト名 */
 	const title = $derived(current === null || current === 'home' ? ja.siteName : ja.menu.tabs[current]);
+	/** ログインの画面へ。いまのページに戻る（Issue #348）。ログインと登録の画面では、もとの行き先を引き継ぐ。ないページには戻さない */
+	const loginHref = $derived.by(() => {
+		const { pathname, search, searchParams, origin } = page.url;
+		const next = page.error ? '/' : ['/login', '/touroku'].includes(pathname) ? safeNext(searchParams.get('next'), origin) : pathname + search;
+		return next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`;
+	});
 </script>
 
 {#snippet icon(key: Tab)}
@@ -89,9 +96,9 @@
 					{#if unread > 0}<span class="count" aria-hidden="true">{unread}</span>{/if}
 				</a>
 			{/if}
-			<a class="mine" href="/watashi">
+			<a class="mine" href={unread === null ? loginHref : '/watashi'}>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
-				<span class="mine-label">{ja.menu.mine}</span>
+				<span class="mine-label">{unread === null ? ja.menu.login : ja.menu.mine}</span>
 			</a>
 		</div>
 	</div>
@@ -159,7 +166,7 @@
 		height: 2.25rem;
 	}
 
-	/* スマホ：サイト名は見出しで、「わたしの記録」は人のアイコンで代わりにする（リンクの読み上げの名前には残す） */
+	/* スマホ：サイト名は見出しで、「わたしの記録」（ログイン）は人のアイコンで代わりにする（リンクの読み上げの名前には残す） */
 	.name,
 	.kanri-label,
 	.mine-label {
