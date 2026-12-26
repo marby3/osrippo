@@ -190,10 +190,11 @@ test('基準1：PC はヘッダーの「データ」、スマホは下のタブ�
 		await p.getByRole('link', { name: 'データを見る' }).click();
 		await expect(p).toHaveURL(/\/toukei$/);
 	}
-	// 採決の一覧からも
-	await p.goto('/saiketsu');
-	await p.getByRole('link', { name: 'データを見る' }).click();
-	await expect(p).toHaveURL(/\/toukei$/);
+	// 採決の一覧からも（名前を渡すとログインした人になる）
+	const u = await user(browser, `10.157.200.${stamp() % 250}`, LATER, `me-${w}-${stamp()}`);
+	await u.page.goto('/saiketsu');
+	await u.page.getByRole('link', { name: 'データを見る' }).click();
+	await expect(u.page).toHaveURL(/\/toukei$/);
 });
 
 test('基準2：終わった会期を選べ、最初はいちばん新しい会期。選んだ会期は URL に残る。形の違う会期・まだ終わっていない会期は 404', async ({ browser }, info) => {

@@ -187,7 +187,7 @@
 
 	summary {
 		padding: 0.5rem 0;
-		min-height: var(--tap-min);
+		min-height: calc(var(--tap-min) - 1rem);
 		color: var(--color-link);
 		cursor: pointer;
 	}

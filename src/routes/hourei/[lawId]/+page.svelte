@@ -198,7 +198,7 @@
 
 	.about summary {
 		padding: 0.5rem 0;
-		min-height: var(--tap-min);
+		min-height: calc(var(--tap-min) - 1rem);
 		color: var(--color-text-sub);
 		font-size: var(--font-size-sub);
 		cursor: pointer;
