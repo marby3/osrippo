@@ -31,6 +31,7 @@ const { actions, load } = await import('../../routes/login/+page.server');
 const touroku = await import('../../routes/touroku/+page.server');
 const yakusoku = await import('../../routes/yakusoku/+page.server');
 const watashi = await import('../../routes/watashi/+page.server');
+const hajimete = await import('../../routes/hajimete/+page.server');
 
 const ORIGIN = 'http://localhost:4173';
 const CODE = 'ABCDEFGHJKLM';
@@ -145,6 +146,8 @@ async function throughConsent(to: string, now: string): Promise<string> {
 }
 /** Yahoo! のトークンの窓口へ送ったもの */
 let tokenRequest: Request | undefined;
+/** 提供元から戻って、実際に着いた所 */
+let landed = '';
 /** 提供元から戻る。トークンの応答には、頼んだ権限で返るもの（sub だけ）を入れる。戻り先を返す */
 async function comeBack(provider: Provider, authorize: URL, now: string, sub: string, github?: () => Response | Promise<Response>, claims: object = provider === 'yahoo' ? { iss: 'https://auth.login.yahoo.co.jp/yconnect/v2', aud: ['y-client'] } : {}): Promise<string> {
 	const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -170,7 +173,9 @@ async function comeBack(provider: Provider, authorize: URL, now: string, sub: st
 		// トークンを受け取るほかに、提供元へ聞きに行かない（GitHub は、番号を GET /user の1回だけで読む。メールは聞かない）
 		expect(asked.length).toBeLessThanOrEqual(provider === 'github' ? 2 : 1);
 		if (asked[1]) expect(asked[1]).toBe('https://api.github.com/user');
-		return await throughConsent(res.headers.get('location') ?? `status ${res.status}`, now);
+		landed = await throughConsent(res.headers.get('location') ?? `status ${res.status}`, now);
+		// 登録した直後の「はじめの設定」（Issue #349）は、「次へ」を押したことにして、その先を返す
+		return landed.startsWith('/hajimete') && !/[?&](tashita|error)=/.test(landed) ? (new URL(landed, ORIGIN).searchParams.get('next') ?? '/watashi') : landed;
 	} finally {
 		vi.unstubAllGlobals();
 	}
@@ -961,6 +966,62 @@ describe('Issue #269：ログイン方法を足す', () => {
 		expect(back).toMatch(/^\/watashi\?error=access_denied/);
 		expect(await methods(back)).toMatchObject({ failed: 'other', added: null });
 		expect(accounts()).toHaveLength(1);
+	});
+
+	describe('Issue #349：はじめの設定', () => {
+		const setup = async (path: string) => (await hajimete.load((await signedIn(path)) as never)) as { name: string; next: string; query: string; login: Record<string, unknown> };
+		/** はじめの設定で「足す」を押す */
+		const addHere = async (path: string, p: string) => {
+			try {
+				return (await hajimete.actions.tasu((await signedIn(path.replace('?', '?/tasu&'), { provider: p })) as never)) as unknown as Refused;
+			} catch (e) {
+				return new URL((e as { location: string }).location, ORIGIN);
+			}
+		};
+
+		test('基準1・4：登録した直後だけ通り、行き先を失わない。2回目からのログインでは通らない', async () => {
+			await enter('google', agree);
+			expect(landed).toBe('/hajimete?next=%2Fwatashi');
+			jar.clear();
+			await enter('google');
+			expect(landed).toBe('/watashi');
+			// 登録のある人が、登録の画面から入ったときも通らない
+			jar.clear();
+			await enter('google', agree);
+			expect(landed).toBe('/watashi');
+			expect(people()).toHaveLength(1);
+		});
+
+		test('基準4：「次へ」は、見ていたページへ。なければ、わたしの記録へ。外へは送らない', async () => {
+			await enter('google', agree);
+			expect(await setup('/hajimete')).toMatchObject({ next: '/watashi', query: '' });
+			expect(await setup('/hajimete?next=%2Fkadai%3Fpage%3D2')).toMatchObject({ next: '/kadai?page=2', query: '&next=%2Fkadai%3Fpage%3D2' });
+			for (const evil of ['https://evil.example/', '//evil.example', '/\\evil.example', 'javascript:alert(1)']) expect((await setup(`/hajimete?next=${encodeURIComponent(evil)}`)).next, evil).toBe('/watashi');
+			await expect(hajimete.load(eventOf('/hajimete?next=%2Fkadai', OPEN) as never)).rejects.toMatchObject({ location: '/login?next=%2Fhajimete%3Fnext%3D%252Fkadai' });
+		});
+
+		test('基準3・6：足すと、この画面に戻って結果が出て、行き先も残る。やめたときと、10分を過ぎたときの決まりは同じ', async () => {
+			await enter('google', agree);
+			const path = '/hajimete?next=%2Fkadai';
+			const cancelled = (await addHere(path, 'line')) as URL;
+			const back = (await handle({ event: eventOf(`/api/auth/callback/line?error=access_denied&state=${cancelled.searchParams.get('state')}`, OPEN) as never, resolve: async () => new Response('', { status: 500 }) })).headers.get('location')!;
+			expect(back).toMatch(/^\/hajimete\?next=%2Fkadai&error=access_denied/);
+			expect(await setup(back)).toMatchObject({ next: '/kadai', login: { failed: 'other', added: null } });
+			const done = await comeBack('line', (await addHere(path, 'line')) as URL, OPEN, SUBS.line);
+			expect(done).toBe('/hajimete?next=%2Fkadai&tashita=line');
+			expect(await setup(done)).toMatchObject({ next: '/kadai', login: { added: 'line', using: ['google', 'line'] } });
+			sqlite.exec('UPDATE session SET created_at = created_at - 601000');
+			expect(await addHere(path, 'github')).toMatchObject({ status: 403, data: { tasuError: ja.watashi.login.stale } });
+		});
+
+		test('基準2・6：名前の決まりは「わたしの記録」と同じ', async () => {
+			await enter('google', agree);
+			expect((await setup('/hajimete')).name).toMatch(/^参加者\d{6}$/);
+			expect(await hajimete.actions.name((await signedIn('/hajimete?/name', { name: '運営' })) as never)).toMatchObject({ status: 400, data: { nameError: ja.names.errors.reserved } });
+			expect(await hajimete.actions.name((await signedIn('/hajimete?/name', { name: 'あおぞら' })) as never)).toEqual({ nameDone: true });
+			expect((await setup('/hajimete')).name).toBe('あおぞら');
+			expect(await hajimete.actions.name((await signedIn('/hajimete?/name', { name: 'べつのなまえ' })) as never)).toMatchObject({ status: 400 });
+		});
 	});
 
 	test.each(['line', 'github', 'yahoo'] as const)('基準1：足すと、どちらで入っても同じアカウントになる。番号もトークンも残らない（%s）', async (p) => {

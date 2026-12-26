@@ -7,13 +7,19 @@
 	let {
 		state: name,
 		closed,
-		form
+		form,
+		start = false,
+		query = ''
 	}: {
 		/** 自分で決めた名前か、次に変えられる時刻、運営に戻されて待っているときの理由 */
 		state: { custom: boolean; nextAt: number | null; reset: NameResetReason | null };
 		/** 運営に止められていて、変えられないか */
 		closed: boolean;
 		form: { nameError?: string; nameValue?: string; nameDone?: boolean; dropError?: string; dropDone?: boolean } | null | undefined;
+		/** 名前を付ける欄を、折りたたまずに出すか（「はじめの設定」。Issue #349） */
+		start?: boolean;
+		/** 送ったあとも残す検索文字列（"&next=…"） */
+		query?: string;
 	} = $props();
 
 	const t = ja.names.mine;
@@ -23,7 +29,26 @@
 	let dropOpen = $state(form?.dropError !== undefined);
 </script>
 
-<div class="name-form">
+{#snippet nameField()}
+	<form method="post" action="?/name{query}" use:enhance={() => async ({ update }) => update({ reset: false })}>
+		<label for="name">{name.custom ? t.label.change : t.label.first}</label>
+		<p id="name-warning" class="warning">{t.warning}</p>
+		<input
+			id="name"
+			name="name"
+			defaultValue={form?.nameValue ?? ''}
+			required
+			autocomplete="off"
+			aria-invalid={form?.nameError ? 'true' : undefined}
+			aria-describedby={form?.nameError ? 'name-error name-warning name-help' : 'name-warning name-help'}
+		/>
+		{#if form?.nameError}<p id="name-error" role="alert">{form.nameError}</p>{/if}
+		<p id="name-help" class="help">{t.help} {t.history}</p>
+		<button>{t.submit}</button>
+	</form>
+{/snippet}
+
+<div class="name-form" class:start>
 	{#if form?.nameDone}<p role="status">{t.done}</p>{:else if form?.dropDone}<p role="status">{t.drop.done}</p>{/if}
 	{#if name.reset}
 		<p>{t.reset(ja.names.resetReasons[name.reset])} <a href="/toiawase?shurui=igi">{ja.contact.appeal}</a></p>
@@ -32,25 +57,13 @@
 		<p class="help">{name.custom ? t.wait(name.nextAt) : t.resetWait(name.nextAt)}</p>
 		{#if form?.nameError}<p role="alert">{form.nameError}</p>{/if}
 	{:else if !closed}
-		<details bind:open>
-			<summary>{name.custom ? t.label.change : t.label.first}</summary>
-			<form method="post" action="?/name" use:enhance={() => async ({ update }) => update({ reset: false })}>
-				<label for="name">{name.custom ? t.label.change : t.label.first}</label>
-				<p id="name-warning" class="warning">{t.warning}</p>
-				<input
-					id="name"
-					name="name"
-					defaultValue={form?.nameValue ?? ''}
-					required
-					autocomplete="off"
-					aria-invalid={form?.nameError ? 'true' : undefined}
-					aria-describedby={form?.nameError ? 'name-error name-warning name-help' : 'name-warning name-help'}
-				/>
-				{#if form?.nameError}<p id="name-error" role="alert">{form.nameError}</p>{/if}
-				<p id="name-help" class="help">{t.help} {t.history}</p>
-				<button>{t.submit}</button>
-			</form>
-		</details>
+		{#if start}{@render nameField()}
+		{:else}
+			<details bind:open>
+				<summary>{name.custom ? t.label.change : t.label.first}</summary>
+				{@render nameField()}
+			</details>
+		{/if}
 	{:else if form?.nameError}
 		<p role="alert">{form.nameError}</p>
 	{/if}
@@ -58,7 +71,7 @@
 	{#if name.custom}
 		<details bind:open={dropOpen}>
 			<summary>{t.drop.label}</summary>
-			<form method="post" action="?/dropName" use:enhance>
+			<form method="post" action="?/dropName{query}" use:enhance>
 				<p>{t.drop.lead}</p>
 				<p class="help">{t.drop.wait}</p>
 				<label class="check"><input type="checkbox" name="confirm" value="1" required /> {t.drop.confirm}</label>
@@ -76,6 +89,11 @@
 		margin-top: 0.75rem;
 		padding-top: 0.5rem;
 		border-top: 1px solid var(--color-divider);
+	}
+
+	.name-form.start {
+		padding-top: 0;
+		border-top: none;
 	}
 
 	p {

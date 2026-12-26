@@ -1685,6 +1685,15 @@ export const ja = {
 		readBody: '法律、課題、法案、採決の結果は、登録しなくても読めます。',
 		read: '登録せずに読む'
 	},
+	/** はじめの設定（/hajimete。登録した直後に1回だけ。Issue #349、設計書 docs/spec/349.md） */
+	hajimete: {
+		pageTitle: 'はじめの設定｜オープンソース立法府',
+		heading: 'はじめの設定',
+		lead: '登録できました。下の2つは、しなくても進めます。あとから「わたしの記録」でもできます。',
+		name: '名前',
+		now: (name: string) => `いまの名前は「${name}」です。`,
+		next: '次へ'
+	},
 	/** 書き込みの前の確かめ（設計書 docs/spec/25.md） */
 	guard: {
 		/** 議員にできない書き込み（Issue #158） */
