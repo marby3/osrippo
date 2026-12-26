@@ -429,7 +429,7 @@ Yahoo! JAPAN ID も同じ手順で行う（[253.md](spec/253.md)）。アイコ�
 
    2. Claude が、`wrangler.jsonc` の本番の `GITHUB_LOGIN` を `"1"` にする PR を出し、ユーザーの確認のあとデプロイする（まだ一般公開の前なので、ボタンを出してから試してよい）
    3. ユーザーが、`/kanri` で招待コードを1つ作り、ログアウトしてから、「GitHub」→「はじめての方の登録」の画面でコードを入れて登録 → ログアウト → もう一度ログイン
-3. **成功**：GitHub の画面で、何も権限を求められない（公開の情報だけ、と出る）。2回目のログインで、同じ表示名になる
+3. **成功**：アカウントを選ぶ画面が出る（[269.md](spec/269.md) の7）。何も権限を求められない（公開の情報だけ、と出る）。登録のあとに「はじめの設定」が出る。2回目のログインで、同じ表示名になる
 4. **失敗したとき**：止まった画面の画像と、そのときの URL の `?` より前。直せなければ `GITHUB_LOGIN` を `"0"` に戻して出し直す（**ほかの人が GitHub で登録する前に**決める）
 
 ### C9. 確かめ（Claude）
@@ -677,13 +677,15 @@ npx wrangler d1 execute DB --env production --remote --command="SELECT count(*) 
 
 **2. 法律を入れる。道1か道2の、どちらか一方だけ**
 
-**本番では道2を使う**（2026-12-24 に決定）。ステージングの日の夕方、e-Gov の API が30分以上ほとんど応えず、道1は一覧を読む所で止まった。道2は e-Gov が止まっていても流せ、空の D1（`osrippo-try`）に 228MB を**40秒**で入れられた（`laws` 3、`readable_laws` 2,106、`readable_articles` 98,161、`hits` 9,973）。前の日に、下の「日をあけて流し直すとき」で新しくしておく。
+**本番では道2を使う**（2026-12-24 に決定）。ステージングの日の夕方、e-Gov の API が30分以上ほとんど応えず、道1は一覧を読む所で止まった。道2は e-Gov が止まっていても流せ、空の D1（`osrippo-try`）に 228MB を**40秒**で入れられた。
+
+**12/27 に流すのは `~/.osrippo/production-1226/zenbu.sql`**（2026-12-26 の e-Gov の版。附則・別表が入り、320MB。マイグレーションは 0049 まで）。空の手元の D1 に52秒で入り、元と行数が同じだった：`laws` 3、`readable_laws` 2,106、`readable_articles` 98,317、`readable_extras` 43,290、`hits` 9,984。
 
 | | 道1：本番の D1 につないで取り込む | 道2：手元で取り込んで、まとめて入れる |
 | --- | --- | --- |
 | 使うとき | B3 で `--env --remote` の取り込みが通った | 取り込みの引数の PR が間に合わない、B3 で通らなかった |
 | 流す SQL | `seed.sql`（対象3法だけ） | `zenbu.sql`（対象3法、読める法律、検索の索引の全部） |
-| 時間 | B3 で測った値 | 手元で約41分（前の日までに済ませる）と、流す時間（`zenbu.sql` は228MB。空の手元の D1 では43秒、本物では40秒） |
+| 時間 | B3 で測った値 | 手元で約41分（前の日までに済ませる）と、流す時間（`zenbu.sql` は320MB。空の手元の D1 で52秒。本物では、228MB のときに40秒） |
 
 **両方は流さない**。どちらの SQL も空の D1 が前提で、2つ目は1文目で止まる（何も変わらない）。
 
@@ -707,7 +709,7 @@ npx wrangler d1 execute DB --local --persist-to ~/.osrippo/torikomi --file ~/.os
 pnpm sync:laws --persist-to ~/.osrippo/torikomi
 pnpm sync:readable --persist-to ~/.osrippo/torikomi                                # 約41分。失敗した法律があれば、もう一度流す
 pnpm launch:seed -- --from ~/.osrippo/torikomi --out ~/.osrippo/production          # zenbu.sql ができる
-npx wrangler d1 execute DB --env production --remote --file ~/.osrippo/production/zenbu.sql
+npx wrangler d1 execute DB --env production --remote --file ~/.osrippo/production/zenbu.sql      # 12/27 は ~/.osrippo/production-1226/zenbu.sql
 ```
 
 - **日をあけて流し直すとき**：取り込みは 2026-12-23 に `~/.osrippo/torikomi` で済んでいる。`pnpm sync:laws` と `pnpm sync:readable` を同じ `--persist-to` でもう一度流せば、変わった法律だけを読む（ほかは一覧を読むだけ）。そのあと `launch:seed --from` で作り直す
@@ -717,10 +719,10 @@ npx wrangler d1 execute DB --env production --remote --file ~/.osrippo/productio
 **3. 入ったことを見る**
 
 ```sh
-npx wrangler d1 execute DB --env production --remote --command="SELECT (SELECT count(*) FROM laws) AS laws, (SELECT count(*) FROM readable_laws) AS readable, (SELECT count(*) FROM readable_articles) AS articles, (SELECT count(*) FROM readable_search WHERE readable_search MATCH '\"次の各号\"') AS hits"
+npx wrangler d1 execute DB --env production --remote --command="SELECT (SELECT count(*) FROM laws) AS laws, (SELECT count(*) FROM readable_laws) AS readable, (SELECT count(*) FROM readable_articles) AS articles, (SELECT count(*) FROM readable_extras) AS extras, (SELECT count(*) FROM readable_search WHERE readable_search MATCH '\"次の各号\"') AS hits"
 ```
 
-`laws` が3、`readable` が約2,100、`articles` が約98,000、`hits` が0でない。
+`laws` が3、`readable` が約2,100、`articles` が約98,000、`extras` が約43,000、`hits` が0でない。
 
 **4. 出す**
 
