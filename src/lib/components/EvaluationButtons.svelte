@@ -60,12 +60,12 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
-		margin-top: 0.75rem;
+		margin-top: 0.5rem;
 	}
 
 	button {
 		min-height: var(--tap-min);
-		padding: 0 1rem;
+		padding: 0 0.75rem;
 		border: 1px solid var(--color-text-sub);
 		border-radius: var(--radius-pill);
 		background: var(--color-bg);

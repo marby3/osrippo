@@ -137,15 +137,8 @@ test('基準5：採決中の法案の「投票する」は主ボタン。スマ�
 	const link = page.getByRole('main').getByRole('link', { name: '投票する', exact: true });
 	await expect(link).toHaveCount(1);
 	await expect(link).toHaveAttribute('href', path.replace('/houan/', '/saiketsu/'));
-	const primary = await page.evaluate(() => {
-		const probe = document.createElement('i');
-		probe.style.background = 'var(--color-base)';
-		document.body.append(probe);
-		const color = getComputedStyle(probe).backgroundColor;
-		probe.remove();
-		return color;
-	});
-	await expect(link).toHaveCSS('background-color', primary);
+	// --color-base（#26324a）の塗り
+	await expect(link).toHaveCSS('background-color', 'rgb(38, 50, 74)');
 	const b = await box(link);
 	expect(b.height).toBe(52);
 	const summary = await box(page.getByText('誰が困っているか', { exact: true }));

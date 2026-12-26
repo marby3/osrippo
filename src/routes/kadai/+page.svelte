@@ -171,7 +171,7 @@
 	.side {
 		display: grid;
 		gap: 0.5rem;
-		margin-top: 1rem;
+		margin-top: 0.5rem;
 	}
 
 	[role='alert'] {
@@ -180,14 +180,17 @@
 
 	.controls {
 		display: grid;
-		gap: 0.75rem;
-		margin: 1rem 0;
+		grid-template-columns: minmax(0, 1fr);
 	}
 
+	/* スマホは1行で、入りきらない分は横に送る（SpIssues）。上下の余白は、フォーカスの枠が切れない分 */
 	.controls nav {
 		display: flex;
-		flex-wrap: wrap;
 		gap: 0.5rem;
+		margin: 0 -1rem;
+		padding: 0.375rem 1rem;
+		overflow-x: auto;
+		scrollbar-width: none;
 	}
 
 	.filter-label {
@@ -199,6 +202,7 @@
 
 	.chip {
 		display: inline-flex;
+		flex: none;
 		align-items: center;
 		min-height: var(--tap-min);
 		padding: 0 1rem;
@@ -212,6 +216,10 @@
 		background: var(--color-base);
 		border-color: var(--color-base);
 		color: var(--color-bg);
+	}
+
+	.sort {
+		font-size: var(--font-size-sub);
 	}
 
 	.sort-pc {
@@ -337,6 +345,10 @@
 			padding: 1rem 0;
 		}
 
+		tr:first-child {
+			padding-top: 0.5rem;
+		}
+
 		td {
 			border: none;
 			padding: 0;
@@ -432,7 +444,6 @@
 
 		.controls {
 			gap: 0.5rem;
-			margin: 0;
 		}
 
 		.filter-label {
@@ -443,7 +454,9 @@
 		.controls nav {
 			flex-direction: column;
 			gap: 0;
-			margin-bottom: 1rem;
+			margin: 0 0 1rem;
+			padding: 0;
+			overflow: visible;
 		}
 
 		.chip {
@@ -484,7 +497,6 @@
 
 		.sort-pc {
 			display: inline;
-			font-size: var(--font-size-sub);
 			font-weight: bold;
 		}
 
@@ -500,6 +512,7 @@
 			border-radius: var(--radius-m);
 			appearance: auto;
 			background: var(--color-bg);
+			font-size: var(--font-size-body);
 			font-weight: normal;
 		}
 
