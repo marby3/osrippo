@@ -1,27 +1,44 @@
 <script lang="ts">
 	// わたしの記録：議員としてのキャラクターシート（Issue #171。SpRecord・PcRecord）。
 	// スマホは1列（カード → 法案 → 修正案 → 立候補 → リンク）、PC は左にカードとリンク、右に法案・修正案・立候補
+	import { onMount } from 'svelte';
 	import { hiddenBillMessage, ja } from '#lib/copy/ja.ts';
 	import NameForm from '#lib/components/NameForm.svelte';
+	import type { Provider } from '#lib/domain/auth.ts';
+	import { PROVIDER_LOGOS } from '#lib/providers.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const c = $derived(data.candidacy);
 	const steps = ja.watashi.candidacy.steps;
 	const t = ja.watashi.login;
+	const loginError = $derived(form && 'tasuError' in form && form.tasuError ? form.tasuError : !form && data.login.failed ? t.failed[data.login.failed] : null);
+	// ほかの操作（名前の変更）をしたら、URL に残っている前の結果は出さない
+	const loginAdded = $derived(form ? null : data.login.added);
+	let main: HTMLElement;
+	// 開いたときからある文は、読み上げられないことがあるので、そこへ移す（ログインの画面と同じ）
+	onMount(() => main.querySelector<HTMLElement>('.result')?.focus());
 	const stepText = (key: 'registered' | 'post' | 'consecutive' | 'period') =>
 		c.launch && (key === 'post' || key === 'period') ? ja.watashi.candidacy.launch[key] : key === 'period' ? steps.period(c.session) : key === 'registered' && data.launch ? steps.launchRegistered : steps[key];
 	const canStand = $derived(!c.staff && c.steps.every((s) => s.done));
 </script>
 
+<!-- ログイン方法の名前。ロゴは飾り（読み上げは名前だけ） -->
+{#snippet providerName(p: Provider)}
+	<span class="provider"><span class="logo">{#if PROVIDER_LOGOS[p]}<img src={PROVIDER_LOGOS[p]} alt="" />{/if}</span>{ja.login.providers[p]}</span>
+{/snippet}
+
 <svelte:head>
 	<title>{ja.watashi.pageTitle}</title>
 </svelte:head>
 
-<main class="frame">
+<main class="frame" bind:this={main}>
 	<!-- 見出しと停止の知らせは、同じ枠（title）に縦に積む。知らせがないときに、行の間の空きを残さない -->
 	<div class="top">
 		<h1>{ja.watashi.heading}</h1>
+		<!-- ログイン方法を足した結果。提供元が一瞬で戻すことがあるので、開いてすぐ見える所に出す（docs/spec/269.md） -->
+		{#if loginError}<p class="result failed" role="alert" tabindex="-1">{loginError}</p>
+		{:else if loginAdded}<p class="result" role="status" tabindex="-1">{t.added(ja.login.providers[loginAdded])}</p>{/if}
 		<!-- 運営に止められているとき（Issue #231 基準3） -->
 		{#if data.suspension}
 			<section class="stopped" aria-labelledby="watashi-suspension">
@@ -131,15 +148,12 @@
 
 	<section class="login" aria-labelledby="watashi-login">
 		<h2 id="watashi-login">{t.heading}</h2>
-		{#if form && 'tasuError' in form && form.tasuError}<p role="alert">{form.tasuError}</p>
-		{:else if data.login.failed}<p role="alert">{t.failed[data.login.failed]}</p>
-		{:else if data.login.added}<p role="status">{t.added(ja.login.providers[data.login.added])}</p>{/if}
 		<p class="sub">{t.lead}</p>
 		<form method="post" action="?/tasu">
 			<ul>
-				{#each data.login.using as p (p)}<li><span>{ja.login.providers[p]}</span><span class="meta">{t.using}</span></li>{/each}
+				{#each data.login.using as p (p)}<li>{@render providerName(p)}<span class="meta">{t.using}</span></li>{/each}
 				{#each data.login.addable as p (p)}
-					<li><span>{ja.login.providers[p]}</span>{#if data.login.fresh && !data.suspension}<button name="provider" value={p} aria-label={t.addName(ja.login.providers[p])}>{t.add}</button>{/if}</li>
+					<li>{@render providerName(p)}{#if data.login.fresh && !data.suspension}<button name="provider" value={p} aria-label={t.addName(ja.login.providers[p])}>{t.add}</button>{/if}</li>
 				{/each}
 			</ul>
 		</form>
@@ -189,6 +203,18 @@
 		padding-bottom: 0.5rem;
 		border-bottom: 1px solid var(--color-divider);
 		font-size: var(--font-size-heading);
+	}
+
+	.result {
+		margin: 0;
+		padding: 0.75rem 1rem;
+		border: 2px solid var(--color-base);
+		border-radius: var(--radius-l);
+	}
+
+	.result.failed {
+		border-color: var(--color-caution);
+		background: var(--color-caution-bg);
 	}
 
 	.stopped {
@@ -371,6 +397,31 @@
 		min-height: var(--tap-min);
 		padding: 0.25rem 0;
 		border-bottom: 1px solid var(--color-divider);
+	}
+
+	/* 文字を大きくしても、ボタンの中では折らない */
+	.login li > button,
+	.login li > .meta {
+		flex: none;
+	}
+
+	.provider {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+	}
+
+	/* ロゴの幅が違っても、名前の頭をそろえる。大きさは文字に合わせる */
+	.logo {
+		display: flex;
+		justify-content: center;
+		width: 2.25em;
+		flex: none;
+	}
+
+	.logo img {
+		width: auto;
+		height: 1.25em;
 	}
 
 	.links {
