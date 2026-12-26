@@ -26,7 +26,7 @@ test('入口は、期間外にも、採決の期間中は割り当て法案の�
 test('議員には、質疑の期間だけ質問への案内を出す。選挙期間中は出さない', () => {
 	const body = (day: number, data: object) => {
 		state.page.data = { legislator: true, ...data };
-		return render(MoreTodo, { props: { session: on(day) } }).body.replace(/<!--.*?-->/g, '');
+		return render(MoreTodo, { props: { session: on(day) } }).body.split('<!--').map((part, i) => (i ? part.slice(part.indexOf('-->') + 3) : part)).join('');
 	};
 	expect(body(16, {})).toContain('審議中の法案に質問する');
 	expect(body(16, {})).not.toMatch(/修正案を出す|課題を書く/);
