@@ -1,7 +1,7 @@
 // 提供元へ送り出す（設計書 docs/spec/275.md）。ログイン（/login）と、はじめての方の登録（/touroku）で同じ確かめをする
 import { error, redirect, type Cookies, type RequestEvent } from '@sveltejs/kit';
 import { ja } from '../copy/ja';
-import type { Provider } from '../domain/auth';
+import { PROVIDER_PROMPTS, type Provider } from '../domain/auth';
 import { afterLoginUrl } from './agreements';
 import { AGREEMENT_COOKIE, INVITE_COOKIE } from './auth';
 import { allowedCountry, checkTurnstile, clientOf } from './client';
@@ -31,7 +31,7 @@ export function forgetSignup(cookies: Cookies): void {
  */
 export async function goToProvider({ locals, request }: Pick<RequestEvent, 'locals' | 'request'>, provider: Provider, next: string, errorPath: string): Promise<never> {
 	const { url } = await locals.auth().api.signInSocial({
-		body: { provider, callbackURL: afterLoginUrl(next), errorCallbackURL: errorPath, disableRedirect: true },
+		body: { provider, callbackURL: afterLoginUrl(next), errorCallbackURL: errorPath, disableRedirect: true, additionalParams: { prompt: PROVIDER_PROMPTS[provider] } },
 		headers: request.headers
 	});
 	leaveFor(url);
@@ -46,7 +46,7 @@ function leaveFor(url: string | undefined): never {
 /** ログイン中の本人に、ログイン方法を足す（docs/spec/269.md）。確かめは呼ぶ側（/watashi）がする */
 export async function addProvider({ locals, request }: Pick<RequestEvent, 'locals' | 'request'>, provider: Provider): Promise<never> {
 	const { url } = await locals.auth().api.linkSocialAccount({
-		body: { provider, callbackURL: `/watashi?tashita=${provider}`, errorCallbackURL: '/watashi', disableRedirect: true },
+		body: { provider, callbackURL: `/watashi?tashita=${provider}`, errorCallbackURL: '/watashi', disableRedirect: true, additionalParams: { prompt: PROVIDER_PROMPTS[provider] } },
 		headers: request.headers
 	});
 	return leaveFor(url);

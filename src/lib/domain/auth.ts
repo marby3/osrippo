@@ -19,6 +19,12 @@ export const PROVIDERS = ['google', 'line', 'yahoo', 'github'] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
 /**
+ * 提供元の画面を毎回出すための指定（Issue #346、設計書 docs/spec/269.md の7）。ないと、ログイン済み・許可済みのとき、何も聞かれずに戻ってくる。
+ * アカウントを選ぶ画面。LINE にはその値がないので、許可を確かめる画面
+ */
+export const PROVIDER_PROMPTS: Record<Provider, string> = { google: 'select_account', line: 'consent', yahoo: 'select_account', github: 'select_account' };
+
+/**
  * LINE のログインを使えるか（wrangler.jsonc の vars の LINE_LOGIN。設計書 docs/spec/230.md の2）。"1" のときだけ。
  * 書き忘れたら使えない側に倒す（使えない鍵のまま出すと、押した人が LINE のエラーの画面で止まる）
  */
