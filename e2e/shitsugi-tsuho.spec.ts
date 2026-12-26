@@ -114,7 +114,7 @@ test('基準8：質疑のタブから通報でき3人で消える。/kanri で�
 	await reportOnScreen(r1.page, r1Card.locator('section.answer'), 'この答弁を通報する');
 	await reportOnScreen(r1.page, r1Card.locator('section.supplement'), 'この補足を通報する');
 	await r1.page.reload();
-	await expect(card(r1.page, questionText).getByText('通報済みです').first()).toBeVisible();
+	await expect(r1Card.locator('.foot').getByText('通報済みです')).toBeVisible();
 	await writer.page.goto(qa(path));
 	await expect(card(writer.page, questionText).getByLabel('この質疑を通報する')).toHaveCount(0);
 

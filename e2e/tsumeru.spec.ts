@@ -164,7 +164,7 @@ async function reportRow(card: Locator, left: Locator, name: string) {
 	expect(right(c) - right(r)).toBeLessThanOrEqual(18);
 	expect(r.height).toBeGreaterThanOrEqual(44);
 	await report.click();
-	const form = await box(card.getByRole('group').filter({ has: card.page().getByRole('radio') }).last());
+	const form = await box(card.getByRole('group', { name: /^通報の理由/ }).filter({ visible: true }));
 	expect(form.y).toBeGreaterThanOrEqual(bottom(l));
 	expect(form.y - bottom(l)).toBeLessThanOrEqual(24);
 	return l;

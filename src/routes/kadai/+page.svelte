@@ -397,6 +397,11 @@
 
 	/* スマホ：見出しは上の帯が代わり（見えない見出し）。「＋課題を書く」は下のタブの上に、横いっぱいで留める（SpIssues） */
 	@media (max-width: 63.99rem) {
+		/* 期間の帯を、上の帯のすぐ下に付ける（SpIssues） */
+		main {
+			padding-top: 0;
+		}
+
 		/* base.css の .visually-hidden と同じ中身（スマホだけに効かせるので写す） */
 		h1 {
 			position: absolute;
