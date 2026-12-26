@@ -4,7 +4,7 @@
 
 - 仕様：[docs/spec.md](docs/spec.md)（仕様書ドキュメントの書き出し。仕様の正はドキュメント側で、このリポジトリでは書き換えない）
 - 設計書：[docs/spec/README.md](docs/spec/README.md)（Issue ごとの設計書の一覧。番号は Issue 番号）
-- 画面：[docs/ui/](docs/ui/)（UI案キャンバスのアートボード。`SpLaw.png` がスマホ、`PcLaw.png` がPC。デザインの決まりは `Tokens.png`）
+- 画面：[docs/ui/](docs/ui/)（UI案キャンバスのアートボード。`SpLaw.png` がスマホ、`PcLaw.png` がPC。デザインの決まりは `Tokens.png`。メニューは `SpMenu`、データは `SpData`・`PcData`、フッターは `SpFooter`・`PcFooter`、考えの動きは `SpOpinion`、運営の記録は `SpUnei`）
 - 進め方：[ROADMAP.md](ROADMAP.md)
 
 実装中に仕様の穴が見つかったら、コードで解釈を決めず、止めて確認する。
