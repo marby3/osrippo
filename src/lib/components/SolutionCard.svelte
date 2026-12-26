@@ -61,11 +61,7 @@
 
 <article id="kaiketsu-{solution.id}">
 	{#if notice}<p class="notice">{notice}</p>{/if}
-	<div class="text">
-		<p id="kaiketsu-body-{solution.id}" class="body"><LawRefText text={solution.body} /></p>
-		<!-- 法案は解決策から書き始める（Issue #46）。非表示のものには出さない -->
-		{#if !readonly && !legislator}<p class="to-bill"><a href="/houan/kaku?kaiketsu={solution.id}">{ja.solution.toBill}</a></p>{/if}
-	</div>
+	<p id="kaiketsu-body-{solution.id}" class="body"><LawRefText text={solution.body} /></p>
 	<div class="reactions">
 		{#if solution.mine || readonly || legislator}
 			<!-- 自分の解決策と、非表示のものには押せない。数だけを出す -->
@@ -100,41 +96,46 @@
 		<p><a class="sub" href="/kanri?solution={solution.id}">{ja.solution.staffLink}</a></p>
 	{/if}
 
-	<!-- 通報（設計書 docs/spec/36.md 決めたこと1）。自分の解決策と、非表示のものには出さない -->
-	{#if !solution.mine && !readonly}
-		{#if done}
-			<p role="status" class="sub">{done}</p>
-		{:else if reported}
-			<p class="sub">{ja.solution.reportAlready}</p>
-		{:else if !loggedIn}
-			<form method="get" action="/login">
-				<input type="hidden" name="next" value={back} />
-				<button class="link">{ja.solution.reportOpen}</button>
+	<!-- いちばん下の1行：左に法案を書くリンク、右の端に通報（SpIssue・PcIssue）。法案は解決策から書き始める（Issue #46）。
+	     通報（設計書 docs/spec/36.md 決めたこと1）は、自分の解決策には出さない。非表示のものには、どちらも出さない -->
+	{#if !readonly && !(solution.mine && legislator)}
+		<div class="foot">
+			{#if !legislator}<a class="to-bill" href="/houan/kaku?kaiketsu={solution.id}">{ja.solution.toBill}</a>{/if}
+			{#if !solution.mine}
+				{#if done}
+					<p role="status" class="sub end">{done}</p>
+				{:else if reported}
+					<p class="sub end">{ja.solution.reportAlready}</p>
+				{:else if !loggedIn}
+					<form method="get" action="/login" class="end">
+						<input type="hidden" name="next" value={back} />
+						<!-- 見える文は短く、読み上げの名前は何を通報するかまで言う -->
+						<button class="link" aria-label={ja.solution.reportOpen}>{ja.report.submit}</button>
+					</form>
+				{:else if js && !reportOpen}
+					<button type="button" class="link end" aria-label={ja.solution.reportOpen} onclick={() => (reportOpen = true)}>{ja.report.submit}</button>
+				{/if}
+			{/if}
+		</div>
+		{#if !solution.mine && loggedIn && !done && !reported && (!js || reportOpen)}
+			<form method="post" action="?/reportSolution" use:enhance class="report">
+				<input type="hidden" name="solution" value={solution.id} />
+				<fieldset>
+					<legend>{ja.report.legend}</legend>
+					{#each SOLUTION_REPORT_REASONS as reason (reason)}
+						<label class="radio">
+							<input type="radio" name="reason" value={reason} bind:group={reasonChoice} />
+							{ja.report.reasons[reason]}
+						</label>
+					{/each}
+				</fieldset>
+				{#if !js || reasonChoice === 'other'}
+					<label for="report-note-{solution.id}">{ja.report.noteLabel}</label>
+					<textarea id="report-note-{solution.id}" name="note" maxlength="200" rows="3"></textarea>
+				{/if}
+				<p class="sub">{ja.report.criteria} <a href="/unei">{ja.report.criteriaLink}</a></p>
+				<button class="submit">{ja.report.submit}</button>
 			</form>
-		{:else}
-			{#if js && !reportOpen}
-				<button type="button" class="link" onclick={() => (reportOpen = true)}>{ja.solution.reportOpen}</button>
-			{/if}
-			{#if !js || reportOpen}
-				<form method="post" action="?/reportSolution" use:enhance class="report">
-					<input type="hidden" name="solution" value={solution.id} />
-					<fieldset>
-						<legend>{ja.report.legend}</legend>
-						{#each SOLUTION_REPORT_REASONS as reason (reason)}
-							<label class="radio">
-								<input type="radio" name="reason" value={reason} bind:group={reasonChoice} />
-								{ja.report.reasons[reason]}
-							</label>
-						{/each}
-					</fieldset>
-					{#if !js || reasonChoice === 'other'}
-						<label for="report-note-{solution.id}">{ja.report.noteLabel}</label>
-						<textarea id="report-note-{solution.id}" name="note" maxlength="200" rows="3"></textarea>
-					{/if}
-					<p class="sub">{ja.report.criteria} <a href="/unei">{ja.report.criteriaLink}</a></p>
-					<button class="submit">{ja.report.submit}</button>
-				</form>
-			{/if}
 		{/if}
 	{/if}
 </article>
@@ -155,8 +156,8 @@
 		}
 	}
 
-	/* PC は1件を1行：本文（と法案を書くリンク）が左、「わかる」「考えが変わった」が右。行のあいだに区切り線（PcIssue）。
-	   断った理由・運営のリンク・通報は本文の下、通報の欄は行の幅いっぱい */
+	/* PC は本文が左、「わかる」「考えが変わった」が右。行のあいだに区切り線（PcIssue）。
+	   断った理由・運営のリンクは本文の下、いちばん下の行と通報の欄は幅いっぱい */
 	@media (min-width: 64rem) {
 		article {
 			grid-template-columns: minmax(0, 1fr) auto;
@@ -170,6 +171,7 @@
 		}
 
 		article > .notice,
+		article > .foot,
 		article > .report {
 			grid-column: 1 / -1;
 		}
@@ -179,11 +181,6 @@
 			align-self: start;
 			flex-wrap: nowrap;
 		}
-	}
-
-	.text {
-		display: grid;
-		gap: 0.5rem;
 	}
 
 	.body {
@@ -254,12 +251,12 @@
 		font: inherit;
 		font-size: var(--font-size-sub);
 		text-decoration: underline;
-		justify-self: start;
 	}
 
 	.report {
 		display: grid;
 		gap: 0.5rem;
+		margin-top: 0.75rem;
 		font-size: var(--font-size-sub);
 	}
 
@@ -298,15 +295,28 @@
 		font-weight: bold;
 	}
 
-	.to-bill {
-		margin: 0.25rem 0 0;
-		font-size: var(--font-size-sub);
+	/* 押せる高さの分だけ下があくので、枠の下の余白を詰める */
+	.foot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		column-gap: 0.75rem;
+		margin-bottom: -0.75rem;
 	}
 
-	.to-bill a {
+	.foot .end {
+		margin-left: auto;
+	}
+
+	.foot .link {
+		font-size: var(--font-size-min);
+	}
+
+	.to-bill {
 		display: inline-flex;
 		align-items: center;
 		min-height: var(--tap-min);
+		font-size: var(--font-size-sub);
 	}
 
 	.sr {

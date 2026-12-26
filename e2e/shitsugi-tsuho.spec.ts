@@ -72,7 +72,8 @@ const staffRequest = (u: User, action: 'hidePost' | 'restorePost', form: Record<
 
 /** 画面から通報する。開いて、理由を選んで、送る */
 async function reportOnScreen(page: Page, scope: ReturnType<Page['locator']>, name: string) {
-	await scope.getByText(name, { exact: true }).click();
+	// 質疑は「通報する」とだけ見せ、読み上げの名前で何を通報するかを言う（Issue #367）
+	await scope.getByText(name, { exact: true }).or(scope.getByLabel(name, { exact: true })).click();
 	await scope.getByRole('radio', { name: '人への攻撃・差別' }).check();
 	await scope.getByRole('button', { name: '通報する', exact: true }).click();
 	await expect(scope.getByText('通報を受け付けました')).toBeVisible();
@@ -108,14 +109,14 @@ test('基準8：質疑のタブから通報でき3人で消える。/kanri で�
 	await r1.page.goto(qa(path));
 	await hydrated(r1.page);
 	const r1Card = card(r1.page, questionText);
-	await reportOnScreen(r1.page, r1Card.locator('.post-report').first(), 'この質疑を通報する');
+	await reportOnScreen(r1.page, r1Card.locator('.foot'), 'この質疑を通報する');
 	if (w === 'sp') await r1Card.getByRole('button', { name: /答弁を読む/ }).click();
 	await reportOnScreen(r1.page, r1Card.locator('section.answer'), 'この答弁を通報する');
 	await reportOnScreen(r1.page, r1Card.locator('section.supplement'), 'この補足を通報する');
 	await r1.page.reload();
-	await expect(card(r1.page, questionText).getByText('通報済みです').first()).toBeVisible();
+	await expect(r1Card.locator('.foot').getByText('通報済みです')).toBeVisible();
 	await writer.page.goto(qa(path));
-	await expect(card(writer.page, questionText).getByText('この質疑を通報する')).toHaveCount(0);
+	await expect(card(writer.page, questionText).getByLabel('この質疑を通報する')).toHaveCount(0);
 
 	// ログインしていなければログインへ
 	const guest = await browser.newContext({ baseURL: ORIGIN, extraHTTPHeaders: { 'x-test-ip': `10.${w === 'sp' ? 107 : 108}.0.250`, 'x-test-now': day15 } });
@@ -202,7 +203,7 @@ test('基準8：質疑のタブから通報でき3人で消える。/kanri で�
 	await staff.page.goto(`${qa(path)}?kanren=1`);
 	const relatedCard = card(staff.page, relatedText);
 	await expect(relatedCard).toBeVisible();
-	await expect(relatedCard.getByText(/を通報する/)).toHaveCount(0);
+	await expect(relatedCard.getByText(/通報する/)).toHaveCount(0);
 	await expect(relatedCard.getByRole('link', { name: '運営として対応する' })).toHaveCount(0);
 
 	// 権限のない人には /kanri は 404

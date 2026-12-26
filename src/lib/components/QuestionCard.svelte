@@ -116,11 +116,12 @@
 </script>
 
 <!-- 通報と運営の入口。関連法案のカードには出さない（その法案のページで行う）。自分のものにも出さない -->
-{#snippet moderation(id: number, mine: boolean, label: string)}
+{#snippet moderation(id: number, mine: boolean, label: string, short = false)}
 	{#if !relatedBill && !mine}
 		<PostReport
 			target={id}
 			{label}
+			{short}
 			{loggedIn}
 			{back}
 			reported={reportedIds.includes(id)}
@@ -131,13 +132,23 @@
 	{/if}
 {/snippet}
 
+<!-- 補足は答弁のすぐ下（PcBillQA） -->
+{#snippet supplements()}
+	{#each question.supplements as supplement (supplement.id)}
+		<section class="supplement">
+			<h3><PostHeading kind="supplement" author={supplement.author} tags={supplement.tags} /></h3>
+			<p class="body"><LawRefText text={supplement.body} /></p>
+			{@render moderation(supplement.id, supplement.mine, ja.post.reportOpen.supplement)}
+		</section>
+	{/each}
+{/snippet}
+
 <article id="shitsugi-{question.id}">
 	{#if relatedBill}<p class="from"><a href="/houan/{relatedBill.id}/shitsugi#shitsugi-{question.id}">{ja.post.fromBill(relatedBill.title)}</a></p>{/if}
 	<!-- 書いた人の名前（認証のある人だけ）と役のタグ。どちらもなければ出さない -->
 	{#if question.author || question.tags.length}<p class="who"><PostHeading kind="question" author={question.author} tags={question.tags} /></p>{/if}
 	<p class="body" use:readWhenSeen={trackIf(question.id, !hasAnswers && !question.mine)}><LawRefText text={question.body} /></p>
 	{#if question.mergedCount > 0}<p class="merged">{ja.post.mergedCount(question.mergedCount)}</p>{/if}
-	{@render moderation(question.id, question.mine, ja.post.reportOpen.question)}
 
 	{#if evaluationShown && hasAnswers && !question.mine}
 		<!-- 答弁がつく前に質疑に押した人が、取り消せるように -->
@@ -158,6 +169,7 @@
 				</section>
 			{/each}
 		</div>
+		{@render supplements()}
 		{#if evaluationShown && question.answers.length === 1 && !question.answers[0].mine}
 			<!-- 案のとおり開閉の外に置く。閉じたまま押したら、評価した答弁が読めるように開く -->
 			<EvaluationButtons
@@ -171,70 +183,66 @@
 		{/if}
 	{:else}
 		{#if !past}<p class="waiting">{ja.post.waiting}</p>{/if}
+		{@render supplements()}
 		{#if evaluationShown && !question.mine}
 			<EvaluationButtons postId={question.id} pressed={question.pressed} {loggedIn} {back} message={messageFor(question.id)} />
 		{/if}
 	{/if}
 
-	{#each question.supplements as supplement (supplement.id)}
-		<section class="supplement">
-			<h3><PostHeading kind="supplement" author={supplement.author} tags={supplement.tags} /></h3>
-			<p class="body"><LawRefText text={supplement.body} /></p>
-			{@render moderation(supplement.id, supplement.mine, ja.post.reportOpen.supplement)}
-		</section>
-	{/each}
-
-	{#if !loggedIn && canSupplement}
-		<!-- ログインしていなければ、押すとログインの画面へ -->
-		<form method="get" action="/login" class="actions">
-			<input type="hidden" name="next" value={back} />
-			<button>{ja.post.supplement}</button>
-		</form>
-	{:else if kind && !waiting}
-		{#if open}
-			<form
-				method="post"
-				action="?/{kind}"
-				class="reply"
-				use:enhance={() =>
-					async ({ result, update }) => {
-						// トークンは1回しか使えない。書けたら欄を閉じて捨て、断られたら作り直す
-						if (result.type === 'success') {
-							writing = false;
-							edited = null;
-							token = '';
-							if (afterReply) return goto(afterReply, { invalidateAll: true });
-							await update({ reset: false });
-						} else {
-							await update({ reset: false });
-							writing = true;
-							turnstile?.reset();
-						}
-					}}
-			>
-				<input type="hidden" name="question" value={question.id} />
-				<label for={fieldId}>{label}</label>
-				<textarea
-					id={fieldId}
-					name="body"
-					rows="4"
-					required
-					maxlength={POST_MAX[kind]}
-					value={body}
-					oninput={(e) => (edited = e.currentTarget.value)}
-					aria-invalid={errorText ? 'true' : undefined}
-					aria-describedby={errorText ? `${fieldId}-error` : undefined}
-				></textarea>
-				{#if errorText}<p id="{fieldId}-error" class="error">{errorText}</p>{/if}
-				<Turnstile {siteKey} action="toben-hosoku" bind:token bind:this={turnstile} />
-				{#if failedHere && failure?.message}<p role="alert" class="error">{failure.message}</p>{/if}
-				<button class="primary" disabled={!token}>{ja.post.send}</button>
+	<!-- いちばん下の1行：左に「補足する」（答弁できる人は「答弁する」）、右の端に「通報する」（SpBillQA・PcBillQA）。
+	     通報の欄はその行の下に幅いっぱいで開くので、2つを格子の同じ場所に置く -->
+	<div class="foot">
+		{#if !loggedIn && canSupplement}
+			<!-- ログインしていなければ、押すとログインの画面へ -->
+			<form method="get" action="/login" class="opener">
+				<input type="hidden" name="next" value={back} />
+				<button class="text">{ja.post.supplement}</button>
 			</form>
-		{:else}
-			<div class="actions">
-				<button type="button" onclick={() => (writing = true)}>{openLabel}</button>
-			</div>
+		{:else if loggedIn && kind && !waiting && !open}
+			<button type="button" class="opener" class:text={kind === 'supplement'} onclick={() => (writing = true)}>{openLabel}</button>
 		{/if}
+		<div>{@render moderation(question.id, question.mine, ja.post.reportOpen.question, true)}</div>
+	</div>
+
+	{#if loggedIn && kind && !waiting && open}
+		<form
+			method="post"
+			action="?/{kind}"
+			class="reply"
+			use:enhance={() =>
+				async ({ result, update }) => {
+					// トークンは1回しか使えない。書けたら欄を閉じて捨て、断られたら作り直す
+					if (result.type === 'success') {
+						writing = false;
+						edited = null;
+						token = '';
+						if (afterReply) return goto(afterReply, { invalidateAll: true });
+						await update({ reset: false });
+					} else {
+						await update({ reset: false });
+						writing = true;
+						turnstile?.reset();
+					}
+				}}
+		>
+			<input type="hidden" name="question" value={question.id} />
+			<label for={fieldId}>{label}</label>
+			<textarea
+				id={fieldId}
+				name="body"
+				rows="4"
+				required
+				maxlength={POST_MAX[kind]}
+				value={body}
+				oninput={(e) => (edited = e.currentTarget.value)}
+				aria-invalid={errorText ? 'true' : undefined}
+				aria-describedby={errorText ? `${fieldId}-error` : undefined}
+			></textarea>
+			{#if errorText}<p id="{fieldId}-error" class="error">{errorText}</p>{/if}
+			<Turnstile {siteKey} action="toben-hosoku" bind:token bind:this={turnstile} />
+			{#if failedHere && failure?.message}<p role="alert" class="error">{failure.message}</p>{/if}
+			<button class="primary" disabled={!token}>{ja.post.send}</button>
+		</form>
 	{/if}
 </article>
 
@@ -281,7 +289,7 @@
 	.toggle {
 		width: 100%;
 		min-height: var(--tap-min);
-		margin-top: 0.75rem;
+		margin-top: 0.5rem;
 		padding: 0 0.75rem;
 		border: 0;
 		border-radius: var(--radius-m);
@@ -328,8 +336,22 @@
 		border-left-color: var(--color-base);
 	}
 
-	.actions {
-		margin-top: 0.75rem;
+	.foot {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	/* 押せる高さの分だけ下があくので、枠の下の余白を詰める */
+	.foot > * {
+		grid-area: 1 / 1;
+		margin: 0.25rem 0 -0.75rem;
+	}
+
+	/* 右の列の「通報する」は幅いっぱいの箱なので、その上に重ねて押せるようにする */
+	.opener {
+		z-index: 1;
+		align-self: start;
+		justify-self: start;
 	}
 
 	.merged {
@@ -349,7 +371,7 @@
 		min-height: var(--tap-min);
 	}
 
-	.actions button,
+	.foot button.opener,
 	.reply button {
 		min-height: var(--tap-min);
 		padding: 0 1rem;
@@ -360,10 +382,22 @@
 		font: inherit;
 	}
 
+	.foot button.text {
+		min-height: var(--tap-min);
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: none;
+		color: var(--color-link);
+		font: inherit;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+
 	.reply {
 		display: grid;
 		gap: 0.5rem;
-		margin-top: 0.75rem;
+		margin-top: 1rem;
 	}
 
 	.reply label {
