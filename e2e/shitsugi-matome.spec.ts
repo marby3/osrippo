@@ -84,7 +84,8 @@ test('基準7：運営が候補を選んでまとめると答弁が移り、ま�
 	// 運営がタブのリンクから開き、候補を選んでまとめる（取り消せないことが出る）
 	const staff = await s.person(day15, { role: 'operator' });
 	await staff.page.goto(qa(path));
-	await card(staff.page, sourceText).getByRole('link', { name: '運営として対応する' }).first().click();
+	// 答弁と補足が評価のボタンより上に来たので（Issue #367）、質疑そのもののリンクを行き先で選ぶ
+	await card(staff.page, sourceText).getByRole('link', { name: '運営として対応する' }).and(staff.page.locator(`a[href="/kanri?post=${source}"]`)).click();
 	await expect(staff.page).toHaveURL(new RegExp(`/kanri\\?post=${source}$`));
 	const section = staff.page.getByRole('region', { name: '似た質疑をまとめる' });
 	await expect(section.getByText('元に戻せません')).toBeVisible();
