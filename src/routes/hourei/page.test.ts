@@ -47,14 +47,22 @@ test('IF世界：架空の法令から原文へ直に送らず、現実の法律
 	expect(enacted).not.toContain('laws.e-gov.go.jp');
 });
 
-test('Issue #272：条の多い法律にだけ、開いてからしばらくは読み上げで条が抜けることがあると添える', () => {
-	const DRAWING = '開いてからしばらくのあいだ、読み上げで一部の条が抜けることがあります。';
-	const many = (n: number) => Array.from({ length: n }, (_, i) => ({ ...article, num: `${i + 1}`, label: `第${i + 1}条` }));
-	const real = { kind: 'readable', lastAmended: null, promulgationDate: '1896-04-27', law: law('129AC0000000089'), toc: [] };
-	expect(html(Page, { ...real, articles: many(8) })).not.toContain(DRAWING);
-	expect(html(Page, { ...real, articles: many(9) })).toContain(DRAWING);
-	const fake = { law: law('351AC0000000057'), toc: [], repealedBy: null, enactedBy: null, ifBand: true, real: true };
-	expect(html(IfPage, { ...fake, articles: many(9) })).toContain(DRAWING);
+test('Issue #272：どの条も、名前と、読み上げのための本文を持つ。「読み上げで条が抜ける」の断りは出さない', () => {
+	const two = { ...article, num: '2', label: '第2条', caption: '（定義）', paragraphs: [{ num: 1, text: '「甲」とは"乙"をいう。', items: [{ num: '1', text: '号の文' }] }, { num: 2, text: '二項の文', items: [] }] };
+	const many = [article, two, ...Array.from({ length: 9 }, (_, i) => ({ ...article, num: `${i + 3}`, label: `第${i + 3}条` }))];
+	const pages = [
+		html(Page, { kind: 'readable', lastAmended: null, promulgationDate: '1896-04-27', law: law('129AC0000000089'), articles: many, toc: [] }),
+		html(Page, { kind: 'playable', current: { enforcementDate: '2025-06-01' }, enforced: [], scheduled: [], enacted: null, today: '2026-12-24', law: law('337AC0000000134'), articles: many, toc: [] }),
+		html(IfPage, { law: law('337AC0000000134'), articles: many, toc: [], repealedBy: null, enactedBy: null, ifBand: true, real: true })
+	];
+	for (const body of pages) {
+		const tags = [...body.matchAll(/<article [^>]*class="lazy[^>]*>/g)].map((m) => m[0]);
+		expect(tags).toHaveLength(many.length);
+		for (const [i, tag] of tags.entries()) expect(tag).toContain(`aria-label="${many[i].label}"`);
+		expect(tags[0]).toContain('data-yomi="第1条（目的） 目的"');
+		expect(tags[1]).toContain('data-yomi="第2条（定義） 「甲」とは&quot;乙&quot;をいう。 一　号の文 2　二項の文"');
+		expect(body).not.toContain('読み上げで一部の条が抜けることがあります');
+	}
 });
 
 test('#277：章の見出しは、その章の最初の条の中の、いちばん上に入る（目次から移ると、見出しから見える）。遅らせる部分と、枠の外に置く', () => {

@@ -71,6 +71,10 @@ export function articleBodyText(paragraphs: ParagraphTree[]): string {
 		.join('\n');
 }
 
+/** まだ描いていない条の代わりに、読み上げへ渡す文：条の名前、見出し、本文（Issue #272。base.css の .lazy） */
+export const spokenArticle = (article: { label: string; caption: string; paragraphs: ParagraphTree[] }): string =>
+	`${article.label}${article.caption} ${articleBodyText(article.paragraphs)}`.replace(/\n/g, ' ');
+
 /** 比べるときの条の文字列：見出しと、条の本文 */
 export function articleText(article: { caption: string; paragraphs: ParagraphTree[] }): string {
 	// 項のない条（取り込みでは出ない）でも前と同じ文字列にする

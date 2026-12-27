@@ -50,6 +50,46 @@ test('#229：長い法律は残りをあとから描く。条へのリンクの�
 	expect(await articles()).toHaveLength(await page.locator('article').count());
 });
 
+test('#272：まだ描いていない条も、読み上げの木に名前と本文がある。画面にも、ページ内検索にも、コピーにも重ねて出ない', async ({ page }) => {
+	test.setTimeout(120_000);
+	// 画面を動かすスクリプトを止め、残りの条が描かれないままにする（開いた直後と同じ形）
+	await page.route(/\/_app\/.*\.js/, (route) => route.abort());
+	await page.goto(MINPO);
+	expect(await page.locator('.lazy[data-drawn]').count()).toBe(0);
+	// 目で読む条文（用語の説明の吹き出しと、読み仮名は除く）
+	const expected = await page.locator('article.lazy').evaluateAll((all) =>
+		all.map((a) => {
+			const jo = a.querySelector('.jo')!.cloneNode(true) as HTMLElement;
+			for (const extra of jo.querySelectorAll('[popover], rt, rp')) extra.remove();
+			return { name: a.querySelector('h3 span')!.textContent, text: jo.textContent!.replace(/\s/g, '') };
+		})
+	);
+	const client = await page.context().newCDPSession(page);
+	const { nodes } = await client.send('Accessibility.getFullAXTree');
+	const byId = new Map(nodes.map((n) => [n.nodeId, n]));
+	const textOf = (n: (typeof nodes)[number]): string => {
+		const children = (n.childIds ?? []).flatMap((id) => byId.get(id) ?? []);
+		return n.role?.value === 'StaticText' ? String(n.name?.value ?? '') : children.map(textOf).join('');
+	};
+	const articles = nodes.filter((n) => n.role?.value === 'article');
+	expect(articles).toHaveLength(expected.length);
+	expect(articles.map((n) => n.name?.value)).toEqual(expected.map((e) => e.name));
+	const missing = articles.filter((n, i) => !textOf(n).replace(/\s/g, '').includes(expected[i].text)).map((n) => n.name?.value);
+	expect(missing).toEqual([]);
+
+	const [found, copied] = await page.evaluate(() => {
+		let count = 0;
+		getSelection()!.removeAllRanges();
+		while ((window as unknown as { find(s: string): boolean }).find('第八百七十四条') && count < 50) count++;
+		getSelection()!.selectAllChildren(document.querySelector('#jo-900')!);
+		return [count, getSelection()!.toString().split('第900条').length - 1];
+	});
+	expect(copied).toBe(1);
+	const inText = await page.evaluate(() => (document.querySelector('main')!.textContent!.match(/第八百七十四条/g) ?? []).length);
+	expect(found).toBeLessThanOrEqual(inText);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
 /** 読んでいる所：画面の上端の条と、その上端の位置。最初の条より上なら、送った量（設計書 docs/spec/229.md の場面の表） */
 type Place = { id: string | null; top: number };
 const reading = (page: Page): Promise<Place> =>

@@ -126,7 +126,7 @@ test('#368 基準4：タブの下の注意書きは、閉じた「このペー�
 	const about = main.getByRole('group').filter({ hasText: 'このページについて' });
 	await expect(about).toHaveCount(1);
 	expect((await about.boundingBox())!.height).toBeLessThanOrEqual(48);
-	const notes = [main.getByText(/このページに載せているのは本則です/), main.getByRole('link', { name: '全文をe-Gov法令検索で読む' }), main.getByRole('link', { name: /^附則を読む/ }), main.getByText(/読み上げで一部の条が抜けることがあります/)];
+	const notes = [main.getByText(/このページに載せているのは本則です/), main.getByRole('link', { name: '全文をe-Gov法令検索で読む' }), main.getByRole('link', { name: /^附則を読む/ })];
 	for (const note of notes) await expect(note).toBeHidden();
 	await about.getByText('このページについて').click();
 	for (const note of notes) await expect(note).toBeVisible();
