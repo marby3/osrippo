@@ -77,7 +77,7 @@ test('基準4：「いま遊べる法律」がいちばん上に出て、遊べ�
 	// 行は法令番号・最後の改正（制定から改正のない法律は、公布の年月と、そこからの年数。Issue #304）
 	await expect(row(MINPO)).toContainText('明治29年法律第89号');
 	await expect(row(MINPO)).toContainText('2020年4月');
-	await expect(row(KENPO)).toContainText(/1946年11月制定 ・ \d+年変わっていない/);
+	await expect(row(KENPO)).toContainText(/1946年11月制定\s+・\s+\d+年変わっていない/);
 	await expect(row(KENPO)).not.toContainText('改正');
 });
 
