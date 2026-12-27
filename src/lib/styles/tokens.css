@@ -24,6 +24,8 @@
 	--color-if-bg: #f2eefa;
 	--color-link-hover: #123e91;
 	--color-focus: #ffd43d;
+	/* ステージングの印（赤いロゴと「確認用」の札。本番では使わない。Issue #383） */
+	--color-staging: #c0182b;
 
 	/* IF世界の紫の斜線（帯と説明の図。Issue #225） */
 	--pattern-if: repeating-linear-gradient(135deg, var(--color-if) 0 12px, var(--color-if-dark) 12px 24px);

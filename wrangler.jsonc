@@ -100,6 +100,8 @@
 				"WEB_ANALYTICS_TOKEN": "",
 				// 検索に載せない（Issue #156）。すべての応答に X-Robots-Tag: noindex, nofollow を付ける。本番は、下のとおり日時を書く
 				"NOINDEX": "1",
+				// ステージングの印（Issue #383）。ロゴとファビコンを赤にし、ヘッダーに「確認用」の札を出す。本番と、--env なしの設定には書かない
+				"STAGING": "1",
 				"LINE_LOGIN": "1",
 				"GITHUB_LOGIN": "1",
 				"YAHOO_LOGIN": "1"

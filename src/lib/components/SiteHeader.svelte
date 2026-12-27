@@ -3,6 +3,7 @@
 	// タブにない画面へは、スマホは右の「メニュー」（/menu）から行く（Issue #364）
 	import { page } from '$app/state';
 	import logo from '../assets/logo.svg';
+	import logoStaging from '../assets/logo-staging.svg';
 	import { ja } from '../copy/ja';
 	import { loginHref, PC_ONLY_TABS, TABS, tabOf, type Tab } from '../menu';
 
@@ -12,14 +13,16 @@
 	 * kanri：運営の画面を開ける人だけ。対応が要るものの件数（Issue #289）。印は PC だけで、スマホは /menu に出す（Issue #364）
 	 * legislatorName：議員でログインしているときの氏名（「議員用」と「認証済み・氏名」。Issue #149）。印は PC だけで、スマホは /menu に出す
 	 * fictional：IF法律を扱うページか（サイト名の下の1行を「架空の法律です」の紫の札に、下の線を紫の斜線にする。Issue #293）
+	 * staging：ステージングか（ロゴを赤にし、サイト名の下の1行の先頭に「確認用」の赤い札を足す。Issue #383）
 	 */
 	let {
 		unread,
 		hideTabsOnSp = false,
 		legislatorName = null,
 		kanri = undefined,
-		fictional = false
-	}: { unread: number | null; hideTabsOnSp?: boolean; legislatorName?: string | null; kanri?: { count: number }; fictional?: boolean } = $props();
+		fictional = false,
+		staging = false
+	}: { unread: number | null; hideTabsOnSp?: boolean; legislatorName?: string | null; kanri?: { count: number }; fictional?: boolean; staging?: boolean } = $props();
 	const onDashboard = $derived(page.url.pathname === '/giin');
 
 	const current = $derived(tabOf(page.url.pathname));
@@ -30,6 +33,10 @@
 	/** ログインしていないスマホの人は、メニューの中の「ログイン」から進む。もとのページに戻れるように、行き先を渡す */
 	const menuHref = $derived(unread === null ? login.replace('/login', '/menu') : '/menu');
 </script>
+
+{#snippet note()}
+	<span class="note" data-site-note data-if-band={fictional ? '' : undefined}>{fictional ? ja.siteNote.fictional : ja.siteNote.game}</span>
+{/snippet}
 
 {#snippet icon(key: Tab)}
 	<svg viewBox="0 0 24 24" aria-hidden="true">
@@ -53,13 +60,18 @@
 	<div class="bar frame">
 		<a class="brand" href="/">
 			<!-- 「立」の字が国会議事堂に見える形（Issue #282）。名前は右のサイト名で読み上げる -->
-			<img class="mark" src={logo} alt="" />
+			<img class="mark" src={staging ? logoStaging : logo} alt="" />
 			<span class="name">{ja.siteName}</span>
 		</a>
 		<!-- サイト名（スマホは見出し）の下の1行。どのページでも同じ場所と高さにして、ヘッダーの位置を動かさない -->
 		<div class="words">
 			<span class="title" class:site={title === ja.siteName} data-menu-title>{title}</span>
-			<span class="note" data-site-note data-if-band={fictional ? '' : undefined}>{fictional ? ja.siteNote.fictional : ja.siteNote.game}</span>
+			{#if staging}
+				<!-- ステージングの印。もとの1行は右に残す（IF法律のページの紫の札も） -->
+				<span class="line"><span class="staging">{ja.siteNote.staging}</span>{@render note()}</span>
+			{:else}
+				{@render note()}
+			{/if}
 		</div>
 		{#if legislatorName}<a class="giin" href="/giin" aria-current={onDashboard ? 'page' : undefined}>{ja.giin.headerLink}</a>{/if}
 
@@ -255,6 +267,36 @@
 		print-color-adjust: exact;
 	}
 
+	/* ステージングの赤い札と、もとの1行。高さは .note と同じにして、ヘッダーの高さを変えない */
+	.line {
+		display: flex;
+		position: relative;
+		gap: 0.375rem;
+		max-width: 100%;
+		height: 1.25rem;
+	}
+
+	.line .note {
+		min-width: 0;
+	}
+
+	/* 色のほかに、文でも示す。印刷でも、白い文字が消えないように地の色を残す。スマホは、もとの1行の幅を減らすと文が切れるので、左のロゴの下の端に重ねる */
+	.staging {
+		flex: none;
+		position: absolute;
+		right: calc(100% + 0.125rem);
+		padding: 0 0.125rem;
+		outline: 2px solid var(--color-bg);
+		border-radius: var(--radius-s);
+		background: var(--color-staging);
+		color: var(--color-bg);
+		font-size: var(--font-size-min);
+		font-weight: 700;
+		line-height: 1.25rem;
+		white-space: nowrap;
+		print-color-adjust: exact;
+	}
+
 	/* 右の端の印の線を、本文の右の端にそろえる */
 	.actions {
 		display: flex;
@@ -386,6 +428,13 @@
 
 		.title {
 			display: none;
+		}
+
+		/* 幅があるので、1行の先頭に並べる */
+		.staging {
+			position: static;
+			padding: 0 0.375rem;
+			outline: 0;
 		}
 
 		/* PC：タブは上の帯に並べる（PcHeader）。いまのタブは太字と下の線。入力・投票中も隠さない */

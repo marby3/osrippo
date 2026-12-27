@@ -2,6 +2,7 @@
 	import '#lib/styles/tokens.css';
 	import '#lib/styles/base.css';
 	import logo from '#lib/assets/logo.svg';
+	import logoStaging from '#lib/assets/logo-staging.svg';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import LawCard from '#lib/components/LawCard.svelte';
@@ -31,7 +32,7 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" href={logo} />
+	<link rel="icon" href={data.staging ? logoStaging : logo} />
 	<!-- スマホのホーム画面のアイコン。logo.svg から node scripts/logo-icon.mjs で作る（Issue #282） -->
 	<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 	<!-- リンクを共有したときに出るもの（Issue #389）。題名は、各ページの title から hooks.server.ts が写す。住所の ? より後ろは入れない -->
@@ -50,7 +51,7 @@
 </svelte:head>
 
 <!-- IF法律を扱うページの印は、ヘッダーの中に出す（Issue #293）。出すかはページの load が ifBand で決める -->
-<SiteHeader unread={data.menu.unread} hideTabsOnSp={hidesTabsOnSp(routeId)} legislatorName={data.legislatorName} kanri={page.error ? data.kanri : page.data.kanri} fictional={pageData.ifBand === true} />
+<SiteHeader unread={data.menu.unread} hideTabsOnSp={hidesTabsOnSp(routeId)} legislatorName={data.legislatorName} kanri={page.error ? data.kanri : page.data.kanri} fictional={pageData.ifBand === true} staging={data.staging} />
 
 <RefusedNotice />
 {@render children()}

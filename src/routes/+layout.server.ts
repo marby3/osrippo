@@ -19,7 +19,9 @@ export const load: LayoutServerLoad = async (event) => {
 	const now = nowOf(event);
 	// 公開月か（Issue #228）。参加の決まりの説明の文を出し分ける
 	const launch = isLaunchAt(now);
-	if (!user) return { launch, display, legislator: false, legislatorName: null, electionStopped: false, menu: { unread: null } };
+	// ステージングか（Issue #383）。ロゴとファビコンを赤にし、ヘッダーに「確認用」の札を出す
+	const staging = env.STAGING === '1';
+	if (!user) return { launch, staging, display, legislator: false, legislatorName: null, electionStopped: false, menu: { unread: null } };
 	const db = drizzle(env.DB);
 	// 議員か（設計書 docs/spec/158.md の 3）。議員には参加のボタンの代わりに文言を出し、ヘッダーに「議員用」と氏名を出す（docs/spec/149.md の 1）
 	const legislatorName = await legislatorNameAt(db, user.id, now);
@@ -27,7 +29,7 @@ export const load: LayoutServerLoad = async (event) => {
 	// 選挙期間中の議員（Issue #151）。議員だけの書き込みと質疑のボタンの代わりに文言を出す
 	const electionStopped = legislator && (await electionActive(db, now));
 	const { minutes } = sessionsAt(now);
-	const base = { launch, display, legislator, legislatorName, electionStopped };
+	const base = { launch, staging, display, legislator, legislatorName, electionStopped };
 	const staffUser = { id: user.id, role: (user.role ?? null) as (typeof ROLES)[number] | null };
 	// 運営の画面へのリンクと件数（Issue #289）。出さない人には、名前もデータに入れない
 	const kanri = async (term: boolean) => {

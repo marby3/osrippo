@@ -58,6 +58,14 @@ test('基準1：Tokens の値が CSS 変数になっている', () => {
 	expect(Object.fromEntries(Object.keys(expected).map((k) => [k, vars[k]]))).toEqual(expected);
 });
 
+test('#383 基準4：ステージングの赤が CSS 変数にあり、赤いロゴの地の色と同じ', () => {
+	const vars = variables(readFileSync(TOKENS, 'utf8'));
+	expect(vars['--color-staging']).toBe('#c0182b');
+	const logo = join(SRC, 'lib/assets/logo-staging.svg');
+	const svg = existsSync(logo) ? readFileSync(logo, 'utf8') : '';
+	expect(svg.match(/<rect[^>]*fill="([^"]+)"/)?.[1].toLowerCase()).toBe(vars['--color-staging']);
+});
+
 function files(dir: string): string[] {
 	return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
 		const p = join(dir, e.name);
