@@ -68,7 +68,7 @@
 			<span class="title" class:site={title === ja.siteName} data-menu-title>{title}</span>
 			{#if staging}
 				<!-- ステージングの印。もとの1行は右に残す（IF法律のページの紫の札も） -->
-				<span class="line"><span class="staging" data-staging>{ja.siteNote.staging}</span>{@render note()}</span>
+				<span class="line"><span class="staging">{ja.siteNote.staging}</span>{@render note()}</span>
 			{:else}
 				{@render note()}
 			{/if}

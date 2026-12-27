@@ -1,11 +1,11 @@
 // Issue #383：ステージングを、ロゴの色と札で本番と見分けられるようにする。
 // 印（STAGING）のあるサーバーは3つ目（4175番。scripts/preview-test.ts --staging）、ないサーバーは1つ目
 import { expect, test, type Page } from '@playwright/test';
-import { ja } from '../src/lib/copy/ja';
 import { THREE_ORIGIN } from './helpers';
 
-const RED = '#c0182b';
-const BASE = '#26324a';
+/** 赤（--color-staging）と、もとの地の色（--color-base） */
+const RED = [192, 24, 43];
+const BASE = [38, 50, 74];
 /** IF法律のページ（消費者契約法。1つ目と3つ目のどちらのサーバーにもある） */
 const IF_PAGE = '/if/hourei/412AC0000000061';
 
@@ -14,50 +14,53 @@ async function open(page: Page, origin: string, path: string) {
 	await page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
 }
 
-/** ヘッダーのロゴとファビコンの絵の中身（ページに埋め込まれると引用符の形が変わるので、色の値だけを見る） */
-const logos = (page: Page) =>
+/** ヘッダーのロゴとファビコンを描いて、地の色（字の形のない、下の端の近くの点）を読む */
+const grounds = (page: Page) =>
 	page.evaluate(async () => {
-		const read = async (url: string) => (await (await fetch(url)).text()).toLowerCase();
-		return { mark: await read(document.querySelector<HTMLImageElement>('[data-site-header] img.mark')!.src), icon: await read(document.querySelector<HTMLLinkElement>('link[rel="icon"]')!.href) };
+		const ground = async (url: string) => {
+			const img = new Image();
+			img.src = url;
+			await img.decode();
+			const canvas = document.createElement('canvas');
+			canvas.width = canvas.height = 64;
+			const ctx = canvas.getContext('2d')!;
+			ctx.drawImage(img, 0, 0, 64, 64);
+			return [...ctx.getImageData(32, 59, 1, 1).data].slice(0, 3);
+		};
+		return [await ground(document.querySelector<HTMLImageElement>('[data-site-header] img.mark')!.src), await ground(document.querySelector<HTMLLinkElement>('link[rel="icon"]')!.href)];
 	});
 
-const badge = (page: Page) => page.locator('[data-site-header] [data-staging]');
+const header = (page: Page) => page.locator('[data-site-header]');
+/** 「確認用」の札 */
+const badge = (page: Page) => header(page).getByText('確認用', { exact: true });
 
 test('基準1：印があるとき、ヘッダーのロゴとファビコンの地の色が赤になる', async ({ page }) => {
 	await open(page, THREE_ORIGIN, '/');
-	const { mark, icon } = await logos(page);
-	for (const svg of [mark, icon]) {
-		expect(svg).toContain(RED);
-		expect(svg).not.toContain(BASE);
-	}
+	expect(await grounds(page)).toEqual([RED, RED]);
 });
 
 test('基準2：印があるとき、ヘッダーに「確認用」の赤い札が出る。IF法律のページでも紫の札は残る', async ({ page }) => {
 	await open(page, THREE_ORIGIN, '/');
 	await expect(badge(page)).toBeVisible();
-	await expect(badge(page)).toHaveText(ja.siteNote.staging);
-	await expect(badge(page)).toHaveCSS('background-color', 'rgb(192, 24, 43)');
-	await expect(page.locator('[data-site-header] [data-site-note]')).toHaveText(ja.siteNote.game);
+	await expect(badge(page)).toHaveCSS('background-color', `rgb(${RED.join(', ')})`);
+	await expect(header(page).getByText('非公式の立法ゲーム', { exact: true })).toBeVisible();
 
 	await open(page, THREE_ORIGIN, IF_PAGE);
 	await expect(badge(page)).toBeVisible();
-	const band = page.locator('[data-site-header] [data-if-band]');
+	await expect(badge(page)).toHaveCSS('background-color', `rgb(${RED.join(', ')})`);
+	const band = header(page).getByText('架空の法律です', { exact: true });
 	await expect(band).toBeVisible();
-	await expect(band).toHaveText(ja.siteNote.fictional);
+	// 紫の斜線（--pattern-if）のまま
+	await expect(band).toHaveCSS('background-image', /rgb\(90, 60, 158\)/);
 });
 
 test('基準3：印がないとき、ロゴ、ファビコン、ヘッダーは今と変わらず、札は出ない', async ({ page, baseURL }) => {
-	for (const path of ['/', IF_PAGE]) {
+	for (const [path, note] of [['/', '非公式の立法ゲーム'], [IF_PAGE, '架空の法律です']]) {
 		await open(page, baseURL!, path);
 		await expect(badge(page)).toHaveCount(0);
-		const { mark, icon } = await logos(page);
-		for (const svg of [mark, icon]) {
-			expect(svg).toContain(BASE);
-			expect(svg).not.toContain(RED);
-		}
+		await expect(header(page).getByText(note, { exact: true })).toBeVisible();
+		expect(await grounds(page)).toEqual([BASE, BASE]);
 	}
-	// サイト名の下の1行は、もとのまま、文だけを直に持つ
-	expect(await page.locator('[data-site-header] .words').evaluate((el) => [...el.children].map((c) => c.className.split(' ')[0]))).toEqual(['title', 'note']);
 });
 
 test('基準5：札を足しても、ヘッダーの高さは変わらず、文が切れない（IF法律のページを含む）', async ({ page, baseURL }, info) => {
@@ -66,7 +69,9 @@ test('基準5：札を足しても、ヘッダーの高さは変わらず、文�
 		await open(page, origin, path);
 		return page.evaluate(() => {
 			const header = document.querySelector('[data-site-header]')!.getBoundingClientRect();
-			const cut = [...document.querySelectorAll<HTMLElement>('[data-site-header] [data-site-note], [data-site-header] [data-staging]')].filter((el) => el.scrollWidth > el.clientWidth || el.getBoundingClientRect().bottom > header.bottom).length;
+			// サイト名の下の1行（IF法律のページでは紫の札）と、その前の「確認用」の札
+			const note = document.querySelector<HTMLElement>('[data-site-header] [data-site-note]')!;
+			const cut = [note, note.previousElementSibling as HTMLElement | null].filter((el) => el && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight || el.getBoundingClientRect().bottom > header.bottom)).length;
 			return { height: header.height, cut, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
 		});
 	};
