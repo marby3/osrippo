@@ -7,6 +7,7 @@ import { displayAttributes, parseDisplay } from '#lib/domain/display.ts';
 import { PROVIDERS } from '#lib/domain/auth.ts';
 import { callbackPath, createAuth, hasSessionCookie, withInviteRelease, withLoginNotAdded } from '#lib/server/auth.ts';
 import { refuseBody } from '#lib/server/body-limit.ts';
+import { withShareTitle } from '#lib/share.ts';
 import { logFailure, showOriginals } from '#lib/server/log.ts';
 
 // 手元で直すときは、もとの失敗の文も見る
@@ -51,5 +52,5 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (PUBLIC_AUTH_PATHS.has(event.url.pathname)) {
 		return withLoginNotAdded(() => withInviteRelease(env, event.locals, () => svelteKitHandler({ event, resolve, auth: getAuth(), building })));
 	}
-	return resolve(event, { transformPageChunk: ({ html }) => html.replace(/<html\b([^>]*)>/, `<html$1 ${displayAttributes(display)}>`) });
+	return resolve(event, { transformPageChunk: ({ html }) => withShareTitle(html).replace(/<html\b([^>]*)>/, `<html$1 ${displayAttributes(display)}>`) });
 };

@@ -8,7 +8,9 @@
 	import RefusedNotice from '#lib/components/RefusedNotice.svelte';
 	import SiteFooter from '#lib/components/SiteFooter.svelte';
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
+	import { ja } from '#lib/copy/ja.ts';
 	import { hidesTabsOnSp, isWriting } from '#lib/menu.ts';
+	import { shareDescription } from '#lib/share.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -20,6 +22,8 @@
 	const routeId = $derived(page.error ? null : page.route.id);
 	const pageData = $derived(page.error ? {} : page.data);
 
+	const description = $derived(shareDescription(routeId, pageData));
+
 	// ハイドレーションが済んだ印（画面のテストが待つ）
 	onMount(() => {
 		document.body.dataset.hydrated = '';
@@ -30,6 +34,18 @@
 	<link rel="icon" href={logo} />
 	<!-- スマホのホーム画面のアイコン。logo.svg から node scripts/logo-icon.mjs で作る（Issue #282） -->
 	<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+	<!-- リンクを共有したときに出るもの（Issue #389）。題名は、各ページの title から hooks.server.ts が写す。住所の ? より後ろは入れない -->
+	<meta name="description" content={description} />
+	<meta property="og:description" content={description} />
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content={ja.siteName} />
+	<meta property="og:locale" content="ja_JP" />
+	<meta property="og:url" content="{page.url.origin}{page.url.pathname}" />
+	<meta property="og:image" content="{page.url.origin}/share.png" />
+	<meta property="og:image:width" content="1280" />
+	<meta property="og:image:height" content="640" />
+	<meta property="og:image:alt" content={ja.share.imageAlt} />
+	<meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
 <!-- IF法律を扱うページの印は、ヘッダーの中に出す（Issue #293）。出すかはページの load が ifBand で決める -->
