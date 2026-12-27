@@ -103,9 +103,9 @@ export const toHiragana = (s: string) => s.replace(/[ァ-ヶ]/g, (c) => String.f
 /** 「N年変わっていない」のタグを出す年数（画面の案 SpLaws・PcLaws では、9年の法律に出さず、15年の法律に出している） */
 export const UNCHANGED_TAG_YEARS = 10;
 
-/** 最後の改正から today までの満年数。改正日がない（制定から改正なし）か、タグを出す年数に足りなければ null */
-export function unchangedYears(lastAmended: string | null, today: string): number | null {
-	if (!lastAmended) return null;
-	const years = fullYears(lastAmended, today);
+/** 最後に変わった日（最後の改正日。制定から改正がなければ公布日）から today までの満年数。日がないか、タグを出す年数に足りなければ null */
+export function unchangedYears(changedOn: string | null, today: string): number | null {
+	if (!changedOn) return null;
+	const years = fullYears(changedOn, today);
 	return years >= UNCHANGED_TAG_YEARS ? years : null;
 }

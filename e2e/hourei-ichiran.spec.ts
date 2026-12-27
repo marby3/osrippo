@@ -74,10 +74,11 @@ test('基準4：「いま遊べる法律」がいちばん上に出て、遊べ�
 	await expect(row(SHOHISHA)).toContainText('遊べる');
 	await expect(row(MINPO)).not.toContainText('遊べる');
 	await expect(row(KENPO)).not.toContainText('遊べる');
-	// 行は法令番号・最後の改正（制定から改正のない法律はそう書く）
+	// 行は法令番号・最後の改正（制定から改正のない法律は、公布の年月と、そこからの年数。Issue #304）
 	await expect(row(MINPO)).toContainText('明治29年法律第89号');
 	await expect(row(MINPO)).toContainText('2020年4月');
-	await expect(row(KENPO)).toContainText('制定から変わっていない');
+	await expect(row(KENPO)).toContainText(/1946年11月制定 ・ \d+年変わっていない/);
+	await expect(row(KENPO)).not.toContainText('改正');
 });
 
 test('信頼の境界：形の違う一覧のパラメータは 404。形の違う言葉は理由を出し、記号はただの文字として探す', async ({ page, request }) => {

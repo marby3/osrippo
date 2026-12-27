@@ -445,7 +445,8 @@ export const ja = {
 		/** スマホの行は「2022年6月改正」（PC は「最後の改正」の列なので付けない） */
 		amendedSuffix: '改正',
 		sep: ' ・ ',
-		unamended: '制定から変わっていない',
+		/** 制定から改正のない法律（Issue #304） */
+		enactedMonth: (iso: string) => `${jaMonth(iso)}制定`,
 		unchangedYears: (years: number) => `${years}年変わっていない`,
 		tags: { playable: '遊べる', ifChanged: 'IF法律で変更あり', deliberating: '審議中の法案あり' },
 		range: (from: number, to: number) => `${from}〜${to}件目`,
