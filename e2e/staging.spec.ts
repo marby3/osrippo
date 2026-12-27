@@ -1,7 +1,7 @@
 // Issue #383：ステージングを、ロゴの色と札で本番と見分けられるようにする。
 // 印（STAGING）のあるサーバーは3つ目（4175番。scripts/preview-test.ts --staging）、ないサーバーは1つ目
 import { expect, test, type Page } from '@playwright/test';
-import { THREE_ORIGIN } from './helpers';
+import { newUser, THREE_ORIGIN } from './helpers';
 
 /** 赤（--color-staging）と、もとの地の色（--color-base） */
 const RED = [192, 24, 43];
@@ -63,17 +63,18 @@ test('基準3：印がないとき、ロゴ、ファビコン、ヘッダーは�
 	}
 });
 
-test('基準5：札を足しても、ヘッダーの高さは変わらず、文が切れない（IF法律のページを含む）', async ({ page, baseURL }, info) => {
+test('基準5：札を足しても、ヘッダーの高さは変わらず、文が切れない（IF法律のページを含む）', async ({ page, baseURL, browser }, info) => {
 	const widths = info.project.name === 'sp' ? [390] : [1280];
-	const measure = async (origin: string, path: string) => {
-		await open(page, origin, path);
-		return page.evaluate(() => {
+	const measure = async (origin: string, path: string, on: Page = page, size = '') => {
+		await open(on, origin, path);
+		return on.evaluate((size) => {
+			if (size) document.documentElement.dataset.textSize = size;
 			const header = document.querySelector('[data-site-header]')!.getBoundingClientRect();
 			// サイト名の下の1行（IF法律のページでは紫の札）と、その前の「確認用」の札
 			const note = document.querySelector<HTMLElement>('[data-site-header] [data-site-note]')!;
 			const cut = [note, note.previousElementSibling as HTMLElement | null].filter((el) => el && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight || el.getBoundingClientRect().bottom > header.bottom)).length;
 			return { height: header.height, cut, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
-		});
+		}, size);
 	};
 	for (const width of widths) {
 		await page.setViewportSize({ width, height: 800 });
@@ -85,5 +86,19 @@ test('基準5：札を足しても、ヘッダーの高さは変わらず、文�
 			expect(staging.cut, `${width} ${path}`).toBe(0);
 			expect(staging.overflow, `${width} ${path}`).toBeLessThanOrEqual(0);
 		}
+	}
+	// ログインした人のヘッダーは、右の印が増えて1行の幅がいちばん狭い。文字をとても大きくしても切れない（#293 と同じ）
+	const user = await newUser(browser, { name: `st${info.project.name}-${Date.now() % 1e8}`, ip: `10.83.${info.project.name === 'sp' ? 1 : 2}.${(Date.now() % 250) + 1}`, origin: THREE_ORIGIN });
+	try {
+		await user.page.setViewportSize({ width: widths[0], height: 800 });
+		for (const path of ['/', IF_PAGE]) {
+			for (const size of ['', 'xl']) {
+				const staging = await measure(THREE_ORIGIN, path, user.page, size);
+				expect.soft(staging.cut, `ログイン ${path} ${size}`).toBe(0);
+				expect.soft(staging.overflow, `ログイン ${path} ${size}`).toBeLessThanOrEqual(0);
+			}
+		}
+	} finally {
+		await user.context.close();
 	}
 });

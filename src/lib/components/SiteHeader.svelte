@@ -267,9 +267,10 @@
 		print-color-adjust: exact;
 	}
 
-	/* ステージングの赤い札と、もとの1行を横に並べる。高さは .note と同じにして、ヘッダーの高さを変えない */
+	/* ステージングの赤い札と、もとの1行。高さは .note と同じにして、ヘッダーの高さを変えない */
 	.line {
 		display: flex;
+		position: relative;
 		gap: 0.375rem;
 		max-width: 100%;
 		height: 1.25rem;
@@ -279,10 +280,13 @@
 		min-width: 0;
 	}
 
-	/* 色のほかに、文でも示す。印刷でも、白い文字が消えないように地の色を残す */
+	/* 色のほかに、文でも示す。印刷でも、白い文字が消えないように地の色を残す。スマホは、もとの1行の幅を減らすと文が切れるので、左のロゴの下の端に重ねる */
 	.staging {
 		flex: none;
-		padding: 0 0.375rem;
+		position: absolute;
+		right: calc(100% + 0.125rem);
+		padding: 0 0.125rem;
+		outline: 2px solid var(--color-bg);
 		border-radius: var(--radius-s);
 		background: var(--color-staging);
 		color: var(--color-bg);
@@ -424,6 +428,13 @@
 
 		.title {
 			display: none;
+		}
+
+		/* 幅があるので、1行の先頭に並べる */
+		.staging {
+			position: static;
+			padding: 0 0.375rem;
+			outline: 0;
 		}
 
 		/* PC：タブは上の帯に並べる（PcHeader）。いまのタブは太字と下の線。入力・投票中も隠さない */
