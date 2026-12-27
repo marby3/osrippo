@@ -7,6 +7,7 @@ import { ja } from './copy/ja.ts';
  */
 export function shareDescription(routeId: string | null, data: Record<string, unknown>): string {
 	if (routeId?.startsWith('/if/')) return ja.share.ifLaw;
+	if (routeId && /^\/houan\/\[id\]\/(.+\/)?(zenbun|henkou)$/.test(routeId)) return ja.share.billText;
 	const title = routeId?.startsWith('/hourei/[lawId]') ? (data.law as { title?: string } | undefined)?.title : undefined;
 	return title ? ja.share.law(title) : ja.share.description;
 }

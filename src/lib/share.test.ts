@@ -8,7 +8,10 @@ test('説明：現実の法律は法律名、IF法律は「架空の法令です
 	expect(shareDescription('/hourei/[lawId]/[num=articleNum]', { law: { title: '民法' } })).toBe('民法の条文を読めます。');
 	expect(shareDescription('/if/hourei/[lawId]', { law: { title: '消費者契約法' } })).toMatch(/^架空の法令です。/);
 	expect(shareDescription('/if/hourei/[lawId]', {})).toMatch(/^架空の法令です。/);
-	for (const route of ['/', '/hourei', '/kadai/[id]', null]) expect(shareDescription(route, {})).toBe(ja.share.description);
+	// 法案を当てはめた条文も、現実の法律に見えないようにする
+	for (const page of ['zenbun', 'henkou']) expect(shareDescription(`/houan/[id]/${page}`, { law: { title: '民法' } })).toMatch(/^架空の条文です。/);
+	expect(shareDescription('/houan/[id]/(page)/henkou', {})).toMatch(/^架空の条文です。/);
+	for (const route of ['/', '/hourei', '/kadai/[id]', '/houan/[id]/(page)', null]) expect(shareDescription(route, {})).toBe(ja.share.description);
 	// 利用者が書いたものは、渡されても使わない
 	expect(shareDescription('/kadai/[id]', { issue: { title: '題', body: '本文' }, law: { title: '利用者の文' } })).toBe(ja.share.description);
 });

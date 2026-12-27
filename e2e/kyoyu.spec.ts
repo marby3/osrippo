@@ -3,7 +3,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import { ORIGIN } from './helpers';
 
 const SITE = '本物の法律を読んで、改正案を書き、みんなで採決する、非公式の立法ゲームです。国会・政府とは無関係です。';
-const PAGES = ['/', '/kadai', '/houan', '/saiketsu', '/hourei', '/hourei/129AC0000000089', '/hourei/412AC0000000061', '/if/hourei/412AC0000000061', '/toukei', '/kensaku?q=%E8%A7%A3%E7%B4%84', '/iinkai', '/asobikata', '/login', '/yakusoku', '/kiyaku', '/privacy', '/toiawase', '/unei', '/menu', '/kadai/sample', '/houan/sample', '/saiketsu/sample'];
+const PAGES = ['/', '/kadai', '/houan', '/saiketsu', '/hourei', '/hourei/129AC0000000089', '/hourei/412AC0000000061', '/hourei/129AC0000000089/fusoku', '/if/hourei/412AC0000000061', '/toukei', '/kensaku?q=%E8%A7%A3%E7%B4%84', '/iinkai', '/asobikata', '/houan/kakikata', '/login', '/yakusoku', '/kiyaku', '/privacy', '/toiawase', '/unei', '/menu', '/kadai/sample', '/houan/sample', '/saiketsu/sample'];
 
 async function shared(request: APIRequestContext, path: string) {
 	const response = await request.get(path);
@@ -52,4 +52,13 @@ test('基準4：課題のページの説明に、利用者が書いたものを�
 	const path = await page.locator('main a[href^="/kadai/"]').evaluateAll((all) => all.map((a) => a.getAttribute('href')!).find((h) => /^\/kadai\/\d+$/.test(h)));
 	expect(path).toBeTruthy();
 	expect((await shared(request, path!)).description).toBe(SITE);
+});
+
+test('エラーの画面には、開いた道を共有用の URL に出さない', async ({ request }, info) => {
+	test.skip(info.project.name !== 'pc', '画面の幅で変わらない');
+	const response = await request.get('/nai-page-kyoyu', { headers: { accept: 'text/html' } });
+	expect(response.status()).toBe(404);
+	const html = await response.text();
+	expect(html).not.toContain('og:url');
+	expect(html).toContain(`<meta property="og:description" content="${SITE}"`);
 });

@@ -40,7 +40,8 @@
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content={ja.siteName} />
 	<meta property="og:locale" content="ja_JP" />
-	<meta property="og:url" content="{page.url.origin}{page.url.pathname}" />
+	<!-- エラーの画面には、開いた道を出さない（上の Issue #287 の決まり） -->
+	{#if !page.error}<meta property="og:url" content="{page.url.origin}{page.url.pathname}" />{/if}
 	<meta property="og:image" content="{page.url.origin}/share.png" />
 	<meta property="og:image:width" content="1280" />
 	<meta property="og:image:height" content="640" />
