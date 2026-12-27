@@ -1,5 +1,6 @@
 // 遅らせた条（base.css の .lazy）を、すき間をあけて少しずつ描き、そのあいだ、読んでいる所を留める（Issue #229。設計書 docs/spec/229.md の2）。
 // 遅らせたままだと、まだ描いていない条が、読み上げの木に名前も本文もない形で入る（Chrome で確かめた）。
+// 描くまでのあいだは、同じ文を代替テキストで読み上げに渡す（base.css の .lazy::after。Issue #272）。
 // 全部を一度に描くと画面が固まるので、最初は見える所だけを描き、残りは分けて描いて、最後は遅らせないのと同じ形にする
 
 import { stuckTop } from '../stuck.ts';
@@ -24,6 +25,19 @@ const INPUTS = [...PRESSES, 'wheel', 'touchmove'];
 export type Place = { id: string | null; top: number };
 
 const topOf = (a: Element) => a.getBoundingClientRect().top;
+
+/**
+ * 画面に近づいてブラウザが描いた条に、data-shown を付ける。離れて、また描かなくなったら外す。
+ * 付いているあいだは、読み上げに渡す代わりの文（base.css の .lazy::after）を出さない（Issue #272）
+ */
+export function markShown(root: HTMLElement) {
+	const mark = (jo: Element, shown: boolean) => jo.closest('.lazy')?.toggleAttribute('data-shown', shown);
+	const changed = (e: Event) => mark(e.target as Element, !(e as ContentVisibilityAutoStateChangeEvent).skipped);
+	root.addEventListener('contentvisibilityautostatechange', changed, true);
+	// 開いてからここまでに描かれた条の知らせは、もう過ぎている
+	for (const jo of root.querySelectorAll('.lazy > .jo')) if (jo.firstElementChild?.checkVisibility({ contentVisibilityAuto: true })) mark(jo, true);
+	return () => root.removeEventListener('contentvisibilityautostatechange', changed, true);
+}
 
 /** 文書を開いてから、まだ1度も条の並びを付けていないか */
 let first = true;

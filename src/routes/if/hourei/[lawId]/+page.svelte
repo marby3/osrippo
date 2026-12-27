@@ -4,6 +4,7 @@
 	import LawParagraphs from '#lib/components/LawParagraphs.svelte';
 	import LazyArticles from '#lib/components/LazyArticles.svelte';
 	import LawScope from '#lib/components/LawScope.svelte';
+	import { spokenArticle } from '#lib/domain/law/display.ts';
 	import LawHead from '#lib/components/LawHead.svelte';
 	import LawToc from '#lib/components/LawToc.svelte';
 	import { ja } from '#lib/copy/ja.ts';
@@ -25,7 +26,7 @@
 		{#if data.repealedBy}<p class="notice">{ja.ifLaw.repealedBy}<a href="/houan/{data.repealedBy.id}">{data.repealedBy.title}</a></p>{/if}
 		{#if data.enactedBy}<p class="notice">{ja.ifLaw.enactedBy}<a href="/houan/{data.enactedBy.id}">{data.enactedBy.title}</a></p>{/if}
 		{#if data.real}<p class="torikomi"><a href="/if/hourei/{data.law.id}/torikomi">{ja.torikomi.heading}</a></p>{/if}
-		{#if data.real}<LawScope lawId={data.law.id} count={data.articles.length} world="if" />{/if}
+		{#if data.real}<LawScope lawId={data.law.id} world="if" />{/if}
 	</div>
 
 	<div class="layout" class:with-toc={data.toc.length > 0}>
@@ -33,10 +34,10 @@
 		{#if data.toc.length}<LawToc items={data.toc} />{/if}
 		<LazyArticles articles={data.articles}>
 			{#each data.articles as article (`${data.law.id} ${article.num}`)}
-				<article id="jo-{article.num}" class="lazy" aria-labelledby="article-{article.num}">
+				<article id="jo-{article.num}" class="lazy" aria-label={article.label} data-yomi={spokenArticle(article, { before: article.conflict ? ja.torikomi.mark : '', after: article.changedBy ? ja.ifLaw.changedBy + article.changedBy.title : '' })}>
 					{#if article.band}<h2 class="band">{ja.law.band(article.band)}</h2>{/if}
 					<div class="jo" class:changed={article.changedBy}>
-						<h3><span id="article-{article.num}">{article.label}</span><span class="caption">{article.caption}</span></h3>
+						<h3><span>{article.label}</span><span class="caption">{article.caption}</span></h3>
 						{#if article.conflict}<p class="conflict-mark">{ja.torikomi.mark}</p>{/if}
 						<LawParagraphs paragraphs={article.paragraphs} />
 						{#if article.changedBy}

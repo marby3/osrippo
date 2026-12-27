@@ -71,6 +71,18 @@ export function articleBodyText(paragraphs: ParagraphTree[]): string {
 		.join('\n');
 }
 
+/**
+ * まだ描いていない条の代わりに、読み上げへ渡す文：条の名前、見出し、本文（Issue #272。base.css の .lazy）。
+ * numbered は LawParagraphs.svelte と同じ。before と after は、本文の前と後に出す印（IF法律のページ）
+ */
+export function spokenArticle(
+	article: { label: string; caption: string; paragraphs: ParagraphTree[] },
+	{ numbered = false, before = '', after = '' }: { numbered?: boolean; before?: string; after?: string } = {}
+): string {
+	const first = numbered && article.paragraphs.length > 1 ? `${article.paragraphs[0].num}　` : '';
+	return [`${article.label}${article.caption}`, before, first + articleBodyText(article.paragraphs), after].filter(Boolean).join(' ').replace(/\n/g, ' ');
+}
+
 /** 比べるときの条の文字列：見出しと、条の本文 */
 export function articleText(article: { caption: string; paragraphs: ParagraphTree[] }): string {
 	// 項のない条（取り込みでは出ない）でも前と同じ文字列にする

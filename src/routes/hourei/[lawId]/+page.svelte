@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ja, jaDate } from '#lib/copy/ja.ts';
-	import { fullYears } from '#lib/domain/law/display.ts';
+	import { fullYears, spokenArticle } from '#lib/domain/law/display.ts';
 	import DiffText from '#lib/components/DiffText.svelte';
 	import LawParagraphs from '#lib/components/LawParagraphs.svelte';
 	import LazyArticles from '#lib/components/LazyArticles.svelte';
@@ -102,7 +102,7 @@
 		<!-- 注意書きは1行にたたむ（Issue #368）。details なので、スクリプトがなくても開く -->
 		<details class="about">
 			<summary>{ja.law.about}</summary>
-			<LawScope lawId={data.law.id} count={data.articles.length} extras={data.extras?.count} />
+			<LawScope lawId={data.law.id} extras={data.extras?.count} />
 		</details>
 	</div>
 
@@ -117,10 +117,10 @@
 	{#if data.toc.length}<LawToc items={data.toc} />{/if}
 	<LazyArticles articles={data.articles}>
 	{#each data.articles as article (`${data.law.id} ${article.num}`)}
-		<article id="jo-{article.num}" class="lazy" aria-labelledby="article-{article.num}">
+		<article id="jo-{article.num}" class="lazy" aria-label={article.label} data-yomi={spokenArticle(article)}>
 			{#if article.band}<h2 class="band">{ja.law.band(article.band)}</h2>{/if}
 			<div class="jo" class:selected={openNum === article.num}>
-				<h3><span id="article-{article.num}">{article.label}</span><span class="caption">{article.caption}</span></h3>
+				<h3><span>{article.label}</span><span class="caption">{article.caption}</span></h3>
 				<LawParagraphs paragraphs={article.paragraphs} />
 				<p class="amended">
 					{#if article.lastAmended}

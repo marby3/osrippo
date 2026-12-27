@@ -4,7 +4,7 @@
 	import { goto, snapshot } from '$app/navigation';
 	import { navigating } from '$app/state';
 	import type { Snippet } from 'svelte';
-	import { createReading } from './draw-rest.ts';
+	import { createReading, markShown } from './draw-rest.ts';
 
 	let { articles, children }: { articles: unknown; children: Snippet } = $props();
 	const reading = createReading(() => navigating.to !== null);
@@ -25,4 +25,4 @@
 
 <svelte:window onclickcapture={jump} />
 
-<div {@attach reading.attach(articles)}>{@render children()}</div>
+<div {@attach reading.attach(articles)} {@attach markShown}>{@render children()}</div>
