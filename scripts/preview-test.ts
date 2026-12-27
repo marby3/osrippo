@@ -2,6 +2,7 @@
 //   tsx scripts/preview-test.ts --port 4173 --test-login   … テスト用のログインを有効にする
 //   tsx scripts/preview-test.ts --port 4175 --test-login --persist-to .wrangler/state-mittsu --committees
 //     … 委員会が3つの形（Issue #251）。db:reset が作った seed.sql に、足す道具の SQL をテストデータで作って重ねる
+//   --staging を足すと、ステージングの印を付ける（Issue #383。e2e/staging.spec.ts が3つ目のサーバーで見る）
 //   tsx scripts/preview-test.ts --port 4174 --persist-to .wrangler/state-nologin … 無効（404 を確かめる）。LINE を隠し、新しい登録も止める
 // シェルの機能に頼らず Node だけで動かす（PowerShell と Linux で同じ）
 import { execFileSync, spawn } from 'node:child_process';
@@ -16,7 +17,8 @@ const { values } = parseArgs({
 		port: { type: 'string' },
 		'test-login': { type: 'boolean', default: false },
 		'persist-to': { type: 'string' },
-		committees: { type: 'boolean', default: false }
+		committees: { type: 'boolean', default: false },
+		staging: { type: 'boolean', default: false }
 	}
 });
 const port = values.port ?? '4173';
@@ -41,6 +43,7 @@ const vars: Record<string, string> = {
 	CONTACT_TO: 'test-atesaki@example.test',
 	// 公開ミラーの書き出しの入口（Issue #155）
 	MIRROR_TOKEN: 'test-mirror-token',
+	...(values.staging ? { STAGING: '1' } : {}),
 	// 2つ目のサーバーでは、LINE と GitHub と Yahoo! を隠し、新しい登録を止めた画面を見る（Issue #230。e2e/login.spec.ts）。検索に載せない日時も入れる（Issue #203。e2e/noindex.spec.ts）
 	...(values['test-login'] ? { TEST_LOGIN: '1', LINE_LOGIN: '1', GITHUB_LOGIN: '1', YAHOO_LOGIN: '1' } : { LINE_LOGIN: '0', GITHUB_LOGIN: '0', YAHOO_LOGIN: '0', SIGNUP_CLOSED: '1', NOINDEX: '2099-01-01T00:00:00+09:00' }),
 	// 3つ目のサーバーにだけ、訪問者の数の計測のトークンを入れる（Issue #385。e2e/web-analytics.spec.ts）。ほかのサーバーでは、計測のスクリプトを出さない
