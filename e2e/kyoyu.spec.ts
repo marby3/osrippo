@@ -1,6 +1,6 @@
 // Issue #389：リンクを共有したときに出る、題名・説明・画像・URL。読む側はスクリプトを動かさないので、HTML だけを見る
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { ORIGIN } from './helpers';
+import { createAmendBill, issueWithSolutions, newUser, ORIGIN, postIssue } from './helpers';
 
 const SITE = '本物の法律を読んで、改正案を書き、みんなで採決する、非公式の立法ゲームです。国会・政府とは無関係です。';
 const PAGES = ['/', '/kadai', '/houan', '/hourei', '/hourei/129AC0000000089', '/hourei/412AC0000000061', '/hourei/129AC0000000089/fusoku', '/if/hourei/412AC0000000061', '/toukei', '/kensaku?q=%E8%A7%A3%E7%B4%84', '/iinkai', '/asobikata', '/houan/kakikata', '/login', '/yakusoku', '/kiyaku', '/privacy', '/toiawase', '/unei', '/menu', '/kadai/sample', '/houan/sample', '/saiketsu/sample'];
@@ -17,7 +17,7 @@ async function shared(request: APIRequestContext, path: string) {
 	const titles = [...html.slice(0, html.indexOf('</head>')).matchAll(/<title>([^<]*)<\/title>/g)].map((m) => m[1]);
 	expect(titles, `${path} の題名`).toHaveLength(1);
 	expect(titles[0].trim(), path).not.toBe('');
-	return { page: titles[0], title: one('property', 'og:title'), description: one('property', 'og:description'), plain: one('name', 'description'), image: one('property', 'og:image'), url: one('property', 'og:url'), card: one('name', 'twitter:card') };
+	return { page: titles[0].replaceAll('"', '&quot;'), title: one('property', 'og:title'), description: one('property', 'og:description'), plain: one('name', 'description'), image: one('property', 'og:image'), url: one('property', 'og:url'), card: one('name', 'twitter:card') };
 }
 
 test('基準1・2：どのページにも、題名・説明・画像・URL が1つずつ入る', async ({ request }, info) => {
@@ -46,12 +46,20 @@ test('基準3・5：IF法律は「架空の法令です」で始まる。画像�
 	expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1280, 640]);
 });
 
-test('基準4：課題のページの説明に、利用者が書いたものを入れない', async ({ request, page }, info) => {
+test('基準4：課題と法案の説明に、利用者が書いたものを入れない。題名の引用符で壊れない。法案の条文は、架空と書く', async ({ browser }, info) => {
 	test.skip(info.project.name !== 'pc', '画面の幅で変わらない');
-	await page.goto('/kadai');
-	const path = await page.locator('main a[href^="/kadai/"]').evaluateAll((all) => all.map((a) => a.getAttribute('href')!).find((h) => /^\/kadai\/\d+$/.test(h)));
-	expect(path).toBeTruthy();
-	expect((await shared(request, path!)).description).toBe(SITE);
+	const label = `kyoyu${Date.now() % 1e8}`;
+	const { context, page } = await newUser(browser, { name: label, ip: `10.${info.workerIndex}.38.9`, days: 30 });
+	const title = `"引用"と<b>の課題 ${label}`;
+	const issue = `/kadai/${await postIssue(page, { title, affected: '書いた人の文', example: '書いた人の例' })}`;
+	const s = await shared(page.request, issue);
+	expect(s.description).toBe(SITE);
+	expect(s.title).toContain(`&quot;引用&quot;と&lt;b>の課題 ${label}`);
+	const { ids } = await issueWithSolutions(page, label, [`解決策 ${label}`]);
+	const bill = await createAmendBill(page, `共有の法案 ${label}`, ids[0]);
+	expect((await shared(page.request, bill)).description).toBe(SITE);
+	for (const part of ['henkou', 'zenbun']) expect((await shared(page.request, `${bill}/${part}`)).description, part).toMatch(/^架空の条文です。/);
+	await context.close();
 });
 
 test('エラーの画面には、開いた道を共有用の URL に出さない', async ({ request }, info) => {
