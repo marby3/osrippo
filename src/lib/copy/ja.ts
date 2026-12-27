@@ -113,6 +113,16 @@ const extrasCount = (appdx: number, suppl: number) => [suppl && `附則${suppl}`
 
 export const ja = {
 	siteName: 'オープンソース立法府',
+	/** リンクを共有したときに出る文（Issue #389）。画像は static/share.png */
+	share: {
+		homeTitle: 'オープンソース立法府｜なれる！国会議員！',
+		description: '本物の法律を読んで、改正案を書き、みんなで採決する、非公式の立法ゲームです。国会・政府とは無関係です。',
+		law: (title: string) => `${title}の条文を読めます。`,
+		ifLaw: '架空の法令です。ゲームの中で改正された条文で、現実の法律ではありません。',
+		/** 法案の変更点と、条文全体 */
+		billText: '架空の条文です。ゲームの中の法案で変わる所を示したもので、現実の法律ではありません。',
+		imageAlt: 'オープンソース立法府のロゴ。なれる！国会議員！　国会・政府とは関係のない、非公式のサービスです'
+	},
 	/** 見つからないページと、失敗したときの画面（Issue #287、設計書 docs/spec/287.md）。番号だけで決め、失敗の中身は出さない */
 	errors: {
 		pageTitle: (heading: string) => `${heading}｜オープンソース立法府`,

@@ -33,6 +33,10 @@
 	);
 </script>
 
+<svelte:head>
+	<title>{ja.share.homeTitle}</title>
+</svelte:head>
+
 {#snippet today(t: NonNullable<typeof data.todayArticle>, where: 'sp' | 'pc')}
 	<!-- 今日の条文（Issue #128）。日本時間の日付で1日1本 -->
 	<section class="today" aria-labelledby="today-heading-{where}">
