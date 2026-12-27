@@ -1,4 +1,4 @@
-// Issue #318：締切の判定に使う時刻は、送られた中身を受け取り終えてから取る
+// Issue #318・#321：締切の判定に使う時刻は、送られた中身を受け取り終えてから取る
 import { beforeEach, expect, test, vi } from 'vitest';
 import { d1Of } from '#lib/db/memory.ts';
 import { NOW, world } from '#lib/db/staff-world.ts';
@@ -12,6 +12,7 @@ const held = vi.hoisted(() => {
 const amendment = await import('./amendment-actions');
 const bill = await import('./bill-actions');
 const { actions: saiketsu } = await import('../../routes/saiketsu/[id]/+page.server');
+const { actions: iinkai } = await import('../../routes/iinkai/+page.server');
 
 let w: ReturnType<typeof world>;
 beforeEach(() => {
@@ -33,7 +34,12 @@ const ACTIONS: Record<string, (event: never) => unknown> = {
 	withdrawAction: bill.withdrawAction,
 	mergeAction: bill.mergeAction,
 	reportBillAction: bill.reportBillAction,
-	proposeAction: bill.proposeAction
+	proposeAction: bill.proposeAction,
+	stand: iinkai.stand as never,
+	withdrawCandidacy: iinkai.withdraw as never,
+	voteChair: iinkai.vote as never,
+	recall: iinkai.recall as never,
+	cancelRecall: iinkai.cancelRecall as never
 };
 
 test.each(Object.keys(ACTIONS))('%s', async (name) => {
