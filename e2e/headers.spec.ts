@@ -4,7 +4,7 @@ import { expect, test, type APIResponse } from '@playwright/test';
 
 const EXPECTED = {
 	'x-frame-options': 'DENY',
-	'content-security-policy': "frame-src https://challenges.cloudflare.com; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; base-uri 'self'; frame-ancestors 'none'",
+	'content-security-policy': "frame-src https://challenges.cloudflare.com; object-src 'none'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; base-uri 'self'; frame-ancestors 'none'",
 	'x-content-type-options': 'nosniff',
 	'referrer-policy': 'strict-origin-when-cross-origin',
 	'strict-transport-security': 'max-age=31536000; includeSubDomains',
