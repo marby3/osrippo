@@ -1,5 +1,6 @@
 // Issue #385：訪問者の数を見る（Cloudflare Web Analytics。設計書 docs/spec/385.md）。
 // 計測のトークンは、3つ目のサーバー（4175番。scripts/preview-test.ts --committees）にだけ入れてある。ほかのサーバーは空
+// 基準6は、本物の計測のスクリプトを Cloudflare から読む（Cookie を書かないのを見るため）。回線がないと落ちる
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { THREE_ORIGIN } from './helpers';
 

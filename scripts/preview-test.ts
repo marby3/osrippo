@@ -42,9 +42,9 @@ const vars: Record<string, string> = {
 	// 公開ミラーの書き出しの入口（Issue #155）
 	MIRROR_TOKEN: 'test-mirror-token',
 	// 2つ目のサーバーでは、LINE と GitHub と Yahoo! を隠し、新しい登録を止めた画面を見る（Issue #230。e2e/login.spec.ts）。検索に載せない日時も入れる（Issue #203。e2e/noindex.spec.ts）
+	...(values['test-login'] ? { TEST_LOGIN: '1', LINE_LOGIN: '1', GITHUB_LOGIN: '1', YAHOO_LOGIN: '1' } : { LINE_LOGIN: '0', GITHUB_LOGIN: '0', YAHOO_LOGIN: '0', SIGNUP_CLOSED: '1', NOINDEX: '2099-01-01T00:00:00+09:00' }),
 	// 3つ目のサーバーにだけ、訪問者の数の計測のトークンを入れる（Issue #385。e2e/web-analytics.spec.ts）。ほかのサーバーでは、計測のスクリプトを出さない
-	...(values.committees && { WEB_ANALYTICS_TOKEN: 'test0web0analytics0token' }),
-	...(values['test-login'] ? { TEST_LOGIN: '1', LINE_LOGIN: '1', GITHUB_LOGIN: '1', YAHOO_LOGIN: '1' } : { LINE_LOGIN: '0', GITHUB_LOGIN: '0', YAHOO_LOGIN: '0', SIGNUP_CLOSED: '1', NOINDEX: '2099-01-01T00:00:00+09:00' })
+	...(values.committees && { WEB_ANALYTICS_TOKEN: 'test0web0analytics0token' })
 };
 
 // 別に置いた D1 にも表を作る（ホームは開くたびに DB を読む。Issue #128）。
