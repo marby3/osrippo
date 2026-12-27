@@ -1,6 +1,6 @@
 // Issue #203 基準1：本番の設定（設計書 docs/spec/203.md の4）
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -113,6 +113,12 @@ test('手で wrangler deploy を流しても、仮の値のままなら止まる
 		const stopped = run(placeholder);
 		expect(stopped.status).toBe(1);
 		expect(stopped.stderr).toContain('サイトキー');
+		// Yahoo! のアイコンはリポジトリにないので、ビルドに入っていなければ止まる（docs/spec/253.md）
+		const noIcon = run(ready());
+		expect(noIcon.status).toBe(1);
+		expect(noIcon.stderr).toContain('yahoo.svg');
+		mkdirSync(join(dir, '.svelte-kit/cloudflare'), { recursive: true });
+		writeFileSync(join(dir, '.svelte-kit/cloudflare/yahoo.abc123.svg'), '<svg/>');
 		expect(run(ready()).status).toBe(0);
 	} finally {
 		rmSync(dir, { recursive: true });

@@ -139,9 +139,8 @@
 				// 一般公開の時刻まで、検索に載せない。時刻が来れば、デプロイなしで外れる
 				"NOINDEX": "2027-01-01T00:00:00+09:00",
 				"LINE_LOGIN": "1",
-				// 本物で通ってから "1" にする
-				"GITHUB_LOGIN": "0",
-				"YAHOO_LOGIN": "0"
+				"GITHUB_LOGIN": "1",
+				"YAHOO_LOGIN": "1"
 			},
 			// console に書いたものだけを残す。invocation_logs は、開いた URL などが残るので入れない
 			"observability": {
