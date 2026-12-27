@@ -104,8 +104,9 @@ test('基準1：いま遊べる法律が委員会の名前付きで出て、読�
 	const row = (id: string) => [...first.rows, ...second.rows].find((r) => r.id === id);
 	expect(row(SHOHISHA)).toMatchObject({ title: '消費者契約法', abbrev: null, lawNum: '平成12年法律第61号', lastAmended: '2026-06-24', playable: true, deliberating: true, linked: true });
 	expect(row(MINPO)).toMatchObject({ title: '民法', lawNum: '明治29年法律第89号', lastAmended: '2020-04-01', unchangedYears: null, playable: false, ifChanged: false, deliberating: false, linked: true });
-	// 制定から改正のない法律は、改正日なし
-	expect(row(KENPO)).toMatchObject({ lawNum: '昭和21年憲法', lastAmended: null, unchangedYears: null, linked: true });
+	// 制定から改正のない法律は、公布日から数える（Issue #304）。10年に足りなければ年数なし
+	expect(row(KENPO)).toMatchObject({ lawNum: '昭和21年憲法', lastAmended: null, promulgated: '1946-11-03', unchangedYears: 80, linked: true });
+	expect(row('T01')).toMatchObject({ lastAmended: null, promulgated: '2019-05-01', unchangedYears: null });
 	// 長く変わっていない法律には年数のタグ。条のない法律はリンクにしない
 	expect(row('T00')).toMatchObject({ lastAmended: '2011-08-01', unchangedYears: 15, playable: false, linked: false });
 });

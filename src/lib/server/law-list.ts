@@ -18,6 +18,8 @@ export type LawRow = {
 	lawNum: string;
 	/** 最後の改正の施行日。制定から改正がなければ null */
 	lastAmended: string | null;
+	/** 公布日。読める法律の表にまだない遊べる法律は null */
+	promulgated: string | null;
 	/** 「N年変わっていない」の年数。タグを出さないなら null */
 	unchangedYears: number | null;
 	playable: boolean;
@@ -47,7 +49,7 @@ async function playableFlags(db: Db, before: number) {
 type Flags = Awaited<ReturnType<typeof playableFlags>>;
 
 function toRow(
-	r: { id: string; title: string; abbrevs: string[] | null; lawNum: string; lastAmended: string | null; playable: boolean; ready: boolean },
+	r: { id: string; title: string; abbrevs: string[] | null; lawNum: string; lastAmended: string | null; promulgated: string | null; playable: boolean; ready: boolean },
 	flags: Flags,
 	today: string
 ): LawRow {
@@ -57,7 +59,8 @@ function toRow(
 		abbrev: r.abbrevs?.[0] ?? null,
 		lawNum: lawNumDisplay(r.lawNum),
 		lastAmended: r.lastAmended,
-		unchangedYears: unchangedYears(r.lastAmended, today),
+		promulgated: r.promulgated,
+		unchangedYears: unchangedYears(r.lastAmended ?? r.promulgated, today),
 		playable: r.playable,
 		ifChanged: flags.changed.has(r.id),
 		deliberating: flags.deliberating.has(r.id),
@@ -75,7 +78,8 @@ export async function playableLawGroups(db: Db, before: number, today: string) {
 			title: laws.title,
 			lawNum: laws.lawNum,
 			abbrevs: readableLaws.abbrevs,
-			lastAmended: readableLaws.lastAmended
+			lastAmended: readableLaws.lastAmended,
+			promulgated: readableLaws.promulgationDate
 		})
 		.from(committeeLaws)
 		.innerJoin(committees, eq(committees.id, committeeLaws.committeeId))
@@ -89,7 +93,7 @@ export async function playableLawGroups(db: Db, before: number, today: string) {
 	for (const r of rows) {
 		if (r.committeeId !== last) groups.push({ committee: r.committee, laws: [] });
 		last = r.committeeId;
-		groups[groups.length - 1].laws.push(toRow({ ...r, lastAmended: r.lastAmended ?? null, playable: true, ready: false }, flags, today));
+		groups[groups.length - 1].laws.push(toRow({ ...r, lastAmended: r.lastAmended ?? null, promulgated: r.promulgated ?? null, playable: true, ready: false }, flags, today));
 	}
 	return groups;
 }
@@ -148,6 +152,7 @@ export async function listReadableLaws(db: Db, query: LawListQuery, words: Word[
 			abbrevs: readableLaws.abbrevs,
 			lawNum: readableLaws.lawNum,
 			lastAmended: readableLaws.lastAmended,
+			promulgated: readableLaws.promulgationDate,
 			playable: sql<number>`${laws.id} IS NOT NULL`,
 			ready: ready
 		})

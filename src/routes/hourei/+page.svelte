@@ -31,7 +31,7 @@
 {/snippet}
 
 {#snippet amended(law: LawRow)}
-	{#if law.lastAmended}{ja.laws.amendedMonth(law.lastAmended)}<span class="sp-only">{ja.laws.amendedSuffix}</span>{:else}{ja.laws.unamended}{/if}
+	{#if law.lastAmended}{ja.laws.amendedMonth(law.lastAmended)}<span class="sp-only">{ja.laws.amendedSuffix}</span>{:else if law.promulgated}{ja.laws.enactedMonth(law.promulgated)}{/if}
 	{#if law.unchangedYears !== null}{ja.laws.sep}<strong>{ja.laws.unchangedYears(law.unchangedYears)}</strong>{/if}
 {/snippet}
 
