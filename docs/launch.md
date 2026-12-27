@@ -349,6 +349,8 @@ Yahoo!デベロッパーネットワークの「アプリケーションの管�
 
 終わったら、`MIRROR_TOKEN` を自宅サーバーの設定に写し、**`ACCOUNT_ID_SECRET` がパスワード管理ソフトにあることを見てから**、`~/.osrippo/production.json` を消す。
 
+**出した直後に「サーバーの IP アドレスが見つかりません」と出るとき**：出す前にその住所を開いていると、DNS の「住所なし」という答えが最長30分残る（自宅の DNS サーバーにも残る）。待つか、DNS のキャッシュを消す。
+
 ### C6. 転送を作る（ユーザー）
 
 1. **目的**：`www.` と日本語のドメインから、本体に来られるようにする
@@ -362,7 +364,7 @@ Yahoo!デベロッパーネットワークの「アプリケーションの管�
       | `os-rippo.jp` | `(http.host eq "www.os-rippo.jp")` | `concat("https://os-rippo.jp", http.request.uri.path)` |
       | `オープンソース立法府.jp` | `true` | 同じ |
 
-      301、「Preserve query string」をオン
+      301、「Preserve query string」をオン。タイプは「**動的**（Dynamic）」にする（「静的」だと、式がただの文字として転送先になる）。`os-rippo.jp` の規則の条件を「すべての受信リクエスト」にすると、本体が開かなくなる
 3. **成功**：`https://www.os-rippo.jp/kadai?x=1` が `https://os-rippo.jp/kadai?x=1` に変わる。日本語のドメインでも同じ
 4. **失敗したとき**：打った URL と、開いたページの画像
 
@@ -427,6 +429,8 @@ Yahoo! JAPAN ID も同じ手順で行う（[253.md](spec/253.md)）。アイコ�
       npx wrangler secret put GITHUB_CLIENT_SECRET --env production
       ```
 
+      **1行ずつ流す**。まとめて貼ると、次の行の命令が、値として入ってしまう（`Success!` と出るので気づきにくい）。先に、提供元の画面で、本番用のアプリにコールバック URL が入っているかを見る（なければ、LINE は「400 Bad Request」で止まる）
+
    2. Claude が、`wrangler.jsonc` の本番の `GITHUB_LOGIN` を `"1"` にする PR を出し、ユーザーの確認のあとデプロイする（まだ一般公開の前なので、ボタンを出してから試してよい）
    3. ユーザーが、`/kanri` で招待コードを1つ作り、ログアウトしてから、「GitHub」→「はじめての方の登録」の画面でコードを入れて登録 → ログアウト → もう一度ログイン
 3. **成功**：アカウントを選ぶ画面が出る（[269.md](spec/269.md) の7）。何も権限を求められない（公開の情報だけ、と出る）。登録のあとに「はじめの設定」が出る。2回目のログインで、同じ表示名になる
@@ -450,7 +454,7 @@ Yahoo! JAPAN ID も同じ手順で行う（[253.md](spec/253.md)）。アイコ�
       cd ~/osrippo-batch && pnpm install --frozen-lockfile
       ```
 
-   2. **同期の設定ファイルを作る**（ユーザー）。API トークンの権限は、B3 で控えたもの。値は画面に出ない
+   2. **同期の設定ファイルを作る**（ユーザー）。API トークンの権限は、アカウントの「D1：編集」と「Workers スクリプト：編集」の2つ（2026-12-27 に、これで両方の同期が通った）。値は画面に出ない
 
       ```sh
       install -m 600 /dev/null ~/.osrippo-sync.env
@@ -460,6 +464,7 @@ Yahoo! JAPAN ID も同じ手順で行う（[253.md](spec/253.md)）。アイコ�
 
       - **`OSRIPPO_PRODUCTION_BATCH=1` は、このファイルだけに書く**。`.bashrc` やバックアップの設定には書かない（手で流すときまで、確認の言葉がいらなくなるため）。効くのは `sync:laws` と `sync:readable` だけ
       - バックアップの設定（`~/.osrippo-backup.env`）は、[backup.md](backup.md) の1で作る
+      - **サイトを出し直したら、`~/osrippo-batch` も、1 の命令で上げる**
    3. **先に、手で1回ずつ流す**（ユーザーの確認のあと。タイマーと同じ命令。かっこの中だけに設定が効く）
 
       ```sh
