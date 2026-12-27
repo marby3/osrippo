@@ -14,7 +14,7 @@ async function open(page: Page, origin: string, path: string) {
 	await page.locator('body[data-hydrated]').waitFor({ state: 'attached' });
 }
 
-/** ヘッダーのロゴとファビコンの絵の中身 */
+/** ヘッダーのロゴとファビコンの絵の中身（ページに埋め込まれると引用符の形が変わるので、色の値だけを見る） */
 const logos = (page: Page) =>
 	page.evaluate(async () => {
 		const read = async (url: string) => (await (await fetch(url)).text()).toLowerCase();
@@ -27,7 +27,7 @@ test('基準1：印があるとき、ヘッダーのロゴとファビコンの�
 	await open(page, THREE_ORIGIN, '/');
 	const { mark, icon } = await logos(page);
 	for (const svg of [mark, icon]) {
-		expect(svg).toContain(`fill="${RED}"`);
+		expect(svg).toContain(RED);
 		expect(svg).not.toContain(BASE);
 	}
 });
@@ -52,7 +52,7 @@ test('基準3：印がないとき、ロゴ、ファビコン、ヘッダーは�
 		await expect(badge(page)).toHaveCount(0);
 		const { mark, icon } = await logos(page);
 		for (const svg of [mark, icon]) {
-			expect(svg).toContain(`fill="${BASE}"`);
+			expect(svg).toContain(BASE);
 			expect(svg).not.toContain(RED);
 		}
 	}

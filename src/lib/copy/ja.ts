@@ -1218,7 +1218,7 @@ export const ja = {
 		goneBody: '現実の法律からなくなりました'
 	},
 	/** ヘッダーのサイト名（スマホは見出し）の下の1行。IF法律を扱うページだけ、紫の札に変わる（Issue #293） */
-	siteNote: { game: '非公式の立法ゲーム', fictional: '架空の法律です' },
+	siteNote: { game: '非公式の立法ゲーム', fictional: '架空の法律です', staging: '確認用' },
 	/** 会期のリプレイの、IF法律の節の帯の札 */
 	ifBand: { label: 'IF法律' },
 	/** 修正案（設計書 docs/spec/68.md）。「先議」は使わず「本案より先に採決」と書く */
