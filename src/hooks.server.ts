@@ -9,6 +9,7 @@ import { callbackPath, createAuth, hasSessionCookie, withInviteRelease, withLogi
 import { refuseBody } from '#lib/server/body-limit.ts';
 import { withShareTitle } from '#lib/share.ts';
 import { logFailure, showOriginals } from '#lib/server/log.ts';
+import { withBeacon } from '#lib/server/web-analytics.ts';
 
 // 手元で直すときは、もとの失敗の文も見る
 showOriginals(dev);
@@ -52,5 +53,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (PUBLIC_AUTH_PATHS.has(event.url.pathname)) {
 		return withLoginNotAdded(() => withInviteRelease(env, event.locals, () => svelteKitHandler({ event, resolve, auth: getAuth(), building })));
 	}
-	return resolve(event, { transformPageChunk: ({ html }) => withShareTitle(html).replace(/<html\b([^>]*)>/, `<html$1 ${displayAttributes(display)}>`) });
+	// 訪問者の数の計測のスクリプトも、ここで足す（Issue #385。トークンのない環境では足さない）
+	return resolve(event, { transformPageChunk: ({ html }) => withBeacon(withShareTitle(html).replace(/<html\b([^>]*)>/, `<html$1 ${displayAttributes(display)}>`), env.WEB_ANALYTICS_TOKEN) });
 };
