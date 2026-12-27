@@ -34,7 +34,7 @@
 
 ## 3. 内部の番号を調べ、伝えることを調べる
 
-`<環境>` は `staging` など。フォルダはリポジトリの外で、1人に1つ作ります（以下 `~/taikai/<受付の日付>`）。
+`<環境>` は `staging` など。フォルダはリポジトリの外で、1人に1つ作ります（以下 `~/.osrippo/taikai/<受付の日付>`）。自宅サーバーのホームの控え（Google ドライブ）に写らないよう、`.` で始まるフォルダの下に置きます。
 
 ログイン中の依頼（`login`）では、件名の表示名から内部の番号を引きます。
 
@@ -55,8 +55,8 @@ npx wrangler d1 execute DB --env <環境> --remote --command="SELECT DISTINCT us
 本人に伝えることを調べます。何も変えません。
 
 ```sh
-pnpm taikai:sql -- --shirabe --user <内部の番号> --honnin <login か records> --out ~/taikai/<受付の日付>
-npx wrangler d1 execute DB --env <環境> --remote --command="$(cat ~/taikai/<受付の日付>/taikai-shirabe-mae.sql)"
+pnpm taikai:sql -- --shirabe --user <内部の番号> --honnin <login か records> --out ~/.osrippo/taikai/<受付の日付>
+npx wrangler d1 execute DB --env <環境> --remote --command="$(cat ~/.osrippo/taikai/<受付の日付>/taikai-shirabe-mae.sql)"
 ```
 
 それぞれの SELECT の上のコメントに、何を見るかと、行があったら何を伝えるかが書いてあります。
@@ -113,7 +113,7 @@ npx wrangler d1 execute DB --env <環境> --remote --command="$(cat ~/taikai/<�
 **流す直前に作ります。** `--withdrawn` は退会の時刻で、これから流す時刻を入れます（日本時間なら最後に `+09:00`）。控え、知らせ、答弁イベントの取り消しに、この時刻が書かれます。
 
 ```sh
-pnpm taikai:sql -- --step 1 --user <内部の番号> --honnin <login か records> --withdrawn <退会の時刻。例 2027-01-15T21:00:00+09:00> --out ~/taikai/<受付の日付>
+pnpm taikai:sql -- --step 1 --user <内部の番号> --honnin <login か records> --withdrawn <退会の時刻。例 2027-01-15T21:00:00+09:00> --out ~/.osrippo/taikai/<受付の日付>
 ```
 
 3つのファイルができます。
@@ -123,9 +123,9 @@ pnpm taikai:sql -- --step 1 --user <内部の番号> --honnin <login か records
 - `taikai-1-ato.sql`：流したあとに見る SELECT
 
 ```sh
-npx wrangler d1 execute DB --env <環境> --remote --command="$(cat ~/taikai/<受付の日付>/taikai-1-mae.sql)"
-npx wrangler d1 execute DB --env <環境> --remote --file ~/taikai/<受付の日付>/taikai-1-nagasu.sql
-npx wrangler d1 execute DB --env <環境> --remote --command="$(cat ~/taikai/<受付の日付>/taikai-1-ato.sql)"
+npx wrangler d1 execute DB --env <環境> --remote --command="$(cat ~/.osrippo/taikai/<受付の日付>/taikai-1-mae.sql)"
+npx wrangler d1 execute DB --env <環境> --remote --file ~/.osrippo/taikai/<受付の日付>/taikai-1-nagasu.sql
+npx wrangler d1 execute DB --env <環境> --remote --command="$(cat ~/.osrippo/taikai/<受付の日付>/taikai-1-ato.sql)"
 ```
 
 流したあとの SELECT が0件なら済みです。1つでも残っていれば、残ったものの名前が出ます。
@@ -152,8 +152,8 @@ npx wrangler d1 execute DB --env <環境> --remote --command="$(cat ~/taikai/<�
 ## 7. 2回目を流す（次の会期の2日から）
 
 ```sh
-pnpm taikai:sql -- --step 2 --user <内部の番号> --honnin <login か records> --withdrawn <1回目と同じ退会の時刻> --out ~/taikai/<受付の日付>
-npx wrangler d1 execute DB --env <環境> --remote --command="$(cat ~/taikai/<受付の日付>/taikai-2-mae.sql)"
+pnpm taikai:sql -- --step 2 --user <内部の番号> --honnin <login か records> --withdrawn <1回目と同じ退会の時刻> --out ~/.osrippo/taikai/<受付の日付>
+npx wrangler d1 execute DB --env <環境> --remote --command="$(cat ~/.osrippo/taikai/<受付の日付>/taikai-2-mae.sql)"
 ```
 
 流す前の SELECT は、全部0件でなければなりません。残っていたら、コメントのとおりに待つか、ページを開いて集計を作ります。立場別の分布は `/saiketsu/<番号>/kekka` で作れますが、**要調整で発議し直した法案の、前の会期の分はそこでは作れません**。`/toukei?kaiki=<SELECT に出た session_key>` を開きます（非表示の法案は `/toukei` に並ばず、作れません。そのときは流さずに相談します）。**残ったまま流しても、何も変わりません**（1文目が、1回目が最後まで済んだことと、集計が決まったことを確かめ、そろったときだけ残りが動きます）。1回目の残りが出たら、1回目のファイルを流し直します。
@@ -161,11 +161,11 @@ npx wrangler d1 execute DB --env <環境> --remote --command="$(cat ~/taikai/<�
 5 の 2〜4（バックアップ、運営者の確認、時刻）をもう一度行い、流します。
 
 ```sh
-npx wrangler d1 execute DB --env <環境> --remote --file ~/taikai/<受付の日付>/taikai-2-nagasu.sql
-npx wrangler d1 execute DB --env <環境> --remote --command="$(cat ~/taikai/<受付の日付>/taikai-2-ato.sql)"
+npx wrangler d1 execute DB --env <環境> --remote --file ~/.osrippo/taikai/<受付の日付>/taikai-2-nagasu.sql
+npx wrangler d1 execute DB --env <環境> --remote --command="$(cat ~/.osrippo/taikai/<受付の日付>/taikai-2-ato.sql)"
 ```
 
-0件なら、**`~/taikai/<受付の日付>` のファイルを消します**。2回目のファイルには、投稿の人と「数だけ」の行の対応が書いてあり、残すと、評価や「わかる」がだれのものかをたどれてしまいます。
+0件なら、**`~/.osrippo/taikai/<受付の日付>` のファイルを消します**。2回目のファイルには、投稿の人と「数だけ」の行の対応が書いてあり、残すと、評価や「わかる」がだれのものかをたどれてしまいます。
 
 途中で止まったら、同じファイルをもう一度流します。予定日を過ぎても流せます。遅れるほど、消すと伝えたものが残り続けるので、早めに流します。
 
@@ -174,7 +174,7 @@ npx wrangler d1 execute DB --env <環境> --remote --command="$(cat ~/taikai/<�
 退会せずに、自分の票と立場だけを消したいという依頼です。1〜5 は同じで、SQL だけが違います。
 
 ```sh
-pnpm taikai:sql -- --rireki --user <内部の番号> --honnin <login か records> --out ~/taikai/<受付の日付>
+pnpm taikai:sql -- --rireki --user <内部の番号> --honnin <login か records> --out ~/.osrippo/taikai/<受付の日付>
 ```
 
 **会期ごとに、本人が関わった法案の全部で、結果と立場別の分布が決まった分だけが消えます。** 1本でも採決中か確認中なら、その会期の票と立場は1つも消えません（一部だけ消すと、残した票が「参考の票」に変わるため）。流す前の SELECT に、待っている法案と会期が出ます。決まってから、もう一度作って流します。確定した結果と、立場別の分布は変わりません。
