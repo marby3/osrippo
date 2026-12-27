@@ -141,7 +141,7 @@
 				// Turnstile のウィジェット osrippo-production（公開してよい値）
 				"TURNSTILE_SITE_KEY": "0x4AAAAAAHCZXbxoU6SrI_2d",
 				// 訪問者の数の計測（Cloudflare Web Analytics）のトークン（公開してよい値）。空のときは、計測のスクリプトを出さない（docs/spec/385.md の3）
-				"WEB_ANALYTICS_TOKEN": "",
+				"WEB_ANALYTICS_TOKEN": "cc999b537cc441deb2d86966a928d805",
 				// 一般公開の時刻まで、検索に載せない。時刻が来れば、デプロイなしで外れる
 				"NOINDEX": "2027-01-01T00:00:00+09:00",
 				"LINE_LOGIN": "1",
