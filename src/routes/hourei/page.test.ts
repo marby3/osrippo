@@ -63,6 +63,14 @@ test('Issue #272：どの条も、名前と、読み上げのための本文を�
 		expect(tags[1]).toContain('data-yomi="第2条（定義） 「甲」とは&quot;乙&quot;をいう。 一　号の文 2　二項の文"');
 		expect(body).not.toContain('読み上げで一部の条が抜けることがあります');
 	}
+	// IF法律の印も、本文と一緒に伝える
+	const marked = { ...article, conflict: true, changedBy: { id: 1, title: '試験法を改正する法案' } };
+	expect(html(IfPage, { law: law('337AC0000000134'), articles: [marked], toc: [], repealedBy: null, enactedBy: null, ifBand: true, real: true })).toContain(
+		'data-yomi="第1条（目的） 現実の改正とぶつかっています 目的 IF法律で変わりました：試験法を改正する法案"'
+	);
+	// 条に分かれていない法律は、1つ目の項から番号を出す（Issue #207）
+	const whole = { ...two, num: '0', label: '本則', caption: '' };
+	expect(html(Page, { kind: 'readable', lastAmended: null, promulgationDate: '1896-04-27', law: law('129AC0000000089'), articles: [whole], toc: [] })).toMatch(/data-yomi="本則 1　「甲」とは/);
 });
 
 test('#277：章の見出しは、その章の最初の条の中の、いちばん上に入る（目次から移ると、見出しから見える）。遅らせる部分と、枠の外に置く', () => {

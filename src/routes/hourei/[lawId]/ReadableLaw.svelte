@@ -38,7 +38,7 @@
 		{#if data.toc.length}<LawToc items={data.toc} />{/if}
 		<LazyArticles articles={data.articles}>
 			{#each data.articles as article (`${data.law.id} ${article.num}`)}
-				<article id="jo-{article.num}" class="lazy" aria-label={article.label} data-yomi={spokenArticle(article)}>
+				<article id="jo-{article.num}" class="lazy" aria-label={article.label} data-yomi={spokenArticle(article, { numbered: article.num === WHOLE_NUM })}>
 					{#if article.band}<h2 class="band">{ja.law.band(article.band)}</h2>{/if}
 					<div class="jo">
 						<h3><span>{article.label}</span><span class="caption">{article.caption}</span></h3>

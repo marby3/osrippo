@@ -138,13 +138,14 @@ a:hover {
 
 	/*
 	 * まだ描いていない条は、読み上げの木に中身がない。描くまでのあいだだけ、同じ文（data-yomi）を代替テキストで渡す（Issue #272）。
+	 * 画面に近づいてブラウザが描いた条（data-shown。draw-rest.ts の markShown）には出さない（同じ文が2回になるため）。
 	 * 代替テキストは並べないので軽く、画面にも、ページ内検索にも、コピーにも出ない。位置は章の見出しのあと
 	 */
 	.lazy:not([data-drawn]) {
 		position: relative;
 	}
 
-	.lazy:not([data-drawn])::after {
+	.lazy:not([data-drawn], [data-shown])::after {
 		content: '.' / attr(data-yomi);
 		position: absolute;
 		width: 1px;

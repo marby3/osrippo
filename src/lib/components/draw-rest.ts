@@ -26,6 +26,19 @@ export type Place = { id: string | null; top: number };
 
 const topOf = (a: Element) => a.getBoundingClientRect().top;
 
+/**
+ * 画面に近づいてブラウザが描いた条に、data-shown を付ける。離れて、また描かなくなったら外す。
+ * 付いているあいだは、読み上げに渡す代わりの文（base.css の .lazy::after）を出さない（Issue #272）
+ */
+export function markShown(root: HTMLElement) {
+	const mark = (jo: Element, shown: boolean) => jo.closest('.lazy')?.toggleAttribute('data-shown', shown);
+	const changed = (e: Event) => mark(e.target as Element, !(e as ContentVisibilityAutoStateChangeEvent).skipped);
+	root.addEventListener('contentvisibilityautostatechange', changed, true);
+	// 開いてからここまでに描かれた条の知らせは、もう過ぎている
+	for (const jo of root.querySelectorAll('.lazy > .jo')) if (jo.firstElementChild?.checkVisibility({ contentVisibilityAuto: true })) mark(jo, true);
+	return () => root.removeEventListener('contentvisibilityautostatechange', changed, true);
+}
+
 /** 文書を開いてから、まだ1度も条の並びを付けていないか */
 let first = true;
 

@@ -50,7 +50,18 @@ test('#229：長い法律は残りをあとから描く。条へのリンクの�
 	expect(await articles()).toHaveLength(await page.locator('article').count());
 });
 
-test('#272：まだ描いていない条も、読み上げの木に名前と本文がある。画面にも、ページ内検索にも、コピーにも重ねて出ない', async ({ page }) => {
+/** 読み上げの木の条：名前と、中の文（空白は除く） */
+async function spoken(page: Page) {
+	const client = await page.context().newCDPSession(page);
+	const { nodes } = await client.send('Accessibility.getFullAXTree');
+	await client.detach();
+	const byId = new Map(nodes.map((n) => [n.nodeId, n]));
+	const textOf = (n: (typeof nodes)[number]): string =>
+		n.role?.value === 'StaticText' ? String(n.name?.value ?? '') : (n.childIds ?? []).flatMap((id) => byId.get(id) ?? []).map(textOf).join('');
+	return nodes.filter((n) => n.role?.value === 'article').map((n) => ({ name: n.name?.value as string, text: textOf(n).replace(/\s/g, '') }));
+}
+
+test('#272：まだ描いていない条も、読み上げの木に名前と本文がある。ページ内検索にも、コピーにも重ねて出ない', async ({ page }) => {
 	test.setTimeout(120_000);
 	// 画面を動かすスクリプトを止め、残りの条が描かれないままにする（開いた直後と同じ形）
 	await page.route(/\/_app\/.*\.js/, (route) => route.abort());
@@ -64,30 +75,43 @@ test('#272：まだ描いていない条も、読み上げの木に名前と本�
 			return { name: a.querySelector('h3 span')!.textContent, text: jo.textContent!.replace(/\s/g, '') };
 		})
 	);
-	const client = await page.context().newCDPSession(page);
-	const { nodes } = await client.send('Accessibility.getFullAXTree');
-	const byId = new Map(nodes.map((n) => [n.nodeId, n]));
-	const textOf = (n: (typeof nodes)[number]): string => {
-		const children = (n.childIds ?? []).flatMap((id) => byId.get(id) ?? []);
-		return n.role?.value === 'StaticText' ? String(n.name?.value ?? '') : children.map(textOf).join('');
-	};
-	const articles = nodes.filter((n) => n.role?.value === 'article');
-	expect(articles).toHaveLength(expected.length);
-	expect(articles.map((n) => n.name?.value)).toEqual(expected.map((e) => e.name));
-	const missing = articles.filter((n, i) => !textOf(n).replace(/\s/g, '').includes(expected[i].text)).map((n) => n.name?.value);
-	expect(missing).toEqual([]);
+	const articles = await spoken(page);
+	expect(articles.map((a) => a.name)).toEqual(expected.map((e) => e.name));
+	expect(articles.filter((a, i) => !a.text.includes(expected[i].text)).map((a) => a.name)).toEqual([]);
 
-	const [found, copied] = await page.evaluate(() => {
+	// 目で読む条文にある数だけ当たる
+	const [found, inText, copied] = await page.evaluate(() => {
+		const WORD = '成年被後見人の法律行為';
 		let count = 0;
 		getSelection()!.removeAllRanges();
-		while ((window as unknown as { find(s: string): boolean }).find('第八百七十四条') && count < 50) count++;
+		while ((window as unknown as { find(s: string): boolean }).find(WORD) && count < 50) count++;
+		const seen = [...document.querySelectorAll('main .jo')].reduce((n, jo) => n + jo.textContent!.split(WORD).length - 1, 0);
 		getSelection()!.selectAllChildren(document.querySelector('#jo-900')!);
-		return [count, getSelection()!.toString().split('第900条').length - 1];
+		return [count, seen, getSelection()!.toString().split('第900条').length - 1];
 	});
+	expect(found).toBeGreaterThan(0);
+	expect(found).toBe(inText);
 	expect(copied).toBe(1);
-	const inText = await page.evaluate(() => (document.querySelector('main')!.textContent!.match(/第八百七十四条/g) ?? []).length);
-	expect(found).toBeLessThanOrEqual(inText);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('#272：残りを描いている途中でも、画面に出ている条は、読み上げの木に1回だけ出る。条へのリンクで開いたときも、送った先でも', async ({ page }) => {
+	test.setTimeout(120_000);
+	// 触っているあいだは描くのを休むので、押し続けて、描いている途中のままにする
+	await page.addInitScript(() => setInterval(() => dispatchEvent(new Event('pointerdown')), 100));
+	await page.goto(`${MINPO}#jo-709`);
+	const once = async (num: number) => {
+		await page.waitForFunction((id) => document.getElementById(id)!.matches('[data-shown], [data-drawn]'), `jo-${num}`, { timeout: 15_000 });
+		const article = (await spoken(page)).find((a) => a.name === `第${num}条`)!;
+		expect(article.text.split(`第${num}条`).length - 1, `第${num}条`).toBe(1);
+	};
+	await once(709);
+	await page.evaluate(() => document.getElementById('jo-300')!.scrollIntoView());
+	await once(300);
+	// 画面から離れた条は、また代替の文だけになる
+	await page.waitForFunction(() => !document.getElementById('jo-709')!.matches('[data-shown]'), null, { timeout: 15_000 });
+	expect((await spoken(page)).find((a) => a.name === '第709条')!.text).toContain('故意又は過失によって他人の権利又は法律上保護される利益を侵害した者は');
+	expect(await page.locator('.lazy:not([data-drawn])').count()).toBeGreaterThan(0);
 });
 
 /** 読んでいる所：画面の上端の条と、その上端の位置。最初の条より上なら、送った量（設計書 docs/spec/229.md の場面の表） */
