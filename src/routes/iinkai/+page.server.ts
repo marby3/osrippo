@@ -110,14 +110,14 @@ async function writer(event: RequestEvent, form: FormData, now: number) {
 }
 
 /** 取り下げと署名の取り消しの確かめ：ログイン、国、運営による停止だけ */
-async function undoer(event: RequestEvent) {
+async function undoer(event: RequestEvent, now: number) {
 	const user = event.locals.user;
 	if (!user) redirect(303, LOGIN);
 	const { country, ip } = clientOf(event);
 	if (!allowedCountry(country) || !ip) return { failure: fail(403, { message: ja.guard.outsideJapan }) };
 	// 運営に止められている人は、取り下げと取り消しもできない（Issue #231）。24時間の締め出しでは断らない
 	const db = drizzle(env.DB);
-	const suspension = await activeSuspension(db, user.id, nowOf(event));
+	const suspension = await activeSuspension(db, user.id, now);
 	if (suspension) return { failure: suspendedFail(suspension) };
 	return { db, actor: { userId: user.id, registeredAt: user.createdAt.getTime(), ipHash: await ipHashOf(ip) } };
 }
@@ -127,25 +127,28 @@ const STATUS = { closed: 409, noCandidate: 409, staff: 403, consecutive: 403, no
 /** 断る理由から画面の失敗を作る */
 const refused = (reason: keyof typeof STATUS) => fail(STATUS[reason], { message: ja.chair.blocks[reason] });
 
+// 締切の判定に使う時刻は、送られた中身を受け取り終えてから取る（src/lib/server/action-time.test.ts。Issue #321）
 export const actions: Actions = {
 	stand: async (event) => {
+		const form = await event.request.formData();
 		const now = nowOf(event);
-		const checked = await writer(event, await event.request.formData(), now);
+		const checked = await writer(event, form, now);
 		if (checked.failure) return checked.failure;
 		const { session, previous } = sessionsAt(now);
 		const result = await standForChair(checked.db, checked.actor, WHOLE_COMMITTEE, session, previous, now);
 		return result.ok ? { stood: true } : refused(result.reason);
 	},
 	withdraw: async (event) => {
+		await event.request.formData();
 		const now = nowOf(event);
-		const checked = await undoer(event);
+		const checked = await undoer(event, now);
 		if (checked.failure) return checked.failure;
 		const done = await withdrawCandidacy(checked.db as unknown as BatchDb, checked.actor, WHOLE_COMMITTEE, sessionsAt(now).session, now);
 		return done ? { withdrawn: true } : refused('closed');
 	},
 	vote: async (event) => {
-		const now = nowOf(event);
 		const form = await event.request.formData();
+		const now = nowOf(event);
 		const checked = await writer(event, form, now);
 		if (checked.failure) return checked.failure;
 		const candidate = parseIssueId(String(form.get('candidate') ?? ''));
@@ -156,8 +159,9 @@ export const actions: Actions = {
 		return result.reason === 'ineligible' && isLaunchAt(now) ? fail(403, { message: ja.chair.blocks.launchIneligible }) : refused(result.reason);
 	},
 	recall: async (event) => {
+		const form = await event.request.formData();
 		const now = nowOf(event);
-		const checked = await writer(event, await event.request.formData(), now);
+		const checked = await writer(event, form, now);
 		if (checked.failure) return checked.failure;
 		const { session, previous } = sessionsAt(now);
 		const result = await signRecall(checked.db as unknown as BatchDb, checked.actor, WHOLE_COMMITTEE, session, previous, now);
@@ -166,8 +170,9 @@ export const actions: Actions = {
 		return result.reason === 'ineligible' ? fail(403, { message: isLaunchAt(now) ? ja.chair.blocks.launchRecallIneligible : ja.chair.blocks.recallIneligible }) : refused(result.reason);
 	},
 	cancelRecall: async (event) => {
+		await event.request.formData();
 		const now = nowOf(event);
-		const checked = await undoer(event);
+		const checked = await undoer(event, now);
 		if (checked.failure) return checked.failure;
 		const done = await cancelRecallSignature(checked.db, checked.actor, WHOLE_COMMITTEE, sessionsAt(now).session);
 		return done ? { canceled: true } : refused('closed');
