@@ -5,16 +5,28 @@ import { generateInviteCode } from '../domain/invites';
 import type { Db } from './law';
 import { logFailure } from './log';
 
-/** 運営がコードを作る。maxUses は、1つのコードで登録できる人数。作ったコードを返す */
-export async function createInvites(db: Db, createdBy: string, count: number, maxUses: number, now: number): Promise<string[]> {
+/** 運営がコードを作る。maxUses は、1つのコードで登録できる人数。onHome は、ホームに載せるか（Issue #398）。作ったコードを返す */
+export async function createInvites(db: Db, createdBy: string, count: number, maxUses: number, now: number, onHome = false): Promise<string[]> {
 	const codes = Array.from({ length: count }, generateInviteCode);
-	// usedCount は値にせず書く（D1 は、1つの文に入れられる値が100まで。20個で80）
-	await db.insert(invites).values(codes.map((code) => ({ code, createdBy, createdAt: now, maxUses, usedCount: sql`0` })));
+	// usedCount と onHome は値にせず書く（D1 は、1つの文に入れられる値が100まで。20個で80）
+	await db.insert(invites).values(codes.map((code) => ({ code, createdBy, createdAt: now, maxUses, usedCount: sql`0`, onHome: onHome ? sql`1` : sql`0` })));
 	return codes;
 }
 
-/** 止めていなくて、人数が残っているコード */
-const usable = (code: string) => and(eq(invites.code, code), isNull(invites.revokedAt), lt(invites.usedCount, invites.maxUses));
+/** 止めていなくて、人数が残っている */
+const open = and(isNull(invites.revokedAt), lt(invites.usedCount, invites.maxUses));
+const usable = (code: string) => and(eq(invites.code, code), open);
+
+/** ホームに載せるコード（Issue #398）：載せると決めて作った、まだ使えるもののうち、いちばん新しい1つ。なければ null。読めないときも null（ホームは止めない） */
+export async function homeInvite(db: Db): Promise<string | null> {
+	try {
+		const [row] = await db.select({ code: invites.code }).from(invites).where(and(eq(invites.onHome, true), open)).orderBy(desc(invites.createdAt), invites.code).limit(1);
+		return row?.code ?? null;
+	} catch (e) {
+		logFailure('ホームに載せる招待コードを読めませんでした', e);
+		return null;
+	}
+}
 
 /** コードを1人分使う。確かめと数えは1つの文で行うので、同時に使っても上限を超えない。使えたら true */
 export async function useInvite(db: Db, code: string): Promise<boolean> {
@@ -48,7 +60,7 @@ export async function revokeInvite(db: Db, code: string, now: number): Promise<b
 /** 運営の画面の一覧（新しい順）。使った人は返さない */
 export async function inviteList(db: Db) {
 	return db
-		.select({ code: invites.code, createdAt: invites.createdAt, maxUses: invites.maxUses, usedCount: invites.usedCount, revokedAt: invites.revokedAt })
+		.select({ code: invites.code, createdAt: invites.createdAt, maxUses: invites.maxUses, usedCount: invites.usedCount, revokedAt: invites.revokedAt, onHome: invites.onHome })
 		.from(invites)
 		.orderBy(desc(invites.createdAt), invites.code);
 }

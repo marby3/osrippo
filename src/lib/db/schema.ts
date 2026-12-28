@@ -1893,7 +1893,9 @@ export const invites = sqliteTable(
 		/** 使った人数。登録と同時に1つの UPDATE で増やす（server/invites.ts の useInvite） */
 		usedCount: integer('used_count').notNull().default(0),
 		/** 止めた時刻 */
-		revokedAt: integer('revoked_at')
+		revokedAt: integer('revoked_at'),
+		/** ログインしていない人のホームに載せるか（Issue #398） */
+		onHome: integer('on_home', { mode: 'boolean' }).notNull().default(false)
 	},
 	(t) => [check('invites_max_uses', sql`${t.maxUses} BETWEEN 1 AND 1000`), check('invites_used_count', sql`${t.usedCount} BETWEEN 0 AND ${t.maxUses}`)]
 );

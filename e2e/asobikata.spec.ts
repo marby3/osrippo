@@ -1,6 +1,6 @@
 // Issue #131・#294：はじめての方へ：遊び方（5画面）と、ホームの入口
 import { expect, test, type Page } from '@playwright/test';
-import { ORIGIN } from './helpers';
+import { newUser, ORIGIN } from './helpers';
 import { sessionDays } from '../src/lib/domain/session';
 
 const ENTRY = 'はじめての方へ：遊び方（5分）';
@@ -10,7 +10,9 @@ const box = async (l: ReturnType<Page['locator']>) => {
 	return (await l.boundingBox())!;
 };
 
-test('基準1：ホームに入口の行があり、スマホはいちばん上、PC は右の列のいちばん下。うすい灰色の地で押しやすい大きさ', async ({ page }, info) => {
+// ログインしていない人には、はじめの案内のボタンが代わりに出る（Issue #398。e2e/hajimemashite.spec.ts）
+test('基準1：ログインしている人のホームに入口の行があり、スマホはいちばん上、PC は右の列のいちばん下。うすい灰色の地で押しやすい大きさ', async ({ browser }, info) => {
+	const { page, context } = await newUser(browser, { name: `asobi${info.project.name}${Date.now() % 1e7}`, ip: `10.131.0.${info.project.name === 'sp' ? 1 : 2}` });
 	await page.goto('/');
 	await hydrated(page);
 	const entry = page.getByRole('link', { name: ENTRY });
@@ -39,6 +41,7 @@ test('基準1：ホームに入口の行があり、スマホはいちばん上�
 	expect(await entry.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe((await token('--color-surface')).background);
 	// 右の「›」
 	await expect(entry.locator('svg')).toHaveCount(1);
+	await context.close();
 });
 
 const PATHS = ['/asobikata', '/asobikata/2', '/asobikata/3', '/asobikata/4', '/asobikata/5'];

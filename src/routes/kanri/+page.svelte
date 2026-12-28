@@ -478,6 +478,7 @@
 					<input id="invite-count" name="count" type="number" min="1" max={INVITE_BATCH_MAX} value="1" required />
 					<label for="invite-max">{ja.invite.maxUses}</label>
 					<input id="invite-max" name="maxUses" type="number" min="1" max={INVITE_USES_MAX} value="1" />
+					<label class="choice"><input type="checkbox" name="onHome" value="1" />{ja.invite.onHome}</label>
 					<button>{ja.invite.create}</button>
 				</form>
 				{#if form && 'invite' in form && 'created' in form && form.created}<p role="status" class="created">{ja.invite.created(form.created)}</p>{/if}
@@ -491,7 +492,7 @@
 								<p><code>{v.code}</code></p>
 								<p class="account">
 									{ja.invite.createdAt(v.createdAt)} ・ {ja.invite.uses(v.usedCount, v.maxUses)} ・
-									{#if v.revokedAt !== null}{ja.invite.revoked(v.revokedAt)}{:else if v.usedCount >= v.maxUses}{ja.invite.full}{:else}{ja.invite.usable}{/if}
+									{#if v.revokedAt !== null}{ja.invite.revoked(v.revokedAt)}{:else if v.usedCount >= v.maxUses}{ja.invite.full}{:else}{ja.invite.usable}{#if v.onHome} ・ {ja.invite.homeShown}{/if}{/if}
 								</p>
 								{#if v.revokedAt === null && v.usedCount < v.maxUses}
 									<form method="post" action="?/inviteRevoke" use:enhance>

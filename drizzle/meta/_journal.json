@@ -351,6 +351,13 @@
       "when": 1798205885027,
       "tag": "0049_login_methods",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1798465914040,
+      "tag": "0050_invite_on_home",
+      "breakpoints": true
     }
   ]
 }

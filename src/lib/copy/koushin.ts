@@ -7,6 +7,12 @@ export type Update = { version: string; /** 本番に出した日 */ date: strin
 /** 新しい順 */
 export const UPDATES: readonly [Update, ...Update[]] = [
 	{
+		version: 'v0.6.3',
+		date: '2026-12-30',
+		added: ['運営が用意した課題を3つ置きました。「運営が用意した課題」の札が付いています。'],
+		changed: ['はじめて来た方にも、どんなゲームか、どう参加するかが分かるように、ログインしていないときのホームを変えました。']
+	},
+	{
 		version: 'v0.6.2',
 		date: '2026-12-28',
 		added: ['更新履歴とこれからの予定を、このページで見られるようにしました。'],

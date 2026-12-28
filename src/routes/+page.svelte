@@ -5,6 +5,7 @@
 	import LawText from '#lib/components/LawText.svelte';
 	import OfficeMark from '#lib/components/OfficeMark.svelte';
 	import VoteStanding from '#lib/components/VoteStanding.svelte';
+	import Welcome from '#lib/components/Welcome.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import { fullYears } from '#lib/domain/law/index.ts';
 	import type { PageProps } from './$types';
@@ -56,14 +57,20 @@
 	>
 {/snippet}
 
-<main class="frame home">
+<main class="frame home" class:guest={data.guest}>
 	<!-- 見出しは読み上げ用。画面ではメニューのサイト名が代わり（SpHome・PcHome、Issue #120） -->
-	<h1 class="visually-hidden">{ja.siteName}</h1>
+	{#if data.guest}
+		<!-- はじめて来た人への案内（Issue #398）。遊び方の入口は、この中のボタンが代わり -->
+		<Welcome guest={data.guest} />
+	{:else}
+		<h1 class="visually-hidden">{ja.siteName}</h1>
 
-	<div class="sp">{@render entry()}</div>
+		<div class="sp">{@render entry()}</div>
+	{/if}
 
 	<!-- 今の会期（画面の案 SpHome・PcHome）。進み具合は「いまは …」の文でも分かる -->
 	<section class="session" aria-labelledby="session-now">
+		{#if data.guest?.beforeLaunch}<p class="soon">{ja.welcome.soon}</p>{/if}
 		<p class="name">{ja.session.name(s)}</p>
 		<h2 id="session-now">
 			{ja.session.now}{' '}{ja.session.stages[s.stage]}<span class="pc">{ja.session.week(s.week)}</span>
@@ -103,7 +110,7 @@
 			</section>
 		{/if}
 		{#if t}<div class="pc">{@render today(t, 'pc')}</div>{/if}
-		<div class="pc">{@render entry()}</div>
+		{#if !data.guest}<div class="pc">{@render entry()}</div>{/if}
 	</div>
 
 	{#if data.featured.length}
@@ -244,6 +251,10 @@
 		margin: 1rem 0 1.5rem;
 		max-width: 50rem;
 	}
+	.soon {
+		margin: 0 0 1rem;
+		font-weight: bold;
+	}
 	.name {
 		margin: 0;
 		color: var(--color-text-sub);
@@ -328,6 +339,10 @@
 		.home > :not(.side, h1) {
 			grid-column: 1;
 		}
+		/* はじめの案内は、2つの列の上に横いっぱい（Welcome.svelte）。その分、下の段を1つずらす */
+		.home.guest {
+			grid-template-rows: auto auto auto 1fr;
+		}
 		/* 左の列は今の会期・注目の課題の2段と空きの段。ホームに段を足したら rows も合わせる */
 		.side {
 			display: grid;
@@ -335,6 +350,9 @@
 			grid-column: 2;
 			grid-row: 1 / -1;
 			margin-top: 1rem;
+		}
+		.guest .side {
+			grid-row: 2 / -1;
 		}
 		.assignment,
 		.today {
