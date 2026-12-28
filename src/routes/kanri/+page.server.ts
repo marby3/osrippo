@@ -237,7 +237,7 @@ async function inviteCreate(event: RequestEvent) {
 	if (count === null) return inviteFail(400, ja.invite.errors.count);
 	const maxUses = parseInviteMax(String(form.get('maxUses') ?? ''));
 	if (maxUses === null) return inviteFail(400, ja.invite.errors.maxUses);
-	return { invite: true as const, created: await createInvites(db, staff.userId, count, maxUses, nowOf(event)) };
+	return { invite: true as const, created: await createInvites(db, staff.userId, count, maxUses, nowOf(event), form.get('onHome') === '1') };
 }
 
 /** 新規登録に招待コードが要るかを切り替える（docs/spec/274.md 決めたこと3）。運営だけ。確かめのチェックを、サーバーでも見る */

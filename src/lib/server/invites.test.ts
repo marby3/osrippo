@@ -54,7 +54,7 @@ test('基準1・8：人数を決めて20個まで作れる。一覧に使った�
 	await revokeInvite(db, codes[1], 8);
 	const list = await inviteList(db);
 	expect(list).toHaveLength(20);
-	expect(list.find((v) => v.code === codes[0])).toEqual({ code: codes[0], createdAt: 5, maxUses: 1000, usedCount: 1, revokedAt: null });
+	expect(list.find((v) => v.code === codes[0])).toEqual({ code: codes[0], createdAt: 5, maxUses: 1000, usedCount: 1, revokedAt: null, onHome: false });
 	expect(list.find((v) => v.code === codes[1])).toMatchObject({ usedCount: 0, revokedAt: 8 });
 	expect(all('SELECT * FROM invite_uses')).toEqual([{ user_id: 'u1', code: codes[0], used_at: 7 }]);
 	expect(JSON.stringify(list)).not.toContain('u1');

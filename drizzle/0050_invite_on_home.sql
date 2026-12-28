@@ -1,0 +1,1 @@
+ALTER TABLE `invites` ADD `on_home` integer DEFAULT false NOT NULL;
