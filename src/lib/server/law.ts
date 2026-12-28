@@ -88,10 +88,10 @@ export async function enactmentRevision(db: Db, lawId: string) {
 }
 
 /**
- * 条・項・号ごとの最後に改正された日（決定3）。改正のないものは入らない。
+ * 条・項・号ごとの最後に改正された日（決定3）。改正のないものは入らない。法令は、まとめて渡せる（Issue #393）。
  * seq 0 の行は起点の版（baseline）か制定の版（added）なので、改正に数えない（Issue #18）
  */
-export async function lastAmendedDates(db: Db, lawId: string): Promise<Map<number, string>> {
+export async function lastAmendedDates(db: Db, ...lawIds: string[]): Promise<Map<number, string>> {
 	const from = alias(lawRevisions, 'from_revision');
 	const rows = await db
 		.select({ id: provisionVersions.provisionId, date: max(from.enforcementDate) })
@@ -100,7 +100,7 @@ export async function lastAmendedDates(db: Db, lawId: string): Promise<Map<numbe
 		.innerJoin(from, eq(from.id, provisionVersions.fromRevisionId))
 		.where(
 			and(
-				eq(provisions.lawId, lawId),
+				inArray(provisions.lawId, lawIds),
 				eq(from.branch, 'real'),
 				inArray(provisionVersions.change, COUNTED),
 				eq(from.status, 'enforced'),
