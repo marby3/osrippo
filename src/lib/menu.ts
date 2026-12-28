@@ -28,6 +28,8 @@ export const RULE_LINKS: MenuLink[] = ja.agreement.docs.map((d) => ({ href: d.hr
 export const SITE_LINKS: MenuLink[] = [
 	// 問い合わせの窓口（Issue #231 基準4）
 	{ href: '/toiawase', name: ja.contact.footerLink },
+	// 更新履歴とこれからの予定（Issue #313）
+	{ href: '/koushin', name: ja.koushin.heading },
 	// プログラムの公開先（Issue #232 基準2。AGPL-3.0 の13条）
 	{ href: ja.program.url, name: ja.program.footerLink, external: true }
 ];

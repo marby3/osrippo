@@ -188,6 +188,20 @@ export const ja = {
 		/** スマホで見せる短い字。読み上げの名前は PC と同じ */
 		contactShort: 'お問い合わせ'
 	},
+	/** 更新履歴とこれからの予定（Issue #313）。更新と予定の文は koushin.ts */
+	koushin: {
+		pageTitle: '更新履歴｜オープンソース立法府',
+		heading: '更新履歴',
+		now: 'いまのバージョン',
+		current: (version: string, date: string) => `${version}（${jaDate(date)}に更新）`,
+		plans: 'これからの予定',
+		plansNote: '予定は、変わったり、やめたりすることがあります。',
+		making: '作っているもの',
+		thinking: '考えているもの',
+		updates: 'これまでの更新',
+		version: (version: string, date: string) => `${version}（${jaDate(date)}）`,
+		kinds: { added: '新しくできること', changed: '変わったこと', fixed: '直したこと' }
+	},
 	/** 問い合わせの窓口（Issue #231 基準4。設計書 docs/spec/231-b.md の A〜H） */
 	contact: {
 		pageTitle: 'お問い合わせ・削除依頼｜オープンソース立法府',

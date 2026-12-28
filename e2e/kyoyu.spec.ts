@@ -3,7 +3,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import { createAmendBill, issueWithSolutions, newUser, ORIGIN, postIssue } from './helpers';
 
 const SITE = '本物の法律を読んで、改正案を書き、みんなで採決する、非公式の立法ゲームです。国会・政府とは無関係です。';
-const PAGES = ['/', '/kadai', '/houan', '/hourei', '/hourei/129AC0000000089', '/hourei/412AC0000000061', '/hourei/129AC0000000089/fusoku', '/if/hourei/412AC0000000061', '/toukei', '/kensaku?q=%E8%A7%A3%E7%B4%84', '/iinkai', '/asobikata', '/houan/kakikata', '/login', '/yakusoku', '/kiyaku', '/privacy', '/toiawase', '/unei', '/menu', '/kadai/sample', '/houan/sample', '/saiketsu/sample'];
+const PAGES = ['/', '/kadai', '/houan', '/hourei', '/hourei/129AC0000000089', '/hourei/412AC0000000061', '/hourei/129AC0000000089/fusoku', '/if/hourei/412AC0000000061', '/toukei', '/kensaku?q=%E8%A7%A3%E7%B4%84', '/iinkai', '/asobikata', '/houan/kakikata', '/login', '/yakusoku', '/kiyaku', '/privacy', '/toiawase', '/koushin', '/unei', '/menu', '/kadai/sample', '/houan/sample', '/saiketsu/sample'];
 
 async function shared(request: APIRequestContext, path: string) {
 	const response = await request.get(path);

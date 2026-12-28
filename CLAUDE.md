@@ -41,6 +41,7 @@ Careful の範囲と設計レビューの回数は、[ROADMAP.md](ROADMAP.md) �
 - `src/lib/egov/`：e-Gov法令APIに触るのはここだけ
 - `src/lib/copy/ja.ts`：画面の文言はすべてここに置く
 - `src/lib/copy/kiyaku.ts`・`src/lib/copy/privacy.ts`：β版の利用規約とプライバシーポリシーの文。変えたら `src/lib/domain/agreement.ts` の版を上げる（[docs/spec/291.md](docs/spec/291.md)）
+- `src/lib/copy/koushin.ts`：更新履歴とこれからの予定（`/koushin`）の文。本番に出す前の PR で、いちばん上に版を1つ足す。ゲームの決まりが変わるときは、変わる前に予定に載せる
 - `src/lib/copy/laws/`：法律ごとのあらましと疑問だけはここ（長いのでサーバーだけで読む。文の決まりは [docs/spec/256.md](docs/spec/256.md)）
 - `src/lib/server/`：DBを読み書きする関数と、ログインや送信の確かめ。おもに `src/routes/` のサーバー側（`+page.server.ts`・`+server.ts`）から呼び、取り込みは `scripts/` からも呼ぶ。テストは、試すファイルの隣に置く
 - `src/lib/db/`：表の形（`schema.ts`）、テスト用のメモリ上のDB（`memory.ts`）、最初に入れるデータなどのSQLを作るもの（`seed.ts` など）と、それら自身のテスト

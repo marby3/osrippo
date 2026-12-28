@@ -15,7 +15,7 @@ const GROUPS = [
 	['見る', [['データ', '/toukei'], ['委員会', '/iinkai'], ['検索', '/kensaku']]],
 	['使い方', [['遊び方（5分）', '/asobikata'], ['法案の書き方', '/houan/kakikata']]],
 	['きまり', [['β版のお約束', '/yakusoku'], ['利用規約', '/kiyaku'], ['プライバシーポリシー', '/privacy']]],
-	['このサイト', [['お問い合わせ・削除依頼', '/toiawase'], ['このサイトのプログラム（GitHub）', 'https://github.com/marby3/osrippo'], ['運営の記録', '/unei']]]
+	['このサイト', [['お問い合わせ・削除依頼', '/toiawase'], ['更新履歴', '/koushin'], ['このサイトのプログラム（GitHub）', 'https://github.com/marby3/osrippo'], ['運営の記録', '/unei']]]
 ] as const;
 
 let serial = 0;
