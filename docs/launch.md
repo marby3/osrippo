@@ -498,6 +498,20 @@ Yahoo! JAPAN ID も同じ手順で行う（[253.md](spec/253.md)）。アイコ�
 
    1月のあいだは、週に1回、この2つの記録を見る（自動の知らせは、まだない）
 
+### C11. 運営が用意した課題を入れる（Claude。#399）
+
+1. **目的**：課題が0件に見えないよう、運営が用意した課題を3つ置く。文は `src/lib/deploy/office-issues.ts`
+2. **すること**：札を出すコードを上げたあとに、次を流す（`nagasu` の前に、ユーザーの確認）。ステージングでは `--env staging` にする
+
+   ```sh
+   pnpm launch:issues -- --out ~/.osrippo/production
+   npx wrangler d1 execute DB --env production --remote --command="$(cat ~/.osrippo/production/issues-mae.sql)"
+   npx wrangler d1 execute DB --env production --remote --file ~/.osrippo/production/issues-nagasu.sql
+   npx wrangler d1 execute DB --env production --remote --command="$(cat ~/.osrippo/production/issues-ato.sql)"
+   ```
+3. **成功**：前の `n` が **1**、あとの `n` が **3** と **9**。`/kadai` に、「運営が用意した課題」の札の付いた課題が3つ並ぶ
+4. **失敗したとき**：出た文。流し直しても、同じ課題は増えない。引っ込めるときは、その課題のページの「運営の画面」へのリンク（`/kanri?issue=<番号>`）から非表示にする
+
 ---
 
 ## D. 公開の日（12/31〜1/1）

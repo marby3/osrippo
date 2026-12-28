@@ -2,9 +2,10 @@
 import { literal } from '../db/seed';
 import { isInviteCode } from '../domain/invites';
 import { checkName } from '../domain/names';
+import { OFFICE_ID } from '../domain/office';
 
-/** ログインできない「事務局」の行。最初の招待コードの作り手にする（invites.created_by は必須のため） */
-export const OFFICE_ID = 'jimukyoku-000000';
+// 「事務局」の行を、最初の招待コードの作り手にする（invites.created_by は必須のため）
+export { OFFICE_ID };
 
 export type OperatorSql = {
 	/** 流す SQL の先頭に書く。招待コードが入ることがあるので、確かめの SELECT のファイルには書かない */

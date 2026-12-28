@@ -9,6 +9,7 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import SolutionCard from '#lib/components/SolutionCard.svelte';
+	import OfficeMark from '#lib/components/OfficeMark.svelte';
 	import LawRefText from '#lib/components/LawRefText.svelte';
 	import { ja, jaDate } from '#lib/copy/ja.ts';
 	import type { PageProps } from './$types';
@@ -96,6 +97,7 @@
 		<div class="layout" class:single={data.hidden}>
 			<div class="head">
 				<h1>{issue.title}</h1>
+				{#if issue.office}<p class="office"><OfficeMark /></p>{/if}
 				{#if issue.topicName}<p class="topic">{ja.issue.topicMark(issue.topicName)}</p>{/if}
 
 				<h2>{ja.issue.affected}</h2>
@@ -289,6 +291,10 @@
 
 	h2 + p {
 		margin-top: 0.25rem;
+	}
+
+	.office {
+		margin: 0 0 0.5rem;
 	}
 
 	.topic {
