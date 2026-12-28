@@ -9,7 +9,7 @@ test('基準1・3：いまのバージョン、これからの予定、これま
 	await expect(main.getByRole('heading', { level: 2 })).toHaveText(['いまのバージョン', 'これからの予定', 'これまでの更新']);
 	await expect(main.getByRole('region', { name: 'いまのバージョン' })).toContainText(CURRENT_VERSION);
 	await expect(main.getByRole('region', { name: 'これまでの更新' }).getByRole('heading', { level: 3 })).toContainText(UPDATES.map((u) => u.version));
-	expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test('基準2：フッターの「更新履歴」から開ける。スマホは、フッターの「きまり」で開くメニューの画面にある', async ({ page }, info) => {
