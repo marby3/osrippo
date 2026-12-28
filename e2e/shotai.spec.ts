@@ -309,7 +309,7 @@ test('#274 基準5・6：運営は、確かめてから招待コードを要ら�
 		// 確かめのチェックがないと送れない
 		await s.getByRole('button', { name: button }).click();
 		await expect(s.getByRole('status')).toHaveCount(0);
-		await s.getByRole('checkbox').check();
+		await s.getByRole('checkbox', { name: /ことを確かめました$/ }).check();
 		await s.getByRole('button', { name: button }).click();
 		await expect(s.getByRole('status')).toHaveText('切り替えました。');
 	};
