@@ -890,7 +890,6 @@ export const ja = {
 			] as const
 		}
 	},
-	/** ホームの「注目の課題」（Issue #130。SpHome・PcHome） */
 	/** ログインしていない人のホームの、はじめの案内（Issue #398） */
 	welcome: {
 		heading: 'なれる！国会議員！',
@@ -908,6 +907,7 @@ export const ja = {
 		login: '登録・ログインへ',
 		soon: '1月の会期は、1月1日（金）から始まります。いまは、法律やサンプルを読めます。'
 	},
+	/** ホームの「注目の課題」（Issue #130。SpHome・PcHome） */
 	featured: {
 		heading: '注目の課題',
 		more: '課題をもっと見る',
