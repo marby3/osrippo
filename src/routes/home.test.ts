@@ -9,7 +9,7 @@ vi.mock('$app/state', () => ({ page: { url: new URL('https://example.com/'), par
 const CODE = 'ABCDEFGHJKLM';
 const draw = (guest: object | null, now = Date.UTC(2027, 0, 5)) => {
 	const data = { session: sessionAt(now, null), today: '2027-01-05', todayArticle: null, featured: [], assignment: guest ? null : { open: false }, guest };
-	return render(Home, { props: { data, form: null, params: {} } as never }).body.replace(/<!--.*?-->/gs, '');
+	return render(Home, { props: { data, form: null, params: {} } as never }).body;
 };
 const guest = { inviteRequired: true, code: CODE, beforeLaunch: false };
 
