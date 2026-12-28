@@ -1,0 +1,18 @@
+name: 提案
+description: ほしい機能、変えたほうがよいこと
+body:
+  - type: markdown
+    attributes:
+      value: 採るかどうかは運営が決めます。採らないときは、理由を書いて閉じます。法律や政策への意見は、サイトの「課題」へお願いします。
+  - type: textarea
+    id: komatte-iru-koto
+    attributes:
+      label: 困っていること
+    validations:
+      required: true
+  - type: textarea
+    id: teian
+    attributes:
+      label: どうなるとよいか
+    validations:
+      required: true

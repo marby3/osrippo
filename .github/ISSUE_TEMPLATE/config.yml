@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 脆弱性の報告
+    url: https://github.com/marby3/osrippo/security/advisories/new
+    about: 公開の Issue には書かず、こちらから非公開で知らせてください
+  - name: 投稿の削除の依頼・個人情報を含むこと
+    url: https://os-rippo.jp/toiawase
+    about: GitHub ではなく、サイトのお問い合わせへ送ってください
+  - name: 法律や政策への意見
+    url: https://os-rippo.jp/kadai
+    about: GitHub ではなく、サイトの「課題」へ（投稿には登録が要ります）

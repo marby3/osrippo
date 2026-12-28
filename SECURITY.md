@@ -1,9 +1,14 @@
 # セキュリティの報告
 
-セキュリティ上の問題を見つけたときは、公開の Issue や Pull Request には書かず、GitHub の「Private vulnerability reporting」で非公開に報告してください。
+セキュリティ上の問題を見つけたときは、公開の Issue や Pull Request には書かず、次のどちらかで非公開に知らせてください。
 
-- このリポジトリの **Security** タブ → **Report a vulnerability**
-- 再現の手順、影響、見つけた版（コミット）を書いてください
-- 個人情報や、他人のアカウントに触れる試験はしないでください
+- GitHub：このリポジトリの **Security** タブ → **Report a vulnerability**
+- メール：contact@os-rippo.jp
+
+再現の手順、影響、見つけた版（コミットか、見つけた日時）を書いてください。個人情報や、他人のアカウントに触れる試験はしないでください。
 
 受け取ったら、確認して、直し方と公開の時期を相談します。
+
+## 対象の版
+
+いま https://os-rippo.jp で動いている版と、`main` の最新が対象です。古い版は直しません。
