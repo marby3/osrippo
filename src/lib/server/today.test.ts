@@ -1,8 +1,12 @@
 // Issue #128：今日の条文の選び方（基準2・3）。法令のページ（lawPage）の条と「最後に改正された日」を正として比べる
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { SqlSplitter } from '../backup/plan';
+import { addedFixture } from '../db/added-fixture';
+import { PLAYABLE_ORDER } from '../db/added-laws';
 import { openMemoryDb } from '../db/memory';
 import { seedStatements, TARGET_LAWS } from '../db/seed';
+import { addCommitteeSql } from '../deploy/add-law';
 import { lawPage, type Db } from './law';
 import { todayArticle, todayCandidates } from './today';
 import { fullYears } from '../domain/law';
@@ -21,10 +25,10 @@ beforeAll(() => {
 });
 
 /** 基準3の条件を、法令のページに出している条から求める */
-async function expected(today: string) {
+async function expected(today: string, from: Db = db, lawIds: readonly string[] = TARGET_LAWS) {
 	const out: { lawId: string; num: string; text: string; lastAmended: string | null; enacted: string | null }[] = [];
-	for (const lawId of [...TARGET_LAWS].sort()) {
-		const page = (await lawPage(db, lawId))!;
+	for (const lawId of [...lawIds].sort()) {
+		const page = (await lawPage(from, lawId))!;
 		for (const a of page.articles) {
 			const [p] = a.paragraphs;
 			const changed = a.lastAmended ?? a.enacted;
@@ -83,4 +87,39 @@ test('基準2：どれだけ変わっていないかは、法令のページの�
 	const a = (await todayArticle(db, today))!;
 	expect(a.lawTitle).toBe((await lawPage(db, a.lawId))!.law.title);
 	expect(a.label).toMatch(/^第\d+条/);
+});
+
+describe('Issue #393：法律が6本になっても遅くならない', () => {
+	/** 対象3法に、あとから足す3本を加えた DB（Issue #251） */
+	const sixLaws = () => {
+		const m = openMemoryDb();
+		for (const sql of seedStatements(TARGET_LAWS, fixture)) m.sqlite.exec(sql);
+		for (const { sql } of [addCommitteeSql(2, addedFixture()), addCommitteeSql(3, addedFixture(), { asOf: '2027-01-01' })]) {
+			const s = new SqlSplitter();
+			for (const statement of [...s.push(sql), ...s.end()]) m.sqlite.exec(statement);
+		}
+		return m;
+	};
+
+	test('基準1：6本でも、候補は法令のページの条から求めたものと同じ', async () => {
+		const six = sixLaws();
+		for (const today of ['2026-11-10', '2027-01-02', '2999-01-01']) {
+			const want = await expected(today, six.db, PLAYABLE_ORDER);
+			// 足した法律の条は、改正から1年たつと候補に入る
+			if (today === '2999-01-01') expect(new Set(want.map((c) => c.lawId)).size).toBeGreaterThan(TARGET_LAWS.length);
+			const got = await todayCandidates(six.db, today);
+			expect(got.map(({ lawId, num, text, lastAmended, enacted }) => ({ lawId, num, text, lastAmended, enacted }))).toEqual(want);
+		}
+	});
+
+	test('基準2：データベースとの往復の回数は、3本でも6本でも同じ', async () => {
+		const count = async (m: ReturnType<typeof openMemoryDb>) => {
+			const prepare = vi.spyOn(m.sqlite, 'prepare');
+			await todayCandidates(m.db, '2026-11-10');
+			return prepare.mock.calls.length;
+		};
+		const three = openMemoryDb();
+		for (const sql of seedStatements(TARGET_LAWS, fixture)) three.sqlite.exec(sql);
+		expect(await count(sixLaws())).toBe(await count(three));
+	});
 });
