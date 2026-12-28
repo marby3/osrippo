@@ -1,0 +1,25 @@
+name: 不具合
+description: 動かない、表示がおかしいなど
+body:
+  - type: markdown
+    attributes:
+      value: この Issue は、だれでも読めます。個人情報と、脆弱性の内容は書かないでください。
+  - type: textarea
+    id: okotta-koto
+    attributes:
+      label: 起きたこと
+      description: 本当はどうなるはずだったかも書いてください
+    validations:
+      required: true
+  - type: textarea
+    id: tejun
+    attributes:
+      label: 起こし方
+      description: 開いたページの URL と、したことの順番
+    validations:
+      required: true
+  - type: input
+    id: kankyou
+    attributes:
+      label: 使っている端末とブラウザ
+      placeholder: iPhone、Safari

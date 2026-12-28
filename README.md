@@ -42,6 +42,10 @@ pnpm sync:readable
 
 ほかのコマンドとフォルダの役割は [CLAUDE.md](CLAUDE.md)、仕様は [docs/spec.md](docs/spec.md)、進め方は [ROADMAP.md](ROADMAP.md) にあります。
 
+## 不具合の報告・提案・PR
+
+送り先と受け付け方は [CONTRIBUTING.md](CONTRIBUTING.md) にあります。
+
 ## ライセンス
 
 | 対象 | ライセンス |
