@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import PeriodBand from '#lib/components/PeriodBand.svelte';
+	import OfficeMark from '#lib/components/OfficeMark.svelte';
 	import SampleEntry from '#lib/components/SampleEntry.svelte';
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import { ja } from '#lib/copy/ja.ts';
@@ -113,7 +114,7 @@
 					<tbody>
 						{#each data.rows as row (row.id)}
 							<tr>
-								<td class="title"><a href="/kadai/{row.id}">{row.title}</a></td>
+								<td class="title"><a href="/kadai/{row.id}">{row.title}</a>{#if row.office}{' '}<OfficeMark />{/if}</td>
 								<td class="num"><span class="label">{ja.issue.supports}</span> {row.supports}</td>
 								<td class="num solutions"><span class="label">{ja.issue.solutions}</span> {row.solutions}</td>
 								<!-- スマホは法案のある課題だけ「法案あり」の札（SpIssues）、PC は「あり」「なし」（PcIssues） -->

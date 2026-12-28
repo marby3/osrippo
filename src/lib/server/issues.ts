@@ -15,6 +15,7 @@ import { LISTED } from '../domain/reports';
 import type { Db } from './law';
 import { indexTexts, issueMatchSql } from './search';
 import { articlesTouchedBy, issueTexts, saveLawRefs } from './law-refs';
+import { OFFICE_ID } from '../domain/office';
 import { issueSearchSources, type Word } from '../domain/search';
 import { billCounts, hasBills } from './issue-bills';
 import { bridgeParts } from './bridge';
@@ -29,6 +30,9 @@ export type Actor = { userId: string; registeredAt: number; ipHash: string };
 
 /** 最近「わかる」が増えている順で数える長さ */
 const RISING_WINDOW = 7 * DAY;
+
+/** 事務局の行が書いた課題か（Issue #399） */
+const writtenByOffice = sql<boolean>`${issues.userId} = ${OFFICE_ID}`.mapWith(Boolean);
 
 /** 今回のお題：id が最大の行 */
 export async function currentTopic(db: Db) {
@@ -61,6 +65,8 @@ export async function listIssues(db: Db, q: ListQuery, topicId: number | null, n
 			id: issues.id,
 			title: issues.title,
 			topicName: topics.name,
+			// 運営が用意した課題か（Issue #399）
+			office: writtenByOffice,
 			supports,
 			// 「わかる」と同じ JOIN に足すと行が掛け算で増えるので、相関サブクエリで数える（設計書 docs/spec/34.md 決めたこと8）
 			// 非表示の解決策は数えない（設計書 docs/spec/36.md 決めたこと4）
@@ -114,6 +120,7 @@ export async function getIssue(db: Db, id: number, userId: string | null) {
 			affected: issues.affected,
 			example: issues.example,
 			topicName: topics.name,
+			office: writtenByOffice,
 			userId: issues.userId,
 			status: issues.status,
 			statusReason: issues.statusReason,

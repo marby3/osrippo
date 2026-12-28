@@ -3,6 +3,7 @@
 	import LegislatorNote from '#lib/components/LegislatorNote.svelte';
 	import MoreTodo from '#lib/components/MoreTodo.svelte';
 	import LawText from '#lib/components/LawText.svelte';
+	import OfficeMark from '#lib/components/OfficeMark.svelte';
 	import VoteStanding from '#lib/components/VoteStanding.svelte';
 	import { ja } from '#lib/copy/ja.ts';
 	import { fullYears } from '#lib/domain/law/index.ts';
@@ -115,7 +116,7 @@
 			<ul>
 				{#each data.featured as issue, i (issue.id)}
 					<li class:fourth={i >= 3}>
-						<a href="/kadai/{issue.id}">{issue.title}</a>
+						<span class="issue"><a href="/kadai/{issue.id}">{issue.title}</a>{#if issue.office}{' '}<OfficeMark />{/if}</span>
 						<CountLabel label={ja.featured.supports} count={issue.supports} />
 					</li>
 				{/each}

@@ -2506,6 +2506,8 @@ export const ja = {
 		solutions: '解決策',
 		supports: 'わかる',
 		topicMark: (name: string) => `お題：${name}`,
+		/** 事務局の行が書いた課題の札（Issue #399） */
+		office: '運営が用意した課題',
 		empty: 'まだ課題がありません',
 		emptyTopic: '今回のお題の課題はまだありません',
 		emptySolutions: '解決策のある課題はまだありません',

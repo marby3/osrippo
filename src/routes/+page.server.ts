@@ -23,7 +23,7 @@ export const load: PageServerLoad = async (event) => {
 		listIssues(db, { sort: 'rising', topic: 'all', solutions: false, bills: false, q: '', page: 1 }, null, now, [], null, FEATURED_COUNT),
 		cachedTodayArticle(db, today)
 	]);
-	const featured = listed.map(({ id, title, supports }) => ({ id, title, supports }));
+	const featured = listed.map(({ id, title, supports, office }) => ({ id, title, supports, office }));
 	const base = { session, today, todayArticle, featured };
 	const user = event.locals.user;
 	if (!user) return { ...base, assignment: null };

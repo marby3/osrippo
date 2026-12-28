@@ -35,7 +35,8 @@
 		"launch:seed": "tsx scripts/launch-seed.ts",
 		"launch:secrets": "tsx scripts/launch-secrets.ts",
 		"launch:operator": "tsx scripts/launch-operator.ts",
-		"launch:add-law": "tsx scripts/launch-add-law.ts"
+		"launch:add-law": "tsx scripts/launch-add-law.ts",
+		"launch:issues": "tsx scripts/launch-issues.ts"
 	},
 	"imports": {
 		"#lib": "./src/lib/index.js",
