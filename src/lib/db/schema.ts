@@ -215,6 +215,8 @@ export const issues = sqliteTable(
 		affected: text('affected').notNull(),
 		/** 具体例 */
 		example: text('example').notNull(),
+		/** 「事務局として出す」で書いた運営（Issue #403）。userId は事務局の行になる。公開しない。外部キーは付けない（statusActorUserId と同じ） */
+		officeBy: text('office_by'),
 		/** NULL はほかの話題 */
 		topicId: integer('topic_id').references(() => topics.id),
 		createdAt: integer('created_at').notNull(),

@@ -21,6 +21,7 @@
 	let affected = $state(initial?.affected ?? '');
 	let example = $state(initial?.example ?? '');
 	let topic = $state(initial?.topic ?? '');
+	let office = $state(initial?.office ?? false);
 	let step = $state(1);
 	let token = $state('');
 	let turnstile: ReturnType<typeof Turnstile> | undefined = $state();
@@ -207,6 +208,10 @@
 							<dt>{ja.issue.columnTopic}</dt>
 							<dd>{data.topic && topic === String(data.topic.id) ? data.topic.name : ja.issue.topicNo}</dd>
 						</dl>
+					{/if}
+					<!-- 運営にだけ出す（Issue #403） -->
+					{#if data.operator}
+						<label class="radio"><input type="checkbox" name="office" value="1" bind:checked={office} />{ja.issue.asOffice}</label>
 					{/if}
 					<Turnstile siteKey={data.siteKey} action="kadai" bind:token bind:this={turnstile} />
 					{#if message}<p role="alert" class="error">{message}</p>{/if}

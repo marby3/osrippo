@@ -1,0 +1,1 @@
+ALTER TABLE `issues` ADD `office_by` text;

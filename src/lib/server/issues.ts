@@ -180,7 +180,10 @@ export async function refuse(db: Db, actor: Actor, refusal: Refusal, now: number
 	return { ok: false as const, refusal };
 }
 
-export async function createIssue(db: Db, actor: Actor, value: IssueInput, now: number) {
+/** 課題を書く。asOffice は「事務局として出す」（Issue #403）。運営かどうかは、呼ぶ側で確かめる */
+export async function createIssue(db: Db, actor: Actor, value: IssueInput, now: number, asOffice = false) {
+	// 事務局の課題は、個人の投稿の上限にも、今月の参加者にも数えない（actions に行を足さない）
+	if (asOffice) return insertIssue(db, { userId: OFFICE_ID, officeBy: actor.userId }, value, now);
 	const since = now - DAY;
 	const accountPosts = await db
 		.select({ at: actions.createdAt })
@@ -196,13 +199,20 @@ export async function createIssue(db: Db, actor: Actor, value: IssueInput, now: 
 	);
 	if (refusal) return refuse(db, actor, refusal, now);
 
+	return insertIssue(db, { userId: actor.userId }, value, now, (id) =>
+		db.insert(actions).values({ kind: 'issue_post', userId: actor.userId, ipHash: actor.ipHash, targetId: id, createdAt: now })
+	);
+}
+
+/** 課題の行と、検索と条のリンク元の行を入れる。record は、課題の行のすぐあとに書く参加の記録 */
+async function insertIssue(db: Db, author: { userId: string; officeBy?: string }, value: IssueInput, now: number, record?: (id: number) => PromiseLike<unknown>) {
 	// 本文が触れている条（条のリンク元。Issue #166）。引くのは書く前、入れるのは書いたあと
 	const touched = await articlesTouchedBy(db, issueTexts(value));
 	const [row] = await db
 		.insert(issues)
-		.values({ ...value, userId: actor.userId, createdAt: now })
+		.values({ ...value, ...author, createdAt: now })
 		.returning({ id: issues.id });
-	await db.insert(actions).values({ kind: 'issue_post', userId: actor.userId, ipHash: actor.ipHash, targetId: row.id, createdAt: now });
+	await record?.(row.id);
 	// 全文検索の行（題名・困っている人・具体例を別の行に。設計書 docs/spec/38.md「行の作り方」）
 	await indexTexts(db, 'issue', row.id, issueSearchSources(value));
 	await saveLawRefs(db, 'issue', row.id, touched);
