@@ -105,7 +105,10 @@ test('基準5：PC は左の列に探す・表示する課題（丸い選択肢�
 	await context.close();
 });
 
-test('基準6：ホームの本文の「オープンソース立法府」は見えない見出し', async ({ page }) => {
+// ログインしていない人の見出しは「なれる！国会議員！」（Issue #398。e2e/hajimemashite.spec.ts）
+test('基準6：ログインしている人のホームの本文の「オープンソース立法府」は見えない見出し', async ({ browser }, info) => {
+	const { page, context } = await newUser(browser, { name: `midashi${info.project.name}${Date.now() % 1e7}`, ip: `10.114.0.${info.project.name === 'sp' ? 2 : 3}` });
 	await page.goto('/');
 	await visuallyHidden(page.getByRole('heading', { level: 1, name: 'オープンソース立法府', exact: true }));
+	await context.close();
 });
