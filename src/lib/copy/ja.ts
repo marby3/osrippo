@@ -2528,6 +2528,9 @@ export const ja = {
 		topicMark: (name: string) => `お題：${name}`,
 		/** 事務局の行が書いた課題の札（Issue #399） */
 		office: '運営が用意した課題',
+		/** 課題を書く画面。運営にだけ出す（Issue #403） */
+		asOffice: '事務局として出す（「運営が用意した課題」の札が付き、あなたの名前は出ません）',
+		officeOnly: '事務局として出せるのは、運営だけです。',
 		empty: 'まだ課題がありません',
 		emptyTopic: '今回のお題の課題はまだありません',
 		emptySolutions: '解決策のある課題はまだありません',

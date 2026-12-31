@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { seedStatements, TARGET_LAWS } from '../src/lib/db/seed';
 import { readableSeedStatements } from '../src/lib/db/seed-readable';
+import { OFFICE_ID } from '../src/lib/domain/office';
 
 const root = join(import.meta.dirname, '..');
 const wrangler = (...args: string[]) =>
@@ -27,5 +28,7 @@ const fixture = (name: string) => JSON.parse(readFileSync(join(root, 'tests/fixt
 const seed = join(root, '.wrangler/seed.sql');
 mkdirSync(join(root, '.wrangler'), { recursive: true });
 // 読める法律もテストデータの一覧から入れる（e-Gov は呼ばない）
-writeFileSync(seed, [...seedStatements(TARGET_LAWS, fixture), ...(await readableSeedStatements(TARGET_LAWS, fixture))].join('\n'));
+// 「事務局」の行。本番では launch:operator が入れる。課題を「事務局として出す」（Issue #403）のに要る
+const office = `INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('${OFFICE_ID}', '事務局', 'jimukyoku@users.invalid', 0, 0, 0);`;
+writeFileSync(seed, [...seedStatements(TARGET_LAWS, fixture), ...(await readableSeedStatements(TARGET_LAWS, fixture)), office].join('\n'));
 wrangler('d1', 'execute', 'DB', '--local', '--file', seed);
